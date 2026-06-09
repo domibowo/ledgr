@@ -6,12 +6,13 @@ import type { FieldConfidence } from './heuristics'
 export type JournalField = keyof MappedRow
 
 type Props = {
-  mode:       ImportMode
-  headers:    string[]
-  rawRows:    RawRow[]
-  mapping:    Record<JournalField, string>
-  confidence: Record<JournalField, FieldConfidence>
-  onConfirm:  (rows: MappedRow[]) => void
+  mode:               ImportMode
+  headers:            string[]
+  rawRows:            RawRow[]
+  mapping:            Record<JournalField, string>
+  confidence:         Record<JournalField, FieldConfidence>
+  suggestedJumlahCol?: string
+  onConfirm:          (rows: MappedRow[], mapping: Record<JournalField, string>) => void
 }
 
 type FieldDef = { key: JournalField; label: string; required: boolean; hint: string }
@@ -44,37 +45,52 @@ function sampleValues(header: string, rawRows: RawRow[]): string[] {
     .filter(v => v.length > 0)
 }
 
-export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confidence, onConfirm }: Props) {
+export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confidence, suggestedJumlahCol, onConfirm }: Props) {
   const [mapping, setMapping]       = useState<Record<JournalField, string>>(initialMapping)
+  const [jumlahCol, setJumlahCol]   = useState<string>(suggestedJumlahCol ?? '')
   const [selectedCol, setSelectedCol] = useState<string | null>(null)
   const [errors, setErrors]         = useState<string[]>([])
 
-  // Which field is each header currently mapped to?
+  // Which field is each header currently mapped to? (includes virtual jumlah slot)
   const headerToField = Object.fromEntries(
     (Object.entries(mapping) as [JournalField, string][])
       .filter(([, h]) => h)
       .map(([f, h]) => [h, f])
-  ) as Record<string, JournalField>
+  ) as Record<string, JournalField | '_jumlah'>
+  if (jumlahCol) headerToField[jumlahCol] = '_jumlah'
 
-  function assignField(fieldKey: JournalField) {
+  function assignField(fieldKey: JournalField | '_jumlah') {
     if (!selectedCol) return
-    // If this header was already mapped elsewhere, free it
-    setMapping(prev => {
-      const next = { ...prev }
-      // Remove from any field that had it
-      for (const k of Object.keys(next) as JournalField[]) {
-        if (next[k] === selectedCol) next[k] = ''
-      }
-      next[fieldKey] = selectedCol
-      return next
-    })
+    if (fieldKey === '_jumlah') {
+      // Free this col from any regular mapping, then set as jumlah
+      setMapping(prev => {
+        const next = { ...prev }
+        for (const k of Object.keys(next) as JournalField[]) {
+          if (next[k] === selectedCol) next[k] = ''
+        }
+        return next
+      })
+      setJumlahCol(selectedCol)
+    } else {
+      setMapping(prev => {
+        const next = { ...prev }
+        for (const k of Object.keys(next) as JournalField[]) {
+          if (next[k] === selectedCol) next[k] = ''
+        }
+        next[fieldKey] = selectedCol
+        return next
+      })
+      // If the col was the jumlah col, clear it
+      if (jumlahCol === selectedCol) setJumlahCol('')
+    }
     setSelectedCol(null)
     setErrors([])
   }
 
-  function unassignField(fieldKey: JournalField, e: React.MouseEvent) {
+  function unassignField(fieldKey: JournalField | '_jumlah', e: React.MouseEvent) {
     e.stopPropagation()
-    setMapping(prev => ({ ...prev, [fieldKey]: '' }))
+    if (fieldKey === '_jumlah') setJumlahCol('')
+    else setMapping(prev => ({ ...prev, [fieldKey]: '' }))
     setErrors([])
   }
 
@@ -82,33 +98,55 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
     setSelectedCol(prev => prev === header ? null : header)
   }
 
+  // debit+credit are satisfied if either both are mapped, or a jumlah column is set
+  const amountsSatisfied = (!!mapping.debit && !!mapping.credit) || !!jumlahCol
+
   function validate(): string[] {
-    return JOURNAL_FIELDS.filter(f => f.required && !mapping[f.key])
-      .map(f => `"${f.label}" wajib dipetakan`)
+    const errs: string[] = []
+    for (const f of JOURNAL_FIELDS) {
+      if (!f.required) continue
+      if (f.key === 'debit' || f.key === 'credit') continue  // handled by amountsSatisfied
+      if (!mapping[f.key]) errs.push(`"${f.label}" wajib dipetakan`)
+    }
+    if (!amountsSatisfied) errs.push('"Debit & Kredit" atau "Jumlah (±)" wajib dipetakan')
+    return errs
   }
 
   function confirm() {
     const errs = validate()
     if (errs.length > 0) { setErrors(errs); return }
 
-    const rows: MappedRow[] = rawRows.map(raw => ({
-      date:         toStr(raw[mapping.date]),
-      entry_number: toStr(raw[mapping.entry_number]),
-      description:  toStr(raw[mapping.description]),
-      account_code: toStr(raw[mapping.account_code]),
-      account_name: toStr(raw[mapping.account_name]),
-      debit:        toNum(raw[mapping.debit]),
-      credit:       toNum(raw[mapping.credit]),
-      reference:    toStr(raw[mapping.reference]),
-    })).filter(r => r.description || r.account_name)
+    const rows: MappedRow[] = rawRows.map(raw => {
+      let debit  = toNum(raw[mapping.debit] as string | number | null)
+      let credit = toNum(raw[mapping.credit] as string | number | null)
 
-    onConfirm(rows)
+      // Infer debit/credit from a signed jumlah column when direct columns aren't mapped
+      if (jumlahCol && !mapping.debit && !mapping.credit) {
+        const signed = toNum(raw[jumlahCol] as string | number | null)
+        if (signed > 0)  debit  = signed
+        if (signed < 0) credit = Math.abs(signed)
+      }
+
+      return {
+        date:         toStr(raw[mapping.date]),
+        entry_number: toStr(raw[mapping.entry_number]),
+        description:  toStr(raw[mapping.description]),
+        account_code: toStr(raw[mapping.account_code]),
+        account_name: toStr(raw[mapping.account_name]),
+        debit,
+        credit,
+        reference:    toStr(raw[mapping.reference]),
+      }
+    }).filter(r => r.description || r.account_name)
+
+    onConfirm(rows, mapping)
   }
 
-  const mappedCount   = JOURNAL_FIELDS.filter(f => mapping[f.key]).length
-  const requiredDone  = JOURNAL_FIELDS.filter(f => f.required && mapping[f.key]).length
-  const requiredTotal = JOURNAL_FIELDS.filter(f => f.required).length
-  const allRequiredOk = requiredDone === requiredTotal
+  const mappedCount   = JOURNAL_FIELDS.filter(f => mapping[f.key]).length + (jumlahCol ? 1 : 0)
+  const totalSlots    = JOURNAL_FIELDS.length + 1  // +1 for jumlah
+  const allRequiredOk = JOURNAL_FIELDS
+    .filter(f => f.required && f.key !== 'debit' && f.key !== 'credit')
+    .every(f => mapping[f.key]) && amountsSatisfied
 
   return (
     <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -116,10 +154,10 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
       {/* Progress bar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div style={{ flex: 1, height: 6, background: 'var(--border)', borderRadius: 99, overflow: 'hidden' }}>
-          <div style={{ height: '100%', width: `${(mappedCount / JOURNAL_FIELDS.length) * 100}%`, background: allRequiredOk ? 'var(--income)' : 'var(--brand)', borderRadius: 99, transition: 'width 0.2s' }} />
+          <div style={{ height: '100%', width: `${(mappedCount / totalSlots) * 100}%`, background: allRequiredOk ? 'var(--income)' : 'var(--brand)', borderRadius: 99, transition: 'width 0.2s' }} />
         </div>
         <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>
-          {mappedCount}/{JOURNAL_FIELDS.length} kolom dipetakan
+          {mappedCount}/{totalSlots} kolom dipetakan
           {allRequiredOk && <span style={{ color: 'var(--income)', marginLeft: 6 }}>✓ Wajib lengkap</span>}
         </span>
       </div>
@@ -155,7 +193,8 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
           {headers.map(h => {
             const isSelected  = selectedCol === h
             const mappedField = headerToField[h]
-            const fieldDef    = mappedField ? JOURNAL_FIELDS.find(f => f.key === mappedField) : null
+            const fieldDef    = mappedField && mappedField !== '_jumlah' ? JOURNAL_FIELDS.find(f => f.key === mappedField) : null
+            const isJumlah    = mappedField === '_jumlah'
             const samples     = sampleValues(h, rawRows)
 
             return (
@@ -171,7 +210,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
                   background: isSelected ? 'var(--brand-light)' : mappedField ? 'var(--income-bg)' : 'var(--card-bg)',
                   cursor: 'pointer',
                   transition: 'all 0.12s',
-                  opacity: mappedField && !isSelected ? 0.75 : 1,
+                  opacity: (mappedField && !isSelected) ? 0.75 : 1,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: samples.length ? 4 : 0 }}>
@@ -180,7 +219,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
                   </span>
                   {mappedField && (
                     <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 6, background: 'var(--income)', color: '#fff' }}>
-                      → {fieldDef?.label ?? mappedField}
+                      → {isJumlah ? 'Jumlah (±)' : (fieldDef?.label ?? mappedField)}
                     </span>
                   )}
                 </div>
@@ -215,36 +254,40 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
             const isError = errors.some(e => e.includes(f.label))
             const canAssign = !!selectedCol
 
+            // Debit/credit are "satisfied" if jumlah col is set
+            const satisfiedByJumlah = (f.key === 'debit' || f.key === 'credit') && !!jumlahCol
+
             let borderColor = 'var(--border)'
             let bg          = 'var(--card-bg)'
-            if (mapped)                           { borderColor = 'var(--income)'; bg = 'var(--income-bg)' }
-            if (isError)                          { borderColor = 'var(--expense)'; bg = 'var(--expense-bg)' }
-            if (canAssign && !mapped)             { borderColor = 'var(--brand)'; bg = 'var(--brand-light)' }
+            if (mapped || satisfiedByJumlah)      { borderColor = 'var(--income)'; bg = 'var(--income-bg)' }
+            if (isError && !satisfiedByJumlah)    { borderColor = 'var(--expense)'; bg = 'var(--expense-bg)' }
+            if (canAssign && !mapped && !satisfiedByJumlah) { borderColor = 'var(--brand)'; bg = 'var(--brand-light)' }
 
             return (
               <div
                 key={f.key}
-                onClick={() => canAssign && assignField(f.key)}
+                onClick={() => canAssign && !satisfiedByJumlah && assignField(f.key)}
                 style={{
                   padding: '8px 12px',
                   borderRadius: 8,
                   border: `1.5px solid ${borderColor}`,
                   background: bg,
-                  cursor: canAssign ? 'pointer' : 'default',
+                  cursor: (canAssign && !satisfiedByJumlah) ? 'pointer' : 'default',
                   transition: 'all 0.12s',
                   minHeight: 52,
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 4,
+                  opacity: satisfiedByJumlah && !mapped ? 0.65 : 1,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', flex: 1 }}>
                     {f.label}
-                    {f.required && <span style={{ color: 'var(--expense)', marginLeft: 2 }}>*</span>}
+                    {f.required && !satisfiedByJumlah && <span style={{ color: 'var(--expense)', marginLeft: 2 }}>*</span>}
                   </span>
                   {/* Confidence badge only when unmapped */}
-                  {isEmpty && conf !== 'none' && (
+                  {isEmpty && !satisfiedByJumlah && conf !== 'none' && (
                     <span style={{
                       fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 6,
                       color: conf === 'auto' ? 'var(--income)' : 'var(--pending)',
@@ -255,7 +298,11 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
                   )}
                 </div>
 
-                {mapped ? (
+                {satisfiedByJumlah && !mapped ? (
+                  <span style={{ fontSize: 11, color: 'var(--income)', fontStyle: 'italic' }}>
+                    Dihitung dari kolom Jumlah (±)
+                  </span>
+                ) : mapped ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <span style={{ flex: 1, fontSize: 12, fontWeight: 600, color: 'var(--income)', fontFamily: 'monospace' }}>
                       {mapped}
@@ -277,6 +324,65 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
               </div>
             )
           })}
+
+          {/* Jumlah (±) virtual slot — alternative to separate debit/credit columns */}
+          {(() => {
+            const canAssign  = !!selectedCol
+            const isError    = errors.some(e => e.includes('Jumlah'))
+            const hasDirect  = !!mapping.debit && !!mapping.credit
+            let borderColor  = 'var(--border)'
+            let bg           = 'var(--card-bg)'
+            if (jumlahCol)               { borderColor = 'var(--income)'; bg = 'var(--income-bg)' }
+            if (isError)                 { borderColor = 'var(--expense)'; bg = 'var(--expense-bg)' }
+            if (canAssign && !jumlahCol && !hasDirect) { borderColor = 'var(--brand)'; bg = 'var(--brand-light)' }
+            return (
+              <div
+                onClick={() => canAssign && !hasDirect && assignField('_jumlah')}
+                style={{
+                  padding: '8px 12px', borderRadius: 8,
+                  border: `1.5px dashed ${borderColor}`,
+                  background: bg,
+                  cursor: (canAssign && !hasDirect) ? 'pointer' : 'default',
+                  transition: 'all 0.12s',
+                  minHeight: 52, display: 'flex', flexDirection: 'column', gap: 4,
+                  opacity: hasDirect ? 0.45 : 1,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', flex: 1 }}>
+                    Jumlah (±)
+                    {!hasDirect && <span style={{ color: 'var(--expense)', marginLeft: 2 }}>*</span>}
+                  </span>
+                  {suggestedJumlahCol && !jumlahCol && (
+                    <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 6, color: 'var(--pending)', background: 'var(--pending-bg)' }}>
+                      Saran
+                    </span>
+                  )}
+                </div>
+                {jumlahCol ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ flex: 1, fontSize: 12, fontWeight: 600, color: 'var(--income)', fontFamily: 'monospace' }}>{jumlahCol}</span>
+                    <button
+                      type="button"
+                      onClick={e => unassignField('_jumlah', e)}
+                      title="Hapus pemetaan"
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', display: 'flex', alignItems: 'center', padding: 2, borderRadius: 4 }}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ) : hasDirect ? (
+                  <span style={{ fontSize: 11, color: 'var(--text-hint)', fontStyle: 'italic' }}>
+                    Tidak diperlukan (Debit & Kredit sudah dipetakan)
+                  </span>
+                ) : (
+                  <span style={{ fontSize: 11, color: canAssign ? 'var(--brand)' : 'var(--text-hint)', fontStyle: canAssign ? 'normal' : 'italic' }}>
+                    {canAssign ? `Klik untuk petakan "${selectedCol}"` : 'Kolom jumlah bertanda ±  (positif=debit, negatif=kredit) — alternatif kolom Debit/Kredit terpisah'}
+                  </span>
+                )}
+              </div>
+            )
+          })()}
         </div>
       </div>
 

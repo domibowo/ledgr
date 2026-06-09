@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('db', {
                     ipcRenderer.invoke('journal:ledger', companyId, accountId, from, to),
   exportJournal:  (companyId: string, filters?: unknown) =>
                     ipcRenderer.invoke('journal:export-excel', companyId, filters),
+  dedupFingerprints: (companyId: string) =>
+                    ipcRenderer.invoke('journal:dedup-fingerprints', companyId),
 
   // Reports
   exportReport:   (companyId: string, reportType: string, periodLabel: string) =>

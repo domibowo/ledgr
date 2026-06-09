@@ -1,44 +1,245 @@
-import { useState } from 'react'
-import { CheckCircle2, AlertTriangle } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { CheckCircle2, AlertTriangle, Copy, PlusCircle, SkipForward, ScanSearch, Pencil, RotateCcw } from 'lucide-react'
 import type { ImportMode, MappedRow } from './index'
 import { formatIDR } from '../../utils/currency'
+import { journalDb } from '../../lib/db'
+import { isElectron } from '../../lib/useDb'
+import { useCompanyStore } from '../../store/company.store'
+import type { JournalEntry } from '../../types/transaction.types'
+import { applyCorrections, saveCorrection, deleteCorrection } from './correctionMemory'
+import type { StringField } from './correctionMemory'
 
 type Props = {
-  mode: ImportMode
+  mode:       ImportMode
   mappedRows: MappedRow[]
-  onBack: () => void
-  onSuccess: () => void
+  onBack:     () => void
+  onSuccess:  () => void
 }
 
-type RowState = 'ok' | 'warn'
+type DiffState = 'new' | 'duplicate' | 'near' | 'warn'
 
-function validateRow(row: MappedRow): { state: RowState; issues: string[] } {
+type RowResult = {
+  row:       MappedRow
+  original:  MappedRow                                // raw values before correction
+  autoFixed: Partial<Record<StringField, string>>     // field → original raw (auto-corrected)
+  state:     DiffState
+  issues:    string[]
+}
+
+type FilterTab = 'all' | 'new' | 'duplicate' | 'near' | 'warn'
+
+function entryKey(date: string, entryNumber: string, description: string): string {
+  return `${date}||${entryNumber.trim().toLowerCase()}||${description.trim().toLowerCase()}`
+}
+
+function existingEntryKey(e: JournalEntry): string {
+  return entryKey(e.date, e.entry_number ?? '', e.description ?? '')
+}
+
+function lineKey(date: string, accountId: string, type: string, amount: number): string {
+  return `${date}|${accountId.trim().toLowerCase()}|${type}|${amount.toFixed(2)}`
+}
+
+function validateRow(row: MappedRow): string[] {
   const issues: string[] = []
-  if (!row.date)          issues.push('Tanggal kosong')
-  if (!row.account_name)  issues.push('Nama akun kosong')
+  if (!row.date)         issues.push('Tanggal kosong')
+  if (!row.account_name) issues.push('Nama akun kosong')
   if (row.debit === 0 && row.credit === 0) issues.push('Debit & kredit keduanya 0')
   if (row.debit > 0 && row.credit > 0)     issues.push('Debit & kredit keduanya > 0')
-  return { state: issues.length > 0 ? 'warn' : 'ok', issues }
+  return issues
 }
 
+const DIFF_META: Record<DiffState, { label: string; color: string; bg: string; border: string; icon: React.ReactNode }> = {
+  new:       { label: 'Baru',                 color: 'var(--income)',    bg: 'rgba(0,200,100,0.04)', border: 'var(--income)',   icon: <PlusCircle    size={12} /> },
+  duplicate: { label: 'Duplikat',             color: 'var(--text-hint)', bg: 'var(--page-bg)',       border: 'var(--border)',   icon: <Copy          size={12} /> },
+  near:      { label: 'Kemungkinan Duplikat', color: 'var(--pending)',   bg: 'var(--pending-bg)',    border: 'var(--pending)', icon: <ScanSearch    size={12} /> },
+  warn:      { label: 'Peringatan',           color: 'var(--expense)',   bg: 'var(--expense-bg)',    border: 'var(--expense)', icon: <AlertTriangle size={12} /> },
+}
+
+
 export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
+  const { activeCompanyId } = useCompanyStore()
+  const [results, setResults]     = useState<RowResult[]>([])
+  const [loading, setLoading]     = useState(true)
+  const [filter, setFilter]       = useState<FilterTab>('all')
   const [importing, setImporting] = useState(false)
   const [done, setDone]           = useState(false)
+  const [importedCount, setImportedCount] = useState(0)
+  // Inline edit state: { rowIdx, field }
+  const [editing, setEditing]     = useState<{ rowIdx: number; field: StringField } | null>(null)
+  const [editVal, setEditVal]     = useState('')
+  const editRef = useRef<HTMLInputElement>(null)
 
-  const validations = mappedRows.map(validateRow)
-  const okCount     = validations.filter(v => v.state === 'ok').length
-  const warnCount   = validations.filter(v => v.state === 'warn').length
+  useEffect(() => {
+    async function run() {
+      setLoading(true)
+      let existingEntryKeys = new Set<string>()
+      let existingLineKeys  = new Set<string>()
 
-  const totalDebit  = mappedRows.reduce((s, r) => s + r.debit, 0)
-  const totalCredit = mappedRows.reduce((s, r) => s + r.credit, 0)
+      if (isElectron && activeCompanyId) {
+        try {
+          const [entries, fingerprints] = await Promise.all([
+            journalDb.list(activeCompanyId),
+            journalDb.dedupFingerprints(activeCompanyId),
+          ])
+          existingEntryKeys = new Set(entries.map(existingEntryKey))
+          existingLineKeys  = new Set(
+            fingerprints.map(f => lineKey(f.date, f.account_id, f.type, f.amount))
+          )
+        } catch { /* non-fatal */ }
+      }
+
+      const built: RowResult[] = mappedRows.map(original => {
+        // Auto-apply stored corrections
+        const { corrected, changed } = applyCorrections(original)
+
+        const issues = validateRow(corrected)
+        if (issues.length > 0) return { row: corrected, original, autoFixed: changed, state: 'warn', issues }
+
+        const eKey = entryKey(corrected.date, corrected.entry_number, corrected.description)
+        if (existingEntryKeys.has(eKey)) return { row: corrected, original, autoFixed: changed, state: 'duplicate', issues: [] }
+
+        const lineType  = corrected.debit > 0 ? 'DEBIT' : 'CREDIT'
+        const lineAmt   = corrected.debit > 0 ? corrected.debit : corrected.credit
+        const accountId = corrected.account_code || corrected.account_name
+        const lKey = lineKey(corrected.date, accountId, lineType, lineAmt)
+        if (existingLineKeys.has(lKey)) return { row: corrected, original, autoFixed: changed, state: 'near', issues: ['Baris serupa sudah ada di jurnal'] }
+
+        return { row: corrected, original, autoFixed: changed, state: 'new', issues: [] }
+      })
+
+      setResults(built)
+      setLoading(false)
+    }
+    run()
+  }, [mappedRows, activeCompanyId])
+
+  // Focus input when entering edit mode
+  useEffect(() => {
+    if (editing) editRef.current?.focus()
+  }, [editing])
+
+  function startEdit(rowIdx: number, field: StringField, currentVal: string) {
+    setEditing({ rowIdx, field })
+    setEditVal(currentVal)
+  }
+
+  function commitEdit() {
+    if (!editing) return
+    const { rowIdx, field } = editing
+    const result = results[rowIdx]
+    const rawOriginal = result.original[field] as string
+
+    saveCorrection(field, rawOriginal, editVal)
+
+    // Update the row in-place and re-validate
+    setResults(prev => {
+      const next = [...prev]
+      const updated: MappedRow = { ...next[rowIdx].row, [field]: editVal }
+      const issues = validateRow(updated)
+      next[rowIdx] = {
+        ...next[rowIdx],
+        row: updated,
+        autoFixed: {
+          ...next[rowIdx].autoFixed,
+          ...(editVal.trim().toLowerCase() !== rawOriginal.trim().toLowerCase()
+            ? { [field]: rawOriginal }
+            : (() => { const a = { ...next[rowIdx].autoFixed }; delete a[field]; return a })()),
+        },
+        state:  issues.length > 0 ? 'warn' : next[rowIdx].state === 'warn' ? 'new' : next[rowIdx].state,
+        issues,
+      }
+      return next
+    })
+    setEditing(null)
+  }
+
+  function revertField(rowIdx: number, field: StringField) {
+    const result = results[rowIdx]
+    const rawOriginal = result.original[field] as string
+    deleteCorrection(field, rawOriginal)
+
+    setResults(prev => {
+      const next = [...prev]
+      const updated: MappedRow = { ...next[rowIdx].row, [field]: rawOriginal }
+      const autoFixed = { ...next[rowIdx].autoFixed }
+      delete autoFixed[field]
+      const issues = validateRow(updated)
+      next[rowIdx] = {
+        ...next[rowIdx],
+        row: updated,
+        autoFixed,
+        state:  issues.length > 0 ? 'warn' : next[rowIdx].state,
+        issues,
+      }
+      return next
+    })
+  }
+
+  const newRows  = results.filter(r => r.state === 'new')
+  const dupRows  = results.filter(r => r.state === 'duplicate')
+  const nearRows = results.filter(r => r.state === 'near')
+  const warnRows = results.filter(r => r.state === 'warn')
+
+  const totalDebit  = newRows.reduce((s, r) => s + r.row.debit,  0)
+  const totalCredit = newRows.reduce((s, r) => s + r.row.credit, 0)
   const balanced    = Math.abs(totalDebit - totalCredit) < 0.01
 
-  function doImport() {
+  const visibleResults = filter === 'all'       ? results
+                       : filter === 'new'       ? newRows
+                       : filter === 'duplicate' ? dupRows
+                       : filter === 'near'      ? nearRows
+                                                : warnRows
+
+  const autoFixedCount = results.filter(r => Object.keys(r.autoFixed).length > 0).length
+
+  async function doImport() {
+    if (newRows.length === 0) return
     setImporting(true)
-    setTimeout(() => {
-      setImporting(false)
+    try {
+      if (isElectron && activeCompanyId) {
+        const groups = new Map<string, MappedRow[]>()
+        for (const { row } of newRows) {
+          const key = row.entry_number || `${row.date}__${row.description}`
+          if (!groups.has(key)) groups.set(key, [])
+          groups.get(key)!.push(row)
+        }
+
+        const entries: Parameters<typeof journalDb.bulk>[0] = []
+        const lines:   Parameters<typeof journalDb.bulk>[1] = []
+        const now = new Date().toISOString()
+
+        for (const [, groupRows] of groups) {
+          const first   = groupRows[0]
+          const entryId = crypto.randomUUID()
+          entries.push({
+            id:           entryId,
+            company_id:   activeCompanyId,
+            period_id:    null,
+            entry_number: first.entry_number || `IMP-${Date.now()}`,
+            date:         first.date,
+            description:  first.description,
+            reference:    first.reference || undefined,
+            entry_type:   'IMPORT',
+            is_posted:    1,
+            created_at:   now,
+            updated_at:   now,
+          })
+          groupRows.forEach((row, i) => {
+            if (row.debit > 0)  lines.push({ id: crypto.randomUUID(), entry_id: entryId, account_id: row.account_code || row.account_name, type: 'DEBIT',  amount: row.debit,  sort_order: i * 2 })
+            if (row.credit > 0) lines.push({ id: crypto.randomUUID(), entry_id: entryId, account_id: row.account_code || row.account_name, type: 'CREDIT', amount: row.credit, sort_order: i * 2 + 1 })
+          })
+        }
+
+        await journalDb.bulk(entries, lines)
+      }
+      setImportedCount(newRows.length)
       setDone(true)
-    }, 1200)
+    } catch (err) {
+      console.error('Import failed', err)
+    } finally {
+      setImporting(false)
+    }
   }
 
   if (done) {
@@ -46,9 +247,12 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
       <div style={{ padding: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
         <CheckCircle2 size={56} color="var(--income)" />
         <p style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>Import Berhasil!</p>
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-          {okCount} baris berhasil diimpor ke jurnal.
-        </p>
+        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <StatChip label="Diimpor"                    value={importedCount}  color="var(--income)" />
+          {dupRows.length  > 0 && <StatChip label="Dilewati (duplikat)"       value={dupRows.length}  color="var(--text-hint)" />}
+          {nearRows.length > 0 && <StatChip label="Dilewati (mungkin dup)"    value={nearRows.length} color="var(--pending)" />}
+          {warnRows.length > 0 && <StatChip label="Dilewati (peringatan)"     value={warnRows.length} color="var(--expense)" />}
+        </div>
         <button
           type="button"
           onClick={onSuccess}
@@ -61,116 +265,265 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
   }
 
   const thStyle: React.CSSProperties = {
-    padding: '8px 12px',
-    textAlign: 'left',
-    fontSize: 11,
-    fontWeight: 700,
-    color: 'var(--text-hint)',
-    textTransform: 'uppercase',
-    letterSpacing: '0.05em',
-    background: 'var(--page-bg)',
-    borderBottom: '1px solid var(--border)',
-    whiteSpace: 'nowrap',
+    padding: '8px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700,
+    color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em',
+    background: 'var(--page-bg)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap',
   }
-
   const tdStyle: React.CSSProperties = {
-    padding: '8px 12px',
-    fontSize: 12,
-    color: 'var(--text-primary)',
-    borderBottom: '1px solid var(--border)',
-    verticalAlign: 'middle',
+    padding: '7px 12px', fontSize: 12, color: 'var(--text-primary)',
+    borderBottom: '1px solid var(--border)', verticalAlign: 'middle',
   }
 
   return (
-    <div style={{ padding: 20 }}>
-      {/* Summary bar */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
-        <SummaryCard label="Total Baris" value={String(mappedRows.length)} color="var(--brand)" />
-        <SummaryCard label="Valid" value={String(okCount)} color="var(--income)" />
-        {warnCount > 0 && <SummaryCard label="Peringatan" value={String(warnCount)} color="var(--pending)" />}
-        <SummaryCard label="Total Debit"  value={formatIDR(totalDebit)}  color="var(--income)" />
-        <SummaryCard label="Total Kredit" value={formatIDR(totalCredit)} color="var(--expense)" />
-        {!balanced && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', background: 'var(--expense-bg)', border: '1px solid var(--expense)', borderRadius: 8 }}>
-            <AlertTriangle size={13} color="var(--expense)" />
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--expense)' }}>Tidak seimbang</span>
+    <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>
+
+      {/* Summary cards */}
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <SummaryCard label="Total"    value={results.length} color="var(--brand)"    />
+        <SummaryCard label="Baru"     value={newRows.length}  color="var(--income)"  />
+        {dupRows.length  > 0 && <SummaryCard label="Duplikat"         value={dupRows.length}  color="var(--text-secondary)" />}
+        {nearRows.length > 0 && <SummaryCard label="Mungkin Duplikat" value={nearRows.length} color="var(--pending)" />}
+        {warnRows.length > 0 && <SummaryCard label="Peringatan"       value={warnRows.length} color="var(--expense)" />}
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
+          <SummaryCard label="Debit"  value={formatIDR(totalDebit)}  color="var(--income)"  />
+          <SummaryCard label="Kredit" value={formatIDR(totalCredit)} color="var(--expense)" />
+          {balanced
+            ? <Pill color="var(--income)"  bg="var(--income-bg)">✓ Seimbang</Pill>
+            : <Pill color="var(--expense)" bg="var(--expense-bg)">⚠ Tidak seimbang</Pill>
+          }
+        </div>
+      </div>
+
+      {/* Auto-correction notice */}
+      {autoFixedCount > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', background: 'var(--pending-bg)', border: '1px solid var(--pending)', borderRadius: 8 }}>
+          <Pencil size={13} color="var(--pending)" style={{ flexShrink: 0 }} />
+          <span style={{ fontSize: 12, color: 'var(--pending)', fontWeight: 600 }}>
+            {autoFixedCount} baris dikoreksi otomatis dari memori koreksi sebelumnya.
+            <span style={{ fontWeight: 400, marginLeft: 4 }}>Klik sel untuk mengedit atau batalkan koreksi.</span>
+          </span>
+        </div>
+      )}
+
+      {/* Filter tabs */}
+      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+        {([
+          { key: 'all',       label: `Semua (${results.length})` },
+          { key: 'new',       label: `Baru (${newRows.length})` },
+          { key: 'duplicate', label: `Duplikat (${dupRows.length})` },
+          { key: 'near',      label: `Mungkin Duplikat (${nearRows.length})` },
+          { key: 'warn',      label: `Peringatan (${warnRows.length})` },
+        ] as { key: FilterTab; label: string }[])
+          .filter(t => t.key === 'all' || t.key === 'new'
+            || (t.key === 'duplicate' && dupRows.length > 0)
+            || (t.key === 'near'      && nearRows.length > 0)
+            || (t.key === 'warn'      && warnRows.length > 0))
+          .map(t => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setFilter(t.key)}
+              style={{
+                padding: '5px 14px', borderRadius: 6, border: '1px solid',
+                borderColor: filter === t.key ? 'var(--brand)' : 'var(--border)',
+                background:  filter === t.key ? 'var(--brand-light)' : 'var(--card-bg)',
+                color:       filter === t.key ? 'var(--brand)' : 'var(--text-secondary)',
+                fontSize: 12, fontWeight: 600, cursor: 'pointer',
+              }}
+            >
+              {t.label}
+            </button>
+          ))}
+      </div>
+
+      {/* Legend */}
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+        {(['new', 'duplicate', 'near', 'warn'] as DiffState[]).map(s => {
+          const m = DIFF_META[s]
+          return (
+            <span key={s} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: m.color }}>
+              {m.icon} {m.label}
+              {s === 'duplicate' && <span style={{ color: 'var(--text-hint)', fontWeight: 400 }}>— dilewati</span>}
+              {s === 'near'      && <span style={{ color: 'var(--text-hint)', fontWeight: 400 }}>— dilewati (periksa manual)</span>}
+              {s === 'warn'      && <span style={{ color: 'var(--text-hint)', fontWeight: 400 }}>— perlu diperbaiki</span>}
+            </span>
+          )
+        })}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--pending)' }}>
+          <Pencil size={11} /> Dikoreksi otomatis
+        </span>
+      </div>
+
+      {/* Table */}
+      <div style={{ overflowX: 'auto', borderRadius: 8, border: '1px solid var(--border)' }}>
+        {loading ? (
+          <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-hint)', fontSize: 13 }}>
+            Memeriksa duplikat…
           </div>
-        )}
-        {balanced && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', background: 'var(--income-bg)', border: '1px solid var(--income)', borderRadius: 8 }}>
-            <CheckCircle2 size={13} color="var(--income)" />
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--income)' }}>Seimbang</span>
-          </div>
+        ) : (
+          <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+            <thead>
+              <tr>
+                <th style={thStyle}>#</th>
+                <th style={thStyle}>Status</th>
+                <th style={thStyle}>Tanggal</th>
+                <th style={thStyle}>No. Jurnal</th>
+                <th style={thStyle}>Keterangan</th>
+                <th style={thStyle}>Kode Akun</th>
+                <th style={thStyle}>Nama Akun</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>Debit</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>Kredit</th>
+                <th style={thStyle}>Ref</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleResults.map((result, visIdx) => {
+                const { row, state, issues, autoFixed } = result
+                const rowIdx   = results.indexOf(result)
+                const m        = DIFF_META[state]
+                const isDup    = state === 'duplicate' || state === 'near'
+                const isNew    = state === 'new' || state === 'warn'
+
+                function EditableCell({ field, value, mono = false }: { field: StringField; value: string; mono?: boolean }) {
+                  const isEditing   = editing?.rowIdx === rowIdx && editing.field === field
+                  const wasFixed    = field in autoFixed
+                  const canEdit     = isNew && !isDup
+
+                  if (isEditing) {
+                    return (
+                      <input
+                        ref={editRef}
+                        value={editVal}
+                        onChange={e => setEditVal(e.target.value)}
+                        onBlur={commitEdit}
+                        onKeyDown={e => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') setEditing(null) }}
+                        style={{
+                          width: '100%', minWidth: 80, fontSize: 12, fontFamily: mono ? 'monospace' : undefined,
+                          background: 'var(--brand-light)', border: '1.5px solid var(--brand)',
+                          borderRadius: 4, padding: '2px 6px', color: 'var(--text-primary)', outline: 'none',
+                        }}
+                      />
+                    )
+                  }
+
+                  return (
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: canEdit ? 'text' : 'default' }}
+                      onClick={() => canEdit && startEdit(rowIdx, field, value)}
+                      title={wasFixed ? `Dikoreksi dari: "${autoFixed[field]}"` : canEdit ? 'Klik untuk mengedit' : undefined}
+                    >
+                      {wasFixed && (
+                        <span style={{ color: 'var(--pending)', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                          <Pencil size={10} />
+                        </span>
+                      )}
+                      <span style={{
+                        fontFamily: mono ? 'monospace' : undefined,
+                        color: wasFixed ? 'var(--pending)' : undefined,
+                        fontSize: mono ? 11 : undefined,
+                      }}>
+                        {value || '—'}
+                      </span>
+                      {wasFixed && (
+                        <button
+                          type="button"
+                          title={`Batalkan koreksi, kembalikan ke "${autoFixed[field]}"`}
+                          onClick={e => { e.stopPropagation(); revertField(rowIdx, field) }}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', display: 'flex', alignItems: 'center', padding: 2, flexShrink: 0 }}
+                        >
+                          <RotateCcw size={10} />
+                        </button>
+                      )}
+                    </div>
+                  )
+                }
+
+                return (
+                  <tr
+                    key={visIdx}
+                    title={issues.join(', ')}
+                    style={{ background: m.bg, borderLeft: `3px solid ${m.border}`, opacity: isDup ? 0.55 : 1 }}
+                    onMouseEnter={e => (e.currentTarget.style.filter = 'brightness(0.97)')}
+                    onMouseLeave={e => (e.currentTarget.style.filter = '')}
+                  >
+                    <td style={{ ...tdStyle, color: 'var(--text-hint)', width: 32, textDecoration: isDup ? 'line-through' : 'none' }}>
+                      {rowIdx + 1}
+                    </td>
+                    <td style={tdStyle}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 700, color: m.color }}>
+                        {m.icon}
+                        {state === 'warn' || state === 'near' ? issues[0] ?? m.label : m.label}
+                      </span>
+                    </td>
+                    <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
+                      <EditableCell field="date" value={row.date} />
+                    </td>
+                    <td style={tdStyle}>
+                      <EditableCell field="entry_number" value={row.entry_number} mono />
+                    </td>
+                    <td style={{ ...tdStyle, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <EditableCell field="description" value={row.description} />
+                    </td>
+                    <td style={tdStyle}>
+                      <EditableCell field="account_code" value={row.account_code} mono />
+                    </td>
+                    <td style={{ ...tdStyle, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <EditableCell field="account_name" value={row.account_name} />
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: row.debit > 0 ? 'var(--income)' : 'var(--text-hint)' }}>
+                      {row.debit > 0 ? formatIDR(row.debit) : '—'}
+                    </td>
+                    <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: row.credit > 0 ? 'var(--expense)' : 'var(--text-hint)' }}>
+                      {row.credit > 0 ? formatIDR(row.credit) : '—'}
+                    </td>
+                    <td style={tdStyle}>
+                      <EditableCell field="reference" value={row.reference} />
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+            {!loading && (
+              <tfoot>
+                <tr style={{ borderTop: '2px solid var(--border)', background: 'var(--page-bg)' }}>
+                  <td colSpan={7} style={{ padding: '8px 12px', fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    TOTAL BARU ({newRows.length} baris)
+                    {dupRows.length > 0 && (
+                      <span style={{ fontWeight: 400, color: 'var(--text-hint)', marginLeft: 8 }}>
+                        · {dupRows.length} duplikat dilewati
+                      </span>
+                    )}
+                    {nearRows.length > 0 && (
+                      <span style={{ fontWeight: 400, color: 'var(--pending)', marginLeft: 8 }}>
+                        · {nearRows.length} kemungkinan duplikat dilewati
+                      </span>
+                    )}
+                  </td>
+                  <td style={{ padding: '8px 12px', textAlign: 'right', fontSize: 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--income)' }}>
+                    {formatIDR(totalDebit)}
+                  </td>
+                  <td style={{ padding: '8px 12px', textAlign: 'right', fontSize: 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--expense)' }}>
+                    {formatIDR(totalCredit)}
+                  </td>
+                  <td />
+                </tr>
+              </tfoot>
+            )}
+          </table>
         )}
       </div>
 
-      {/* Preview table */}
-      <div style={{ overflowX: 'auto', borderRadius: 8, border: '1px solid var(--border)', marginBottom: 20 }}>
-        <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-          <thead>
-            <tr>
-              <th style={thStyle}>#</th>
-              <th style={thStyle}>Status</th>
-              <th style={thStyle}>Tanggal</th>
-              <th style={thStyle}>No. Jurnal</th>
-              <th style={thStyle}>Keterangan</th>
-              <th style={thStyle}>Kode Akun</th>
-              <th style={thStyle}>Nama Akun</th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>Debit</th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>Kredit</th>
-              <th style={thStyle}>Ref</th>
-            </tr>
-          </thead>
-          <tbody>
-            {mappedRows.map((row, i) => {
-              const v = validations[i]
-              return (
-                <tr
-                  key={i}
-                  style={{ background: v.state === 'warn' ? 'var(--pending-bg)' : 'transparent' }}
-                  onMouseEnter={e => (e.currentTarget.style.background = v.state === 'warn' ? 'var(--pending-bg)' : 'var(--page-bg)')}
-                  onMouseLeave={e => (e.currentTarget.style.background = v.state === 'warn' ? 'var(--pending-bg)' : 'transparent')}
-                  title={v.issues.join(', ')}
-                >
-                  <td style={{ ...tdStyle, color: 'var(--text-hint)', width: 32 }}>{i + 1}</td>
-                  <td style={tdStyle}>
-                    {v.state === 'ok'
-                      ? <CheckCircle2 size={13} color="var(--income)" />
-                      : <AlertTriangle size={13} color="var(--pending)" />
-                    }
-                  </td>
-                  <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>{row.date || '—'}</td>
-                  <td style={{ ...tdStyle, fontFamily: 'monospace', fontSize: 11, color: 'var(--brand)' }}>{row.entry_number || '—'}</td>
-                  <td style={{ ...tdStyle, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.description || '—'}</td>
-                  <td style={{ ...tdStyle, fontFamily: 'monospace', fontSize: 11 }}>{row.account_code || '—'}</td>
-                  <td style={{ ...tdStyle, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.account_name || '—'}</td>
-                  <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: row.debit > 0 ? 'var(--income)' : 'var(--text-hint)' }}>
-                    {row.debit > 0 ? formatIDR(row.debit) : '—'}
-                  </td>
-                  <td style={{ ...tdStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: row.credit > 0 ? 'var(--expense)' : 'var(--text-hint)' }}>
-                    {row.credit > 0 ? formatIDR(row.credit) : '—'}
-                  </td>
-                  <td style={{ ...tdStyle, color: 'var(--text-secondary)', fontSize: 11 }}>{row.reference || '—'}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-          <tfoot>
-            <tr style={{ borderTop: '2px solid var(--border)', background: 'var(--page-bg)' }}>
-              <td colSpan={7} style={{ padding: '8px 12px', fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
-                TOTAL ({okCount} baris valid)
-              </td>
-              <td style={{ padding: '8px 12px', textAlign: 'right', fontSize: 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--income)' }}>
-                {formatIDR(totalDebit)}
-              </td>
-              <td style={{ padding: '8px 12px', textAlign: 'right', fontSize: 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--expense)' }}>
-                {formatIDR(totalCredit)}
-              </td>
-              <td />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
+      {/* Skip info */}
+      {(dupRows.length > 0 || nearRows.length > 0 || warnRows.length > 0) && (
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 14px', background: 'var(--page-bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
+          <SkipForward size={13} color="var(--text-hint)" style={{ marginTop: 1, flexShrink: 0 }} />
+          <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)' }}>
+            {dupRows.length  > 0 && <><strong>{dupRows.length} baris duplikat</strong> sudah ada di jurnal dan akan dilewati. </>}
+            {nearRows.length > 0 && <><strong>{nearRows.length} baris</strong> memiliki tanggal, akun, dan jumlah yang sama — kemungkinan duplikat, akan dilewati. </>}
+            {warnRows.length > 0 && <><strong>{warnRows.length} baris dengan peringatan</strong> tidak akan diimpor — perbaiki lalu upload ulang.</>}
+          </p>
+        </div>
+      )}
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <button
@@ -183,28 +536,45 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
         <button
           type="button"
           onClick={doImport}
-          disabled={importing || okCount === 0}
+          disabled={importing || newRows.length === 0 || loading}
           style={{
             padding: '8px 22px', borderRadius: 8, border: 'none',
-            background: okCount === 0 ? 'var(--border)' : 'var(--brand)',
-            color: okCount === 0 ? 'var(--text-hint)' : '#fff',
+            background: newRows.length === 0 ? 'var(--border)' : 'var(--brand)',
+            color:      newRows.length === 0 ? 'var(--text-hint)' : '#fff',
             fontSize: 13, fontWeight: 700,
-            cursor: okCount === 0 ? 'not-allowed' : 'pointer',
+            cursor: newRows.length === 0 ? 'not-allowed' : 'pointer',
             opacity: importing ? 0.7 : 1,
           }}
         >
-          {importing ? 'Mengimpor…' : `Import ${okCount} Baris`}
+          {importing ? 'Mengimpor…' : `Import ${newRows.length} Baris Baru`}
         </button>
       </div>
     </div>
   )
 }
 
-function SummaryCard({ label, value, color }: { label: string; value: string; color: string }) {
+function SummaryCard({ label, value, color }: { label: string; value: number | string; color: string }) {
   return (
-    <div style={{ padding: '8px 14px', background: 'var(--page-bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
+    <div style={{ padding: '7px 12px', background: 'var(--page-bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
       <p style={{ margin: 0, fontSize: 10, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</p>
       <p style={{ margin: '2px 0 0', fontSize: 14, fontWeight: 700, color, fontVariantNumeric: 'tabular-nums' }}>{value}</p>
     </div>
+  )
+}
+
+function StatChip({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--page-bg)', textAlign: 'center' }}>
+      <p style={{ margin: 0, fontSize: 20, fontWeight: 700, color }}>{value}</p>
+      <p style={{ margin: 0, fontSize: 11, color: 'var(--text-hint)' }}>{label}</p>
+    </div>
+  )
+}
+
+function Pill({ children, color, bg }: { children: React.ReactNode; color: string; bg: string }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 8, border: `1px solid ${color}`, background: bg, fontSize: 12, fontWeight: 600, color }}>
+      {children}
+    </span>
   )
 }

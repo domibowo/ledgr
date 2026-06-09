@@ -73,6 +73,9 @@ export function detectHeaderRow(
 
 export type FieldConfidence = 'auto' | 'partial' | 'none'
 
+// Keywords that suggest a single signed amount column (jumlah pattern)
+const JUMLAH_KEYWORDS = ['jumlah', 'nominal', 'mutasi', 'amount', 'nilai', 'saldo mutasi']
+
 export type DetectionResult = {
   mapping:    Record<JournalField, string>
   confidence: Record<JournalField, FieldConfidence>
@@ -80,6 +83,8 @@ export type DetectionResult = {
   headers:    string[]
   // Row index where data actually starts (header row + 1)
   dataStartRow: number
+  // Suggested header to use as a signed amount (jumlah) column, when debit/credit are absent
+  suggestedJumlahCol?: string
 }
 
 // Given the full worksheet, detect headers and produce a mapping with confidence.
@@ -131,7 +136,14 @@ export function detectMapping(ws: XLSX.WorkSheet): DetectionResult {
     }
   }
 
-  return { mapping, confidence, headers: rawHeaders, dataStartRow: rowIndex + 1 }
+  // Suggest a jumlah column when neither debit nor credit were auto-detected
+  let suggestedJumlahCol: string | undefined
+  if (!mapping.debit && !mapping.credit) {
+    const hit = rawHeaders.find(h => JUMLAH_KEYWORDS.some(kw => norm(h).includes(kw)))
+    if (hit) suggestedJumlahCol = hit
+  }
+
+  return { mapping, confidence, headers: rawHeaders, dataStartRow: rowIndex + 1, suggestedJumlahCol }
 }
 
 // Extract data rows starting from dataStartRow, using rawHeaders as keys.

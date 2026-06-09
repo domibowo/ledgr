@@ -10,12 +10,13 @@ _Nothing currently in progress._
 ### Import / Upload Reports
 - [x] **Heuristic header detection** — scan first ~10 rows for Indonesian accounting keywords to auto-detect columns (Debit, Kredit, Saldo, Uraian, Kode Akun, etc.)
 - [x] **Column mapping UI** — two-panel click-to-assign UI: source column chips (left) + target field slots (right), live mapped preview
-- [ ] **Mapping profiles** — save column mappings keyed by structural fingerprint (headers hash + sheet name + first-data-row); auto-apply on next upload of same template
-- [ ] **Staging / diff preview** — parsed rows go into draft table first; show green=new, yellow=changed, gray=duplicate before committing
-- [ ] **Smart deduplication** — match incoming rows by natural key (date + account code + amount + description) before insert; skip exact duplicates, flag near-duplicates
-- [ ] **Partial field inference** — infer debit/credit from signed "Jumlah" column when individual columns are empty/merged
-- [ ] **Correction memory** — store manual corrections tied to original raw string; auto-apply same correction on future uploads
+- [x] **Mapping profiles** — save column mappings keyed by structural fingerprint (headers hash + sheet name + first-data-row); auto-apply on next upload of same template
+- [x] **Staging / diff preview** — parsed rows go into draft table first; show green=new, yellow=changed, gray=duplicate before committing
+- [x] **Smart deduplication** — match incoming rows by natural key (date + account code + amount + description) before insert; skip exact duplicates, flag near-duplicates
+- [x] **Partial field inference** — infer debit/credit from signed "Jumlah" column when individual columns are empty/merged
+- [x] **Correction memory** — store manual corrections tied to original raw string; auto-apply same correction on future uploads
 - [ ] **Download Template button** — offer official import template so users can skip mapping entirely
+- [ ] **Auto update application by CI/CD** - offer update application when the users have internet access without re-download the application
 
 ### Reports
 - [ ] Test Excel export (Unduh) for all report types after dev server restart

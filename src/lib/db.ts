@@ -49,6 +49,11 @@ export const journalDb = {
             })[]>,
   exportExcel: (companyId: string, filters?: JournalFilters) =>
             bridge().exportJournal(companyId, filters) as Promise<{ ok: boolean; filePath?: string }>,
+  dedupFingerprints: (companyId: string) =>
+            bridge().dedupFingerprints(companyId) as Promise<{
+              date: string; entry_number: string; description: string
+              account_id: string; type: 'DEBIT' | 'CREDIT'; amount: number
+            }[]>,
 }
 
 // ── Reports ────────────────────────────────────────────────────────────────

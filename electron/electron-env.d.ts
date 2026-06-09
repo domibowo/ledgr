@@ -43,6 +43,7 @@ interface Window {
     bulkJournal:       (entries: unknown[], lines: unknown[])                    => Promise<{ ok: boolean; count: number }>
     getLedger:         (companyId: string, accountId: string, from?: string, to?: string) => Promise<unknown[]>
     exportJournal:     (companyId: string, filters?: unknown)                    => Promise<{ ok: boolean; filePath?: string }>
+    dedupFingerprints: (companyId: string)                                       => Promise<unknown[]>
     exportReport:      (companyId: string, reportType: string, periodLabel: string) => Promise<{ ok: boolean; filePath?: string }>
     // Reports
     listReportHistory: (companyId: string)                                       => Promise<unknown[]>

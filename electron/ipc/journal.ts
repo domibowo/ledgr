@@ -180,4 +180,14 @@ export function registerJournalHandlers() {
     fs.writeFileSync(filePath, buf)
     return { ok: true, filePath }
   })
+
+  // Lightweight handler: returns flat line fingerprints for smart deduplication in the import UI.
+  ipcMain.handle('journal:dedup-fingerprints', (_e, companyId: string) => {
+    return db().prepare(`
+      SELECT je.date, je.entry_number, je.description, jl.account_id, jl.type, jl.amount
+      FROM journal_lines jl
+      JOIN journal_entries je ON je.id = jl.entry_id
+      WHERE je.company_id = ?
+    `).all(companyId)
+  })
 }
