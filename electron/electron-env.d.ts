@@ -44,11 +44,20 @@ interface Window {
     getLedger:         (companyId: string, accountId: string, from?: string, to?: string) => Promise<unknown[]>
     exportJournal:     (companyId: string, filters?: unknown)                    => Promise<{ ok: boolean; filePath?: string }>
     dedupFingerprints: (companyId: string)                                       => Promise<unknown[]>
-    exportReport:      (companyId: string, reportType: string, periodLabel: string) => Promise<{ ok: boolean; filePath?: string }>
+    exportReport:      (companyId: string, reportType: string, periodLabel: string, month?: number, year?: number) => Promise<{ ok: boolean; filePath?: string }>
     // Reports
     listReportHistory: (companyId: string)                                       => Promise<unknown[]>
     addReportHistory:  (row: unknown)                                            => Promise<{ ok: boolean }>
     getPL:             (companyId: string, from: string, to: string)             => Promise<unknown[]>
     getTrialBalance:   (companyId: string, from: string, to: string)             => Promise<unknown[]>
+    getProfitLoss:     (companyId: string, month: number, year: number)          => Promise<unknown>
+    getBalanceSheet:   (companyId: string, month: number, year: number)          => Promise<unknown>
+    getTrialBalanceSummary: (companyId: string, month: number, year: number)     => Promise<unknown[]>
+    // Email / SMTP
+    getEmailConfig:      ()                    => Promise<unknown | null>
+    saveEmailConfig:     (config: unknown)      => Promise<{ ok: boolean }>
+    clearEmailConfig:    ()                    => Promise<{ ok: boolean }>
+    testEmailConnection: (config: unknown)      => Promise<{ ok: boolean; error?: string }>
+    sendReportEmail:     (payload: unknown)     => Promise<{ ok: boolean; error?: string }>
   }
 }

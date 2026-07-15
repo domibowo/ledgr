@@ -3,6 +3,23 @@ import { getDb } from '../db'
 import * as XLSX from 'xlsx'
 import fs from 'node:fs'
 
+function idr(n: number) {
+  return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n)
+}
+
+// Enforces double-entry integrity: every journal entry's lines must sum to
+// equal debit and credit, and must contain actual amounts (not a vacuous 0=0 entry).
+function assertBalanced(lines: { type: string; amount: unknown }[], label: string) {
+  const debit  = lines.filter(l => l.type === 'DEBIT').reduce((s, l) => s + (Number(l.amount) || 0), 0)
+  const credit = lines.filter(l => l.type === 'CREDIT').reduce((s, l) => s + (Number(l.amount) || 0), 0)
+  if (debit === 0 && credit === 0) {
+    throw new Error(`Entri ${label} kosong: minimal harus ada satu baris debit dan satu baris kredit.`)
+  }
+  if (Math.abs(debit - credit) > 0.01) {
+    throw new Error(`Entri ${label} tidak seimbang: Debit Rp ${idr(debit)} ≠ Kredit Rp ${idr(credit)}.`)
+  }
+}
+
 export function registerJournalHandlers() {
   const db = () => getDb()
 
@@ -36,6 +53,8 @@ export function registerJournalHandlers() {
   })
 
   ipcMain.handle('journal:upsert', (_e, entry: Record<string, unknown>, lines: Record<string, unknown>[]) => {
+    assertBalanced(lines as { type: string; amount: unknown }[], String(entry.entry_number ?? entry.id ?? ''))
+
     const now = new Date().toISOString()
     const exists = db().prepare('SELECT id FROM journal_entries WHERE id = ?').get(entry.id)
 
@@ -77,6 +96,25 @@ export function registerJournalHandlers() {
   })
 
   ipcMain.handle('journal:bulk-insert', (_e, entries: Record<string, unknown>[], lines: Record<string, unknown>[]) => {
+    const linesByEntry = new Map<string, { type: string; amount: unknown }[]>()
+    for (const l of lines) {
+      const key = String(l.entry_id)
+      if (!linesByEntry.has(key)) linesByEntry.set(key, [])
+      linesByEntry.get(key)!.push(l as { type: string; amount: unknown })
+    }
+    const unbalanced: string[] = []
+    for (const e of entries) {
+      const entryLines = linesByEntry.get(String(e.id)) ?? []
+      try {
+        assertBalanced(entryLines, String(e.entry_number ?? e.id ?? ''))
+      } catch {
+        unbalanced.push(String(e.entry_number ?? e.id ?? ''))
+      }
+    }
+    if (unbalanced.length > 0) {
+      throw new Error(`${unbalanced.length} entri tidak seimbang, import dibatalkan: ${unbalanced.slice(0, 10).join(', ')}${unbalanced.length > 10 ? ', …' : ''}`)
+    }
+
     const now = new Date().toISOString()
     db().pragma('foreign_keys = OFF')
     const bulk = db().transaction(() => {

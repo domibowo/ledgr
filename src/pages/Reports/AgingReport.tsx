@@ -2,8 +2,10 @@ import { ReportShell } from './ReportShell'
 import { MOCK_AGING } from './data/mockReportData'
 import { formatIDR } from '../../utils/currency'
 import { formatDate } from '../../utils/date'
+import { reportDb } from '../../lib/db'
+import { isElectron } from '../../lib/useDb'
 
-type Props = { period: string }
+type Props = { period: string; month: number; year: number; companyId?: string | null }
 
 const COLUMNS = [
   { key: 'current',  label: 'Belum Jatuh Tempo', color: 'var(--income)' },
@@ -21,7 +23,7 @@ function ageBadge(days: number) {
   return               { label: `${days} hari`,        color: 'var(--expense)', bg: 'var(--expense-bg)' }
 }
 
-export function AgingReport({ period }: Props) {
+export function AgingReport({ period, month, year, companyId }: Props) {
   const d = MOCK_AGING
 
   const thStyle: React.CSSProperties = {
@@ -45,7 +47,14 @@ export function AgingReport({ period }: Props) {
   }
 
   return (
-    <ReportShell title="Aging Piutang Usaha" period={period}>
+    <ReportShell
+      title="Aging Piutang Usaha"
+      period={period}
+      onExport={isElectron && companyId ? () => reportDb.exportReport(companyId, 'AGING', period, month, year) : undefined}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: 'var(--pending-bg)', borderBottom: '1px solid var(--border)', fontSize: 11.5, color: 'var(--pending)', fontWeight: 600 }}>
+        Data contoh — modul invoice/piutang per pelanggan belum tersedia.
+      </div>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>

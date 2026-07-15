@@ -8,6 +8,8 @@ import {
 import { useUIStore } from '../../store/ui.store'
 import { useCompanyStore } from '../../store/company.store'
 import { useNavigate } from 'react-router-dom'
+import { emailDb } from '../../lib/db'
+import { isElectron } from '../../lib/useDb'
 
 function SectionHeader({ title, description }: { title: string; description?: string }) {
   return (
@@ -90,13 +92,14 @@ export function Settings() {
 
   const activeCompany = companies.find(c => c.id === activeCompanyId)
 
-  function clearCache() {
-    localStorage.removeItem('ledgr-email-config')
+  async function clearCache() {
+    if (isElectron) await emailDb.clearConfig()
     setClearDone(true)
     setTimeout(() => setClearDone(false), 2500)
   }
 
-  function resetAll() {
+  async function resetAll() {
+    if (isElectron) await emailDb.clearConfig()
     localStorage.clear()
     window.location.reload()
   }

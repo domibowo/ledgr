@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Send, Paperclip, CheckCircle2, AlertCircle, X, Plus } from 'lucide-react'
 import { useEmailStore } from './emailStore'
-import { MOCK_REPORT_HISTORY } from '../Reports/data/mockReportData'
+import { reportDb, emailDb, type ReportHistoryRow } from '../../lib/db'
+import { isElectron } from '../../lib/useDb'
+import { useCompanyStore } from '../../store/company.store'
 
 const REPORT_TYPE_LABEL: Record<string, string> = {
   PROFIT_LOSS:   'Laba Rugi',
@@ -15,18 +17,27 @@ const REPORT_TYPE_LABEL: Record<string, string> = {
 type SendStatus = 'idle' | 'sending' | 'sent' | 'error'
 
 export function SendReport() {
-  const { config } = useEmailStore()
+  const { configured, refresh } = useEmailStore()
+  const { activeCompanyId } = useCompanyStore()
 
   const [to,          setTo]          = useState('')
   const [toList,      setToList]      = useState<string[]>([])
   const [cc,          setCc]          = useState('')
   const [subject,     setSubject]     = useState('Laporan Keuangan')
   const [body,        setBody]        = useState('Terlampir laporan keuangan periode terbaru.\n\nSalam,')
-  const [attachments, setAttachments] = useState<string[]>([])
+  const [history,     setHistory]     = useState<ReportHistoryRow[]>([])
+  const [attachments, setAttachments] = useState<string[]>([]) // report_history ids
   const [status,      setStatus]      = useState<SendStatus>('idle')
   const [errors,      setErrors]      = useState<string[]>([])
 
-  const availableReports = MOCK_REPORT_HISTORY.filter(r => r.file_name)
+  useEffect(() => {
+    refresh()
+    if (isElectron && activeCompanyId) {
+      reportDb.listHistory(activeCompanyId).then(rows => setHistory(rows.filter(r => r.file_path)))
+    }
+  }, [activeCompanyId, refresh])
+
+  const availableReports = history
 
   function addRecipient() {
     const email = to.trim()
@@ -44,21 +55,21 @@ export function SendReport() {
     setToList(prev => prev.filter(e => e !== email))
   }
 
-  function toggleAttachment(fileName: string) {
+  function toggleAttachment(id: string) {
     setAttachments(prev =>
-      prev.includes(fileName) ? prev.filter(f => f !== fileName) : [...prev, fileName]
+      prev.includes(id) ? prev.filter(f => f !== id) : [...prev, id]
     )
   }
 
-  function validate(): string[] {
+  function validate(list: string[]): string[] {
     const errs: string[] = []
-    if (!config) errs.push('Konfigurasi SMTP belum diatur')
-    if (toList.length === 0 && !to.trim()) errs.push('Minimal satu penerima wajib diisi')
+    if (!configured) errs.push('Konfigurasi SMTP belum diatur')
+    if (list.length === 0) errs.push('Minimal satu penerima wajib diisi')
     if (!subject.trim()) errs.push('Subjek email wajib diisi')
     return errs
   }
 
-  function send() {
+  async function send() {
     let list = toList
     if (to.trim()) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim())) {
@@ -67,12 +78,34 @@ export function SendReport() {
       }
       list = [...toList, to.trim()]
     }
-    const errs = validate()
-    if (list.length === 0) errs.push('Minimal satu penerima wajib diisi')
+    const errs = validate(list)
     if (errs.length > 0) { setErrors(errs); return }
     setErrors([])
     setStatus('sending')
-    setTimeout(() => setStatus('sent'), 1800)
+
+    const selectedReports = history.filter(r => attachments.includes(r.id))
+    const ccList = cc.trim() ? cc.split(',').map(s => s.trim()).filter(Boolean) : []
+
+    try {
+      const result = await emailDb.send({
+        to: list,
+        cc: ccList,
+        subject: subject.trim(),
+        body,
+        attachmentPaths: selectedReports.map(r => r.file_path!),
+        reportHistoryIds: selectedReports.map(r => r.id),
+      })
+      if (result.ok) {
+        setStatus('sent')
+        if (activeCompanyId) reportDb.listHistory(activeCompanyId).then(rows => setHistory(rows.filter(r => r.file_path)))
+      } else {
+        setStatus('error')
+        setErrors([result.error ?? 'Gagal mengirim email'])
+      }
+    } catch (err) {
+      setStatus('error')
+      setErrors([err instanceof Error ? err.message : String(err)])
+    }
   }
 
   function reset() {
@@ -110,7 +143,7 @@ export function SendReport() {
         <CheckCircle2 size={56} color="var(--income)" />
         <p style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>Email Terkirim!</p>
         <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', textAlign: 'center' }}>
-          Laporan berhasil dikirim ke {toList.join(', ')}.
+          Laporan berhasil dikirim ke {toList.join(', ') || to}.
           {attachments.length > 0 && ` (${attachments.length} lampiran)`}
         </p>
         <button
@@ -126,7 +159,7 @@ export function SendReport() {
 
   return (
     <div style={{ padding: 24, maxWidth: 680 }}>
-      {!config && (
+      {!configured && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', background: 'var(--pending-bg)', border: '1px solid var(--pending)', borderRadius: 8, marginBottom: 20 }}>
           <AlertCircle size={14} color="var(--pending)" />
           <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--pending)' }}>
@@ -172,7 +205,7 @@ export function SendReport() {
 
       <div style={{ marginBottom: 16 }}>
         <label style={labelStyle}>CC</label>
-        <input style={inputStyle} type="email" value={cc} onChange={e => setCc(e.target.value)} placeholder="cc@contoh.com (opsional)" />
+        <input style={inputStyle} type="text" value={cc} onChange={e => setCc(e.target.value)} placeholder="cc1@contoh.com, cc2@contoh.com (opsional)" />
       </div>
 
       <div style={{ marginBottom: 16 }}>
@@ -195,11 +228,13 @@ export function SendReport() {
           <Paperclip size={11} /> Lampiran Laporan
         </label>
         {availableReports.length === 0 ? (
-          <p style={{ fontSize: 12, color: 'var(--text-hint)', margin: 0 }}>Belum ada laporan yang pernah diekspor.</p>
+          <p style={{ fontSize: 12, color: 'var(--text-hint)', margin: 0 }}>
+            Belum ada laporan yang pernah diekspor. Ekspor laporan terlebih dahulu dari tab Laporan atau Riwayat Laporan.
+          </p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {availableReports.map(r => {
-              const checked = attachments.includes(r.file_name!)
+              const checked = attachments.includes(r.id)
               return (
                 <label
                   key={r.id}
@@ -208,7 +243,7 @@ export function SendReport() {
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={() => toggleAttachment(r.file_name!)}
+                    onChange={() => toggleAttachment(r.id)}
                     style={{ width: 14, height: 14, cursor: 'pointer', accentColor: 'var(--brand)' }}
                   />
                   <span style={{ flex: 1, fontSize: 12, fontFamily: 'monospace', color: checked ? 'var(--brand)' : 'var(--text-secondary)' }}>{r.file_name}</span>

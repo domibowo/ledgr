@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react'
 import { ReportShell, sectionHeaderStyle, lineStyle, subtotalStyle, grandTotalStyle } from './ReportShell'
 import { MOCK_BALANCE_SHEET } from './data/mockReportData'
 import { formatIDR } from '../../utils/currency'
+import { reportDb, type BalanceSheetData } from '../../lib/db'
+import { isElectron } from '../../lib/useDb'
 
-type Props = { period: string }
+type Props = { period: string; month: number; year: number; companyId?: string | null }
 
 function Line({ code, name, amount }: { code?: string; name: string; amount: number }) {
   return (
@@ -18,10 +21,23 @@ function Line({ code, name, amount }: { code?: string; name: string; amount: num
   )
 }
 
-export function BalanceSheet({ period }: Props) {
-  const d = MOCK_BALANCE_SHEET
+export function BalanceSheet({ period, month, year, companyId }: Props) {
+  const [d, setD] = useState<BalanceSheetData>(MOCK_BALANCE_SHEET)
+
+  useEffect(() => {
+    if (isElectron && companyId) {
+      reportDb.getBalanceSheet(companyId, month, year).then(setD)
+    } else {
+      setD(MOCK_BALANCE_SHEET)
+    }
+  }, [companyId, month, year])
+
   return (
-    <ReportShell title="Neraca" period={period}>
+    <ReportShell
+      title="Neraca"
+      period={period}
+      onExport={isElectron && companyId ? () => reportDb.exportReport(companyId, 'BALANCE_SHEET', period, month, year) : undefined}
+    >
       <div style={sectionHeaderStyle}>ASET</div>
 
       <div style={{ padding: '6px 16px 2px', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', background: 'var(--card-bg)', borderBottom: '1px solid var(--border)' }}>

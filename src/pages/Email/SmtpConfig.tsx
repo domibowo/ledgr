@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { CheckCircle2, Eye, EyeOff, Wifi } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, Settings2, Wifi } from 'lucide-react'
 import { useEmailStore, PROVIDER_PRESETS } from './emailStore'
-import type { EmailProvider, SmtpConfig } from './emailStore'
+import { emailDb, type EmailProvider } from '../../lib/db'
+import { isElectron } from '../../lib/useDb'
 
 const PROVIDERS: { key: EmailProvider; label: string; logo: string }[] = [
   { key: 'gmail',   label: 'Gmail',   logo: 'G' },
@@ -11,56 +12,103 @@ const PROVIDERS: { key: EmailProvider; label: string; logo: string }[] = [
 ]
 
 export function SmtpConfigPanel() {
-  const { config, setConfig } = useEmailStore()
+  const { refresh } = useEmailStore()
 
-  const [provider,    setProviderState] = useState<EmailProvider>(config?.provider ?? 'gmail')
-  const [host,        setHost]          = useState(config?.host        ?? PROVIDER_PRESETS['gmail'].host ?? '')
-  const [port,        setPort]          = useState(config?.port        ?? 587)
-  const [secure,      setSecure]        = useState(config?.secure      ?? false)
-  const [user,        setUser]          = useState(config?.user        ?? '')
-  const [password,    setPassword]      = useState(config?.password    ?? '')
-  const [fromName,    setFromName]      = useState(config?.from_name   ?? '')
-  const [fromEmail,   setFromEmail]     = useState(config?.from_email  ?? '')
-  const [showPwd,     setShowPwd]       = useState(false)
-  const [testStatus,  setTestStatus]    = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle')
-  const [saved,       setSaved]         = useState(false)
-  const [errors,      setErrors]        = useState<string[]>([])
+  const [provider,      setProviderState] = useState<EmailProvider>('gmail')
+  const [host,          setHost]          = useState(PROVIDER_PRESETS.gmail.host)
+  const [port,          setPort]          = useState(PROVIDER_PRESETS.gmail.port)
+  const [secure,        setSecure]        = useState<boolean>(PROVIDER_PRESETS.gmail.secure)
+  const [user,          setUser]          = useState('')
+  const [password,      setPassword]      = useState('')
+  const [hasStoredPwd,  setHasStoredPwd]  = useState(false)
+  const [fromName,      setFromName]      = useState('')
+  const [fromEmail,     setFromEmail]     = useState('')
+  const [showPwd,       setShowPwd]       = useState(false)
+  const [testStatus,    setTestStatus]    = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle')
+  const [testError,     setTestError]     = useState('')
+  const [saving,        setSaving]        = useState(false)
+  const [saved,         setSaved]         = useState(false)
+  const [errors,        setErrors]        = useState<string[]>([])
+  // Host/Port/SSL are auto-filled and read-only for known providers — most users never
+  // need to see them. Only expand by default when a custom SMTP server needs them set manually.
+  const [advancedOpen,  setAdvancedOpen]  = useState(false)
+
+  useEffect(() => {
+    if (!isElectron) return
+    emailDb.getConfig().then(cfg => {
+      if (!cfg) return
+      setProviderState(cfg.provider)
+      setHost(cfg.host)
+      setPort(cfg.port)
+      setSecure(cfg.secure)
+      setUser(cfg.user)
+      setFromName(cfg.from_name)
+      setFromEmail(cfg.from_email)
+      setHasStoredPwd(cfg.hasPassword)
+      if (cfg.provider === 'custom') setAdvancedOpen(true)
+    })
+  }, [])
 
   function selectProvider(p: EmailProvider) {
     setProviderState(p)
     const preset = PROVIDER_PRESETS[p]
-    setHost(preset.host ?? '')
-    setPort(preset.port ?? 587)
-    setSecure(preset.secure ?? false)
+    setHost(preset.host)
+    setPort(preset.port)
+    setSecure(preset.secure)
     setTestStatus('idle')
     setSaved(false)
+    if (p === 'custom') setAdvancedOpen(true)
   }
 
   function validate(): string[] {
     const errs: string[] = []
     if (!host)      errs.push('Host SMTP wajib diisi')
     if (!user)      errs.push('Username / email wajib diisi')
-    if (!password)  errs.push('Password / App Password wajib diisi')
+    if (!password && !hasStoredPwd) errs.push('Password / App Password wajib diisi')
     if (!fromEmail) errs.push('Email pengirim wajib diisi')
     return errs
   }
 
-  function save() {
+  function currentConfig() {
+    return { provider, host, port, secure, user, password, from_name: fromName, from_email: fromEmail }
+  }
+
+  async function save() {
     const errs = validate()
     if (errs.length > 0) { setErrors(errs); return }
     setErrors([])
-    const cfg: SmtpConfig = { provider, host, port, secure, user, password, from_name: fromName, from_email: fromEmail }
-    setConfig(cfg)
-    setSaved(true)
-    setTimeout(() => setSaved(false), 2500)
+    setSaving(true)
+    try {
+      await emailDb.saveConfig(currentConfig())
+      setHasStoredPwd(true)
+      setPassword('')
+      setSaved(true)
+      await refresh()
+      setTimeout(() => setSaved(false), 2500)
+    } catch (err) {
+      setErrors([err instanceof Error ? err.message : String(err)])
+    } finally {
+      setSaving(false)
+    }
   }
 
-  function testConnection() {
+  async function testConnection() {
     const errs = validate()
     if (errs.length > 0) { setErrors(errs); return }
     setErrors([])
     setTestStatus('testing')
-    setTimeout(() => setTestStatus('ok'), 1800)
+    try {
+      const result = await emailDb.testConnection(currentConfig())
+      if (result.ok) {
+        setTestStatus('ok')
+      } else {
+        setTestStatus('fail')
+        setTestError(result.error ?? 'Koneksi gagal')
+      }
+    } catch (err) {
+      setTestStatus('fail')
+      setTestError(err instanceof Error ? err.message : String(err))
+    }
   }
 
   const inputStyle: React.CSSProperties = {
@@ -84,8 +132,17 @@ export function SmtpConfigPanel() {
 
   return (
     <div style={{ padding: 24, maxWidth: 640 }}>
+      {!isElectron && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', background: 'var(--expense-bg)', border: '1px solid var(--expense)', borderRadius: 8, marginBottom: 20 }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--expense)' }}>
+            Konfigurasi SMTP hanya tersedia saat aplikasi berjalan di Electron.
+          </span>
+        </div>
+      )}
+
       <p style={{ margin: '0 0 20px', fontSize: 13, color: 'var(--text-secondary)' }}>
         Konfigurasi SMTP untuk mengirim laporan via email. Gunakan App Password jika akun Anda mengaktifkan 2FA.
+        Password disimpan terenkripsi (OS keychain) — tidak pernah dalam bentuk teks biasa.
       </p>
 
       {/* Provider selector */}
@@ -113,45 +170,22 @@ export function SmtpConfigPanel() {
         </div>
       </div>
 
-      {/* SMTP fields */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px 20px', marginBottom: 20 }}>
-        <div style={{ ...fieldStyle, gridColumn: '1 / -1' }}>
-          <label style={labelStyle}>Host SMTP</label>
-          <input style={inputStyle} value={host} onChange={e => setHost(e.target.value)} placeholder="smtp.gmail.com" readOnly={provider !== 'custom'} />
-        </div>
-
-        <div style={fieldStyle}>
-          <label style={labelStyle}>Port</label>
-          <input style={inputStyle} type="number" value={port} onChange={e => setPort(parseInt(e.target.value))} readOnly={provider !== 'custom'} />
-        </div>
-
-        <div style={{ ...fieldStyle, justifyContent: 'flex-end', paddingBottom: 2 }}>
-          <label style={{ ...labelStyle, marginBottom: 8 }}>SSL/TLS</label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={secure}
-              onChange={e => setSecure(e.target.checked)}
-              style={{ width: 15, height: 15, cursor: 'pointer' }}
-            />
-            <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Gunakan SSL/TLS (port 465)</span>
-          </label>
-        </div>
-
+      {/* Primary fields — what most users actually need to fill in */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px 20px', marginBottom: 16 }}>
         <div style={fieldStyle}>
           <label style={labelStyle}>Username / Email Akun <span style={{ color: 'var(--expense)' }}>*</span></label>
           <input style={inputStyle} type="email" value={user} onChange={e => setUser(e.target.value)} placeholder="nama@gmail.com" autoComplete="off" />
         </div>
 
         <div style={fieldStyle}>
-          <label style={labelStyle}>Password / App Password <span style={{ color: 'var(--expense)' }}>*</span></label>
+          <label style={labelStyle}>Password / App Password {!hasStoredPwd && <span style={{ color: 'var(--expense)' }}>*</span>}</label>
           <div style={{ position: 'relative' }}>
             <input
               style={{ ...inputStyle, paddingRight: 36 }}
               type={showPwd ? 'text' : 'password'}
               value={password}
               onChange={e => setPassword(e.target.value)}
-              placeholder="App Password 16 karakter"
+              placeholder={hasStoredPwd ? 'Sudah tersimpan — kosongkan untuk tetap pakai ini' : 'App Password 16 karakter'}
               autoComplete="new-password"
             />
             <button
@@ -175,6 +209,54 @@ export function SmtpConfigPanel() {
         </div>
       </div>
 
+      {/* Advanced/technical fields — auto-filled for known providers, collapsed by default */}
+      <div style={{ border: '1px solid var(--border)', borderRadius: 8, marginBottom: 20, overflow: 'hidden' }}>
+        <button
+          type="button"
+          onClick={() => setAdvancedOpen(o => !o)}
+          style={{
+            width: '100%', display: 'flex', alignItems: 'center', gap: 8,
+            padding: '10px 14px', border: 'none', background: 'var(--page-bg)',
+            cursor: 'pointer', textAlign: 'left',
+          }}
+        >
+          {advancedOpen ? <ChevronDown size={14} color="var(--text-hint)" /> : <ChevronRight size={14} color="var(--text-hint)" />}
+          <Settings2 size={13} color="var(--text-hint)" />
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>Pengaturan Teknis SMTP</span>
+          <span style={{ fontSize: 11, color: 'var(--text-hint)' }}>
+            {provider === 'custom' ? '— wajib diisi untuk SMTP kustom' : '(host, port, SSL — otomatis dari provider)'}
+          </span>
+        </button>
+
+        {advancedOpen && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px 20px', padding: 16, borderTop: '1px solid var(--border)' }}>
+            <div style={{ ...fieldStyle, gridColumn: '1 / -1' }}>
+              <label style={labelStyle}>Host SMTP</label>
+              <input style={inputStyle} value={host} onChange={e => setHost(e.target.value)} placeholder="smtp.gmail.com" readOnly={provider !== 'custom'} />
+            </div>
+
+            <div style={fieldStyle}>
+              <label style={labelStyle}>Port</label>
+              <input style={inputStyle} type="number" value={port} onChange={e => setPort(parseInt(e.target.value))} readOnly={provider !== 'custom'} />
+            </div>
+
+            <div style={{ ...fieldStyle, justifyContent: 'flex-end', paddingBottom: 2 }}>
+              <label style={{ ...labelStyle, marginBottom: 8 }}>SSL/TLS</label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: provider === 'custom' ? 'pointer' : 'default' }}>
+                <input
+                  type="checkbox"
+                  checked={secure}
+                  onChange={e => setSecure(e.target.checked)}
+                  disabled={provider !== 'custom'}
+                  style={{ width: 15, height: 15, cursor: provider === 'custom' ? 'pointer' : 'default' }}
+                />
+                <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Gunakan SSL/TLS (port 465)</span>
+              </label>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Gmail hint */}
       {provider === 'gmail' && (
         <div style={{ padding: '10px 14px', background: 'var(--brand-light)', border: '1px solid var(--brand)', borderRadius: 8, marginBottom: 20, fontSize: 12, color: 'var(--brand)' }}>
@@ -194,7 +276,7 @@ export function SmtpConfigPanel() {
         <button
           type="button"
           onClick={testConnection}
-          disabled={testStatus === 'testing'}
+          disabled={testStatus === 'testing' || !isElectron}
           style={{
             display: 'flex', alignItems: 'center', gap: 6,
             padding: '8px 16px', borderRadius: 8, border: '1px solid var(--border)',
@@ -212,7 +294,7 @@ export function SmtpConfigPanel() {
           </span>
         )}
         {testStatus === 'fail' && (
-          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--expense)' }}>Koneksi gagal — periksa kredensial</span>
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--expense)' }}>Koneksi gagal — {testError}</span>
         )}
 
         <div style={{ flex: 1 }} />
@@ -220,14 +302,15 @@ export function SmtpConfigPanel() {
         <button
           type="button"
           onClick={save}
+          disabled={saving || !isElectron}
           style={{
             display: 'flex', alignItems: 'center', gap: 6,
             padding: '8px 22px', borderRadius: 8, border: 'none',
             background: 'var(--brand)', color: '#fff',
-            fontSize: 13, fontWeight: 700, cursor: 'pointer',
+            fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.7 : 1,
           }}
         >
-          {saved ? <><CheckCircle2 size={13} /> Tersimpan</> : 'Simpan Konfigurasi'}
+          {saved ? <><CheckCircle2 size={13} /> Tersimpan</> : saving ? 'Menyimpan…' : 'Simpan Konfigurasi'}
         </button>
       </div>
     </div>

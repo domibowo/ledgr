@@ -149,6 +149,42 @@ function migrate(db: Database.Database) {
         CREATE INDEX IF NOT EXISTS idx_rh_company ON report_history(company_id);
       `,
     },
+    {
+      // PPh Badan (corporate income tax) scheme, distinct from the pre-existing `tax_rate`
+      // column which is used for PPN. Nullable — no line is shown on reports until set.
+      name: '007_company_pph_scheme',
+      sql: `ALTER TABLE companies ADD COLUMN pph_scheme TEXT;`,
+    },
+    {
+      // Singleton row (id=1) holding SMTP settings. The password is encrypted with
+      // Electron's safeStorage (OS keychain) before it ever reaches this table — the
+      // plaintext password is never persisted to disk or sent back to the renderer.
+      name: '008_smtp_config',
+      sql: `
+        CREATE TABLE IF NOT EXISTS smtp_config (
+          id                 INTEGER PRIMARY KEY CHECK (id = 1),
+          provider           TEXT,
+          host               TEXT,
+          port               INTEGER,
+          secure             INTEGER NOT NULL DEFAULT 0,
+          user               TEXT,
+          password_encrypted BLOB,
+          from_name          TEXT,
+          from_email         TEXT,
+          updated_at         TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+      `,
+    },
+    {
+      // report_history rows were never actually written by reports:export — add
+      // period_month/period_year so a later "Kirim ulang" flow can regenerate with
+      // the right date range instead of guessing from a free-text period label.
+      name: '009_report_history_period',
+      sql: `
+        ALTER TABLE report_history ADD COLUMN period_month INTEGER;
+        ALTER TABLE report_history ADD COLUMN period_year INTEGER;
+      `,
+    },
   ]
 
   const insertMigration = db.prepare('INSERT INTO migrations (name) VALUES (?)')

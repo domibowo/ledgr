@@ -14,6 +14,7 @@ export const MOCK_PROFIT_LOSS = {
   ],
   totalExpenses: 38500000,
   netIncome: -12000000,
+  pph: { amount: 0, label: null as string | null },
 }
 
 export const MOCK_BALANCE_SHEET = {

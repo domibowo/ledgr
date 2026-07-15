@@ -65,6 +65,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
   const [importing, setImporting] = useState(false)
   const [done, setDone]           = useState(false)
   const [importedCount, setImportedCount] = useState(0)
+  const [importError, setImportError] = useState<string | null>(null)
   // Inline edit state: { rowIdx, field }
   const [editing, setEditing]     = useState<{ rowIdx: number; field: StringField } | null>(null)
   const [editVal, setEditVal]     = useState('')
@@ -196,6 +197,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
   async function doImport() {
     if (newRows.length === 0) return
     setImporting(true)
+    setImportError(null)
     try {
       if (isElectron && activeCompanyId) {
         const groups = new Map<string, MappedRow[]>()
@@ -237,6 +239,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
       setDone(true)
     } catch (err) {
       console.error('Import failed', err)
+      setImportError(err instanceof Error ? err.message : String(err))
     } finally {
       setImporting(false)
     }
@@ -512,6 +515,14 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
           </table>
         )}
       </div>
+
+      {/* Import error (e.g. backend rejected unbalanced entries) */}
+      {importError && (
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 14px', background: 'var(--expense-bg)', border: '1px solid var(--expense)', borderRadius: 8 }}>
+          <AlertTriangle size={13} color="var(--expense)" style={{ marginTop: 1, flexShrink: 0 }} />
+          <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--expense)' }}>{importError}</p>
+        </div>
+      )}
 
       {/* Skip info */}
       {(dupRows.length > 0 || nearRows.length > 0 || warnRows.length > 0) && (

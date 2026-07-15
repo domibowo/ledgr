@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { Download } from 'lucide-react'
 
 type Props = {
   title: string
   period: string
   children: React.ReactNode
+  onExport?: () => Promise<{ ok: boolean; filePath?: string }>
 }
 
 export const sectionHeaderStyle: React.CSSProperties = {
@@ -51,7 +53,25 @@ export const grandTotalStyle: React.CSSProperties = {
   borderTop: '2px solid var(--brand)',
 }
 
-export function ReportShell({ title, period, children }: Props) {
+export function ReportShell({ title, period, children, onExport }: Props) {
+  const [exporting, setExporting] = useState(false)
+
+  async function handleClick() {
+    if (!onExport) {
+      alert('Ekspor tidak tersedia — pilih perusahaan aktif terlebih dahulu.')
+      return
+    }
+    setExporting(true)
+    try {
+      const result = await onExport()
+      if (!result.ok) return // user canceled the save dialog
+    } catch (err) {
+      alert(`Gagal mengekspor laporan: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 0, background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: '1px solid var(--border)', background: 'var(--page-bg)' }}>
@@ -61,11 +81,12 @@ export function ReportShell({ title, period, children }: Props) {
         </div>
         <button
           type="button"
-          onClick={() => alert('Export Excel akan tersedia setelah integrasi ExcelJS')}
-          style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', border: '1px solid var(--border)', borderRadius: 7, background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+          onClick={handleClick}
+          disabled={exporting}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', border: '1px solid var(--border)', borderRadius: 7, background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 12, fontWeight: 600, cursor: exporting ? 'wait' : 'pointer', opacity: exporting ? 0.7 : 1 }}
         >
           <Download size={13} />
-          Export Excel
+          {exporting ? 'Mengekspor…' : 'Export Excel'}
         </button>
       </div>
       {children}

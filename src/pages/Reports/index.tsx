@@ -4,6 +4,7 @@ import { BalanceSheet } from './BalanceSheet'
 import { CashFlow } from './CashFlow'
 import { TrialBalance } from './TrialBalance'
 import { AgingReport } from './AgingReport'
+import { useCompanyStore } from '../../store/company.store'
 
 type Tab = 'pl' | 'bs' | 'cf' | 'tb' | 'aging'
 
@@ -22,6 +23,7 @@ function buildPeriodLabel(month: number, year: number): string {
 }
 
 export function Reports() {
+  const { activeCompanyId } = useCompanyStore()
   const [tab, setTab] = useState<Tab>('pl')
   const [month, setMonth] = useState(1)
   const [year, setYear] = useState(2025)
@@ -80,11 +82,11 @@ export function Reports() {
         </div>
       </div>
 
-      {tab === 'pl'    && <ProfitLoss period={period} />}
-      {tab === 'bs'    && <BalanceSheet period={period} />}
-      {tab === 'cf'    && <CashFlow period={period} />}
-      {tab === 'tb'    && <TrialBalance period={period} />}
-      {tab === 'aging' && <AgingReport period={period} />}
+      {tab === 'pl'    && <ProfitLoss    period={period} month={month} year={year} companyId={activeCompanyId} />}
+      {tab === 'bs'    && <BalanceSheet  period={period} month={month} year={year} companyId={activeCompanyId} />}
+      {tab === 'cf'    && <CashFlow      period={period} month={month} year={year} companyId={activeCompanyId} />}
+      {tab === 'tb'    && <TrialBalance  period={period} month={month} year={year} companyId={activeCompanyId} />}
+      {tab === 'aging' && <AgingReport   period={period} month={month} year={year} companyId={activeCompanyId} />}
     </div>
   )
 }

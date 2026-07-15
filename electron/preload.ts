@@ -47,10 +47,20 @@ contextBridge.exposeInMainWorld('db', {
                     ipcRenderer.invoke('journal:dedup-fingerprints', companyId),
 
   // Reports
-  exportReport:   (companyId: string, reportType: string, periodLabel: string) =>
-                    ipcRenderer.invoke('reports:export', companyId, reportType, periodLabel),
+  exportReport:   (companyId: string, reportType: string, periodLabel: string, month?: number, year?: number) =>
+                    ipcRenderer.invoke('reports:export', companyId, reportType, periodLabel, month, year),
   listReportHistory: (companyId: string)                     => ipcRenderer.invoke('reports:history-list', companyId),
   addReportHistory:  (row: unknown)                          => ipcRenderer.invoke('reports:history-add', row),
   getPL:             (companyId: string, from: string, to: string) => ipcRenderer.invoke('reports:pl', companyId, from, to),
   getTrialBalance:   (companyId: string, from: string, to: string) => ipcRenderer.invoke('reports:trial-balance', companyId, from, to),
+  getProfitLoss:     (companyId: string, month: number, year: number) => ipcRenderer.invoke('reports:profit-loss', companyId, month, year),
+  getBalanceSheet:   (companyId: string, month: number, year: number) => ipcRenderer.invoke('reports:balance-sheet', companyId, month, year),
+  getTrialBalanceSummary: (companyId: string, month: number, year: number) => ipcRenderer.invoke('reports:trial-balance-summary', companyId, month, year),
+
+  // Email / SMTP
+  getEmailConfig:      ()                    => ipcRenderer.invoke('email:get-config'),
+  saveEmailConfig:     (config: unknown)      => ipcRenderer.invoke('email:save-config', config),
+  clearEmailConfig:    ()                    => ipcRenderer.invoke('email:clear-config'),
+  testEmailConnection: (config: unknown)      => ipcRenderer.invoke('email:test-connection', config),
+  sendReportEmail:     (payload: unknown)     => ipcRenderer.invoke('email:send', payload),
 })

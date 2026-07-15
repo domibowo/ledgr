@@ -20,19 +20,19 @@ export function registerCompanyHandlers() {
         UPDATE companies SET
           name=@name, legal_name=@legal_name, npwp=@npwp, address=@address,
           phone=@phone, email=@email, currency=@currency,
-          fiscal_year_start=@fiscal_year_start, tax_rate=@tax_rate,
+          fiscal_year_start=@fiscal_year_start, tax_rate=@tax_rate, pph_scheme=@pph_scheme,
           is_active=@is_active, updated_at=@updated_at
         WHERE id=@id
-      `).run({ ...row, updated_at: now })
+      `).run({ pph_scheme: null, ...row, updated_at: now })
     } else {
       db().prepare(`
         INSERT INTO companies
           (id, name, legal_name, npwp, address, phone, email, currency,
-           fiscal_year_start, tax_rate, is_active, created_at, updated_at)
+           fiscal_year_start, tax_rate, pph_scheme, is_active, created_at, updated_at)
         VALUES
           (@id, @name, @legal_name, @npwp, @address, @phone, @email, @currency,
-           @fiscal_year_start, @tax_rate, @is_active, @created_at, @updated_at)
-      `).run({ ...row, created_at: now, updated_at: now })
+           @fiscal_year_start, @tax_rate, @pph_scheme, @is_active, @created_at, @updated_at)
+      `).run({ pph_scheme: null, ...row, created_at: now, updated_at: now })
     }
     return { ok: true }
   })

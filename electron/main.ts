@@ -6,6 +6,7 @@ import { registerCompanyHandlers } from './ipc/companies'
 import { registerAccountHandlers } from './ipc/accounts'
 import { registerJournalHandlers } from './ipc/journal'
 import { registerReportHandlers } from './ipc/reports'
+import { registerEmailHandlers } from './ipc/email'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -66,5 +67,6 @@ app.whenReady().then(() => {
   registerAccountHandlers()
   registerJournalHandlers()
   registerReportHandlers()
+  registerEmailHandlers()
   createWindow()
 })

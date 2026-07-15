@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
-import type { Company } from '../../types/company.types'
+import type { Company, PphScheme } from '../../types/company.types'
+import { PPH_SCHEMES } from '../../types/company.types'
 
 type Props = {
   company?: Company
@@ -24,6 +25,7 @@ export function CompanyFormModal({ company, onSave, onClose }: Props) {
   const [currency, setCurrency] = useState(company?.currency ?? 'IDR')
   const [fiscalYearStart, setFiscalYearStart] = useState(company?.fiscal_year_start ?? 1)
   const [taxRate, setTaxRate] = useState(String(company?.tax_rate ?? 11))
+  const [pphScheme, setPphScheme] = useState<PphScheme | ''>(company?.pph_scheme ?? '')
 
   const canSave = name.trim() !== ''
 
@@ -41,6 +43,7 @@ export function CompanyFormModal({ company, onSave, onClose }: Props) {
       currency,
       fiscal_year_start: fiscalYearStart,
       tax_rate: parseFloat(taxRate) || 0,
+      pph_scheme: pphScheme || null,
       is_active: company?.is_active ?? 0,
       created_at: company?.created_at ?? now,
       updated_at: now,
@@ -124,6 +127,18 @@ export function CompanyFormModal({ company, onSave, onClose }: Props) {
           <div>
             <label style={labelStyle}>Tarif PPN (%)</label>
             <input type="number" min={0} max={100} value={taxRate} onChange={e => setTaxRate(e.target.value)} placeholder="11" style={{ ...inputStyle, textAlign: 'right' }} />
+          </div>
+          <div style={{ gridColumn: 'span 2' }}>
+            <label style={labelStyle}>Skema PPh Badan</label>
+            <select value={pphScheme} onChange={e => setPphScheme(e.target.value as PphScheme | '')} style={inputStyle}>
+              <option value="">Belum diatur — tidak tampilkan estimasi PPh di laporan</option>
+              {PPH_SCHEMES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select>
+            <p style={{ margin: '5px 0 0', fontSize: 11, color: 'var(--text-hint)', lineHeight: 1.5 }}>
+              {pphScheme
+                ? PPH_SCHEMES.find(s => s.value === pphScheme)?.description
+                : 'Menentukan estimasi PPh Badan yang ditampilkan pada Laporan Laba Rugi. Ini perkiraan sederhana untuk pelaporan internal — bukan pengganti perhitungan SPT Tahunan.'}
+            </p>
           </div>
         </div>
 

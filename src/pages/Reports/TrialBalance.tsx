@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react'
 import { ReportShell } from './ReportShell'
 import { MOCK_TRIAL_BALANCE } from './data/mockReportData'
 import { formatIDR } from '../../utils/currency'
+import { reportDb, type TrialBalanceRow } from '../../lib/db'
+import { isElectron } from '../../lib/useDb'
 
-type Props = { period: string }
+type Props = { period: string; month: number; year: number; companyId?: string | null }
 
 const ACCOUNT_TYPE: Record<string, string> = {
   '1': 'ASET', '2': 'KEWAJIBAN', '3': 'EKUITAS', '4': 'PENDAPATAN', '5': 'BEBAN',
@@ -18,8 +21,17 @@ const TYPE_BG: Record<string, string> = {
   PENDAPATAN: 'var(--income-bg)', BEBAN: 'var(--expense-bg)',
 }
 
-export function TrialBalance({ period }: Props) {
-  const rows = MOCK_TRIAL_BALANCE
+export function TrialBalance({ period, month, year, companyId }: Props) {
+  const [rows, setRows] = useState<TrialBalanceRow[]>(MOCK_TRIAL_BALANCE)
+
+  useEffect(() => {
+    if (isElectron && companyId) {
+      reportDb.getTrialBalanceSummary(companyId, month, year).then(setRows)
+    } else {
+      setRows(MOCK_TRIAL_BALANCE)
+    }
+  }, [companyId, month, year])
+
   const totalDebit = rows.reduce((s, r) => s + r.debit, 0)
   const totalCredit = rows.reduce((s, r) => s + r.credit, 0)
   const balanced = totalDebit === totalCredit
@@ -40,7 +52,11 @@ export function TrialBalance({ period }: Props) {
   let lastType = ''
 
   return (
-    <ReportShell title="Neraca Saldo (Trial Balance)" period={period}>
+    <ReportShell
+      title="Neraca Saldo (Trial Balance)"
+      period={period}
+      onExport={isElectron && companyId ? () => reportDb.exportReport(companyId, 'TRIAL_BALANCE', period, month, year) : undefined}
+    >
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>

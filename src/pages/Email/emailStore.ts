@@ -1,20 +1,10 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { emailDb, type EmailProvider } from '../../lib/db'
+import { isElectron } from '../../lib/useDb'
 
-export type EmailProvider = 'gmail' | 'outlook' | 'yahoo' | 'custom'
+export type { EmailProvider }
 
-export type SmtpConfig = {
-  provider: EmailProvider
-  host: string
-  port: number
-  secure: boolean
-  user: string
-  password: string
-  from_name: string
-  from_email: string
-}
-
-const PROVIDER_PRESETS: Record<EmailProvider, Partial<SmtpConfig>> = {
+const PROVIDER_PRESETS: Record<EmailProvider, { host: string; port: number; secure: boolean }> = {
   gmail:   { host: 'smtp.gmail.com',      port: 587, secure: false },
   outlook: { host: 'smtp.office365.com',  port: 587, secure: false },
   yahoo:   { host: 'smtp.mail.yahoo.com', port: 587, secure: false },
@@ -23,19 +13,21 @@ const PROVIDER_PRESETS: Record<EmailProvider, Partial<SmtpConfig>> = {
 
 export { PROVIDER_PRESETS }
 
-type EmailStore = {
-  config: SmtpConfig | null
-  setConfig: (c: SmtpConfig) => void
-  clearConfig: () => void
+// Tracks only whether SMTP is configured — the credentials themselves live in the
+// main process (SQLite, password encrypted via safeStorage) and are never persisted
+// to the renderer's localStorage.
+type EmailStatus = {
+  configured: boolean
+  loaded: boolean
+  refresh: () => Promise<void>
 }
 
-export const useEmailStore = create<EmailStore>()(
-  persist(
-    (set) => ({
-      config: null,
-      setConfig: (c) => set({ config: c }),
-      clearConfig: () => set({ config: null }),
-    }),
-    { name: 'ledgr-email-config' },
-  ),
-)
+export const useEmailStore = create<EmailStatus>((set) => ({
+  configured: false,
+  loaded: false,
+  refresh: async () => {
+    if (!isElectron) { set({ configured: false, loaded: true }); return }
+    const cfg = await emailDb.getConfig()
+    set({ configured: !!cfg && !!cfg.hasPassword && !!cfg.host, loaded: true })
+  },
+}))

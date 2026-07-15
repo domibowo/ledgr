@@ -1,8 +1,10 @@
 import { ReportShell, sectionHeaderStyle, lineStyle, subtotalStyle, grandTotalStyle } from './ReportShell'
 import { MOCK_CASH_FLOW } from './data/mockReportData'
 import { formatIDR } from '../../utils/currency'
+import { reportDb } from '../../lib/db'
+import { isElectron } from '../../lib/useDb'
 
-type Props = { period: string }
+type Props = { period: string; month: number; year: number; companyId?: string | null }
 
 function amt(n: number) {
   return n < 0 ? `(${formatIDR(Math.abs(n))})` : formatIDR(n)
@@ -12,10 +14,17 @@ function amtColor(n: number) {
   return n < 0 ? 'var(--expense)' : n > 0 ? 'var(--income)' : 'var(--text-hint)'
 }
 
-export function CashFlow({ period }: Props) {
+export function CashFlow({ period, month, year, companyId }: Props) {
   const d = MOCK_CASH_FLOW
   return (
-    <ReportShell title="Laporan Arus Kas" period={period}>
+    <ReportShell
+      title="Laporan Arus Kas"
+      period={period}
+      onExport={isElectron && companyId ? () => reportDb.exportReport(companyId, 'CASH_FLOW', period, month, year) : undefined}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: 'var(--pending-bg)', borderBottom: '1px solid var(--border)', fontSize: 11.5, color: 'var(--pending)', fontWeight: 600 }}>
+        Data contoh — kategorisasi arus kas operasi/investasi/pendanaan belum didukung skema saat ini.
+      </div>
       <div style={sectionHeaderStyle}>Arus Kas dari Aktivitas Operasional</div>
       {d.operating.map((item, i) => (
         <div key={i} style={lineStyle}>
