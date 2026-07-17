@@ -7,6 +7,12 @@ import { registerAccountHandlers } from './ipc/accounts'
 import { registerJournalHandlers } from './ipc/journal'
 import { registerReportHandlers } from './ipc/reports'
 import { registerEmailHandlers } from './ipc/email'
+import { registerUpdateHandlers } from './updater'
+
+// Must run before `ready` — drives the app menu bar title, "About"/"Quit" labels,
+// and notifications. Packaged builds get this from electron-builder's `productName`
+// automatically; `npm run dev` runs the raw Electron binary, which needs it set here.
+app.setName('Ledgr')
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -33,7 +39,7 @@ let win: BrowserWindow | null
 
 function createWindow() {
   win = new BrowserWindow({
-    icon: path.join(process.env.VITE_PUBLIC, 'electron-vite.svg'),
+    icon: path.join(process.env.VITE_PUBLIC, 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.mjs'),
     },
@@ -62,6 +68,11 @@ app.on('activate', () => {
 })
 
 app.whenReady().then(() => {
+  // macOS derives the Dock icon from the running executable, not BrowserWindow's
+  // `icon` option — during `npm run dev` that's Electron's own icon unless set here.
+  if (process.platform === 'darwin' && app.dock) {
+    app.dock.setIcon(path.join(process.env.VITE_PUBLIC, 'icon.png'))
+  }
   getDb()
   registerCompanyHandlers()
   registerAccountHandlers()
@@ -69,4 +80,5 @@ app.whenReady().then(() => {
   registerReportHandlers()
   registerEmailHandlers()
   createWindow()
+  if (win) registerUpdateHandlers(win)
 })

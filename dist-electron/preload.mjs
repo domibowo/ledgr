@@ -1,1 +1,66 @@
-"use strict";const r=require("electron");r.contextBridge.exposeInMainWorld("ipcRenderer",{on(...e){const[n,i]=e;return r.ipcRenderer.on(n,(o,...t)=>i(o,...t))},off(...e){const[n,...i]=e;return r.ipcRenderer.off(n,...i)},send(...e){const[n,...i]=e;return r.ipcRenderer.send(n,...i)},invoke(...e){const[n,...i]=e;return r.ipcRenderer.invoke(n,...i)}});r.contextBridge.exposeInMainWorld("db",{listCompanies:()=>r.ipcRenderer.invoke("companies:list"),getCompany:e=>r.ipcRenderer.invoke("companies:get",e),upsertCompany:e=>r.ipcRenderer.invoke("companies:upsert",e),deleteCompany:e=>r.ipcRenderer.invoke("companies:delete",e),listAccounts:e=>r.ipcRenderer.invoke("accounts:list",e),upsertAccount:e=>r.ipcRenderer.invoke("accounts:upsert",e),deleteAccount:e=>r.ipcRenderer.invoke("accounts:delete",e),bulkAccounts:e=>r.ipcRenderer.invoke("accounts:bulk-insert",e),listJournal:(e,n)=>r.ipcRenderer.invoke("journal:list",e,n),getEntry:e=>r.ipcRenderer.invoke("journal:get",e),upsertEntry:(e,n)=>r.ipcRenderer.invoke("journal:upsert",e,n),deleteEntry:e=>r.ipcRenderer.invoke("journal:delete",e),bulkJournal:(e,n)=>r.ipcRenderer.invoke("journal:bulk-insert",e,n),getLedger:(e,n,i,o)=>r.ipcRenderer.invoke("journal:ledger",e,n,i,o),exportJournal:(e,n)=>r.ipcRenderer.invoke("journal:export-excel",e,n),dedupFingerprints:e=>r.ipcRenderer.invoke("journal:dedup-fingerprints",e),exportReport:(e,n,i,o,t)=>r.ipcRenderer.invoke("reports:export",e,n,i,o,t),listReportHistory:e=>r.ipcRenderer.invoke("reports:history-list",e),addReportHistory:e=>r.ipcRenderer.invoke("reports:history-add",e),getPL:(e,n,i)=>r.ipcRenderer.invoke("reports:pl",e,n,i),getTrialBalance:(e,n,i)=>r.ipcRenderer.invoke("reports:trial-balance",e,n,i),getProfitLoss:(e,n,i)=>r.ipcRenderer.invoke("reports:profit-loss",e,n,i),getBalanceSheet:(e,n,i)=>r.ipcRenderer.invoke("reports:balance-sheet",e,n,i),getTrialBalanceSummary:(e,n,i)=>r.ipcRenderer.invoke("reports:trial-balance-summary",e,n,i),getEmailConfig:()=>r.ipcRenderer.invoke("email:get-config"),saveEmailConfig:e=>r.ipcRenderer.invoke("email:save-config",e),clearEmailConfig:()=>r.ipcRenderer.invoke("email:clear-config"),testEmailConnection:e=>r.ipcRenderer.invoke("email:test-connection",e),sendReportEmail:e=>r.ipcRenderer.invoke("email:send",e)});
+"use strict";
+const electron = require("electron");
+electron.contextBridge.exposeInMainWorld("ipcRenderer", {
+  on(...args) {
+    const [channel, listener] = args;
+    return electron.ipcRenderer.on(channel, (event, ...args2) => listener(event, ...args2));
+  },
+  off(...args) {
+    const [channel, ...omit] = args;
+    return electron.ipcRenderer.off(channel, ...omit);
+  },
+  send(...args) {
+    const [channel, ...omit] = args;
+    return electron.ipcRenderer.send(channel, ...omit);
+  },
+  invoke(...args) {
+    const [channel, ...omit] = args;
+    return electron.ipcRenderer.invoke(channel, ...omit);
+  }
+});
+electron.contextBridge.exposeInMainWorld("db", {
+  // Companies
+  listCompanies: () => electron.ipcRenderer.invoke("companies:list"),
+  getCompany: (id) => electron.ipcRenderer.invoke("companies:get", id),
+  upsertCompany: (row) => electron.ipcRenderer.invoke("companies:upsert", row),
+  deleteCompany: (id) => electron.ipcRenderer.invoke("companies:delete", id),
+  // Accounts
+  listAccounts: (companyId) => electron.ipcRenderer.invoke("accounts:list", companyId),
+  upsertAccount: (row) => electron.ipcRenderer.invoke("accounts:upsert", row),
+  deleteAccount: (id) => electron.ipcRenderer.invoke("accounts:delete", id),
+  bulkAccounts: (rows) => electron.ipcRenderer.invoke("accounts:bulk-insert", rows),
+  // Journal
+  listJournal: (companyId, filters) => electron.ipcRenderer.invoke("journal:list", companyId, filters),
+  getEntry: (id) => electron.ipcRenderer.invoke("journal:get", id),
+  upsertEntry: (entry, lines) => electron.ipcRenderer.invoke("journal:upsert", entry, lines),
+  deleteEntry: (id) => electron.ipcRenderer.invoke("journal:delete", id),
+  bulkJournal: (entries, lines) => electron.ipcRenderer.invoke("journal:bulk-insert", entries, lines),
+  getLedger: (companyId, accountId, from, to) => electron.ipcRenderer.invoke("journal:ledger", companyId, accountId, from, to),
+  exportJournal: (companyId, filters) => electron.ipcRenderer.invoke("journal:export-excel", companyId, filters),
+  dedupFingerprints: (companyId) => electron.ipcRenderer.invoke("journal:dedup-fingerprints", companyId),
+  // Reports
+  exportReport: (companyId, reportType, periodLabel, month, year) => electron.ipcRenderer.invoke("reports:export", companyId, reportType, periodLabel, month, year),
+  listReportHistory: (companyId) => electron.ipcRenderer.invoke("reports:history-list", companyId),
+  addReportHistory: (row) => electron.ipcRenderer.invoke("reports:history-add", row),
+  getPL: (companyId, from, to) => electron.ipcRenderer.invoke("reports:pl", companyId, from, to),
+  getTrialBalance: (companyId, from, to) => electron.ipcRenderer.invoke("reports:trial-balance", companyId, from, to),
+  getProfitLoss: (companyId, month, year) => electron.ipcRenderer.invoke("reports:profit-loss", companyId, month, year),
+  getBalanceSheet: (companyId, month, year) => electron.ipcRenderer.invoke("reports:balance-sheet", companyId, month, year),
+  getTrialBalanceSummary: (companyId, month, year) => electron.ipcRenderer.invoke("reports:trial-balance-summary", companyId, month, year),
+  // Email / SMTP
+  getEmailConfig: () => electron.ipcRenderer.invoke("email:get-config"),
+  saveEmailConfig: (config) => electron.ipcRenderer.invoke("email:save-config", config),
+  clearEmailConfig: () => electron.ipcRenderer.invoke("email:clear-config"),
+  testEmailConnection: (config) => electron.ipcRenderer.invoke("email:test-connection", config),
+  sendReportEmail: (payload) => electron.ipcRenderer.invoke("email:send", payload),
+  // Auto-update
+  checkForUpdate: () => electron.ipcRenderer.invoke("update:check"),
+  installUpdate: () => electron.ipcRenderer.invoke("update:install"),
+  openReleasePage: (url) => electron.ipcRenderer.invoke("update:open-release-page", url),
+  getAppVersion: () => electron.ipcRenderer.invoke("app:get-version"),
+  onUpdateStatus: (cb) => {
+    const listener = (_e, status) => cb(status);
+    electron.ipcRenderer.on("update:status", listener);
+    return () => electron.ipcRenderer.off("update:status", listener);
+  }
+});

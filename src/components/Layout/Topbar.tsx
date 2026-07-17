@@ -3,6 +3,7 @@ import { Moon, Sun, Globe, Building2, ChevronDown, CheckCircle2 } from 'lucide-r
 import { useNavigate } from 'react-router-dom'
 import { useUIStore } from '../../store/ui.store'
 import { useCompanyStore } from '../../store/company.store'
+import { UpdateChecker } from './UpdateChecker'
 
 export function Topbar() {
   const { theme, toggleTheme, language, setLanguage } = useUIStore()
@@ -126,6 +127,7 @@ export function Topbar() {
         <button onClick={toggleTheme} style={btnStyle} title="Toggle theme">
           {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
         </button>
+        <UpdateChecker />
       </div>
     </header>
   )

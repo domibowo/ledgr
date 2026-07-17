@@ -63,4 +63,15 @@ contextBridge.exposeInMainWorld('db', {
   clearEmailConfig:    ()                    => ipcRenderer.invoke('email:clear-config'),
   testEmailConnection: (config: unknown)      => ipcRenderer.invoke('email:test-connection', config),
   sendReportEmail:     (payload: unknown)     => ipcRenderer.invoke('email:send', payload),
+
+  // Auto-update
+  checkForUpdate:    ()                      => ipcRenderer.invoke('update:check'),
+  installUpdate:     ()                      => ipcRenderer.invoke('update:install'),
+  openReleasePage:   (url: string)            => ipcRenderer.invoke('update:open-release-page', url),
+  getAppVersion:     ()                       => ipcRenderer.invoke('app:get-version'),
+  onUpdateStatus:    (cb: (status: unknown) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, status: unknown) => cb(status)
+    ipcRenderer.on('update:status', listener)
+    return () => ipcRenderer.off('update:status', listener)
+  },
 })

@@ -59,5 +59,11 @@ interface Window {
     clearEmailConfig:    ()                    => Promise<{ ok: boolean }>
     testEmailConnection: (config: unknown)      => Promise<{ ok: boolean; error?: string }>
     sendReportEmail:     (payload: unknown)     => Promise<{ ok: boolean; error?: string }>
+    // Auto-update
+    checkForUpdate:    ()                       => Promise<void>
+    installUpdate:     ()                       => Promise<void>
+    openReleasePage:   (url: string)             => Promise<void>
+    getAppVersion:     ()                        => Promise<string>
+    onUpdateStatus:    (cb: (status: unknown) => void) => () => void
   }
 }

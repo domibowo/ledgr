@@ -140,3 +140,21 @@ export const emailDb = {
     attachmentPaths: string[]; reportHistoryIds?: string[]
   }) => bridge().sendReportEmail(payload) as Promise<{ ok: boolean; error?: string }>,
 }
+
+// ── Auto-update ────────────────────────────────────────────────────────────
+
+export type UpdateStatus =
+  | { state: 'checking' }
+  | { state: 'not-available' }
+  | { state: 'available'; version: string; manual: true; releaseUrl: string }
+  | { state: 'downloading'; percent: number }
+  | { state: 'downloaded'; version: string }
+  | { state: 'error'; message: string }
+
+export const updateDb = {
+  check:          ()               => bridge().checkForUpdate(),
+  install:        ()               => bridge().installUpdate(),
+  openReleasePage: (url: string)   => bridge().openReleasePage(url),
+  getAppVersion:  ()               => bridge().getAppVersion(),
+  onStatus:       (cb: (status: UpdateStatus) => void) => bridge().onUpdateStatus(cb as (s: unknown) => void),
+}
