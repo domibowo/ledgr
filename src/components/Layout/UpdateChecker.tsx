@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, Download, CheckCircle2, AlertCircle, ExternalLink } from 'lucide-react'
 import { updateDb, type UpdateStatus } from '../../lib/db'
 import { useUIStore } from '../../store/ui.store'
+import { isElectron } from '../../lib/useDb'
 
 export function UpdateChecker() {
   const { language } = useUIStore()
@@ -11,6 +12,7 @@ export function UpdateChecker() {
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    if (!isElectron) return
     updateDb.getAppVersion().then(setAppVersion).catch(() => {})
     const unsub = updateDb.onStatus(setStatus)
     return unsub
@@ -23,6 +25,8 @@ export function UpdateChecker() {
     document.addEventListener('mousedown', onClickOutside)
     return () => document.removeEventListener('mousedown', onClickOutside)
   }, [])
+
+  if (!isElectron) return null
 
   const checking = status?.state === 'checking'
   const hasBadge = status?.state === 'available' || status?.state === 'downloaded'

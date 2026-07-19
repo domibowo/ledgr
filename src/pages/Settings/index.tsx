@@ -4,11 +4,12 @@ import {
   Building2, Trash2, RotateCcw, Info,
   ChevronRight, CheckCircle2,
   PanelLeftClose, PanelLeftOpen,
+  Download, Upload, AlertTriangle,
 } from 'lucide-react'
 import { useUIStore } from '../../store/ui.store'
 import { useCompanyStore } from '../../store/company.store'
 import { useNavigate } from 'react-router-dom'
-import { emailDb } from '../../lib/db'
+import { emailDb, backupDb } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
 
 function SectionHeader({ title, description }: { title: string; description?: string }) {
@@ -90,6 +91,12 @@ export function Settings() {
   const [clearDone,  setClearDone]  = useState(false)
   const [resetModal, setResetModal] = useState(false)
 
+  const [backupBusy, setBackupBusy] = useState(false)
+  const [backupMessage, setBackupMessage] = useState<string | null>(null)
+  const [restoreModal, setRestoreModal] = useState(false)
+  const [restoring, setRestoring] = useState(false)
+  const [restoreError, setRestoreError] = useState<string | null>(null)
+
   const activeCompany = companies.find(c => c.id === activeCompanyId)
 
   async function clearCache() {
@@ -102,6 +109,30 @@ export function Settings() {
     if (isElectron) await emailDb.clearConfig()
     localStorage.clear()
     window.location.reload()
+  }
+
+  async function handleBackupExport() {
+    setBackupBusy(true)
+    setBackupMessage(null)
+    const res = await backupDb.export()
+    setBackupBusy(false)
+    if (res.ok && res.filePath) {
+      setBackupMessage(`Backup tersimpan di: ${res.filePath}`)
+      setTimeout(() => setBackupMessage(null), 5000)
+    }
+  }
+
+  async function handleBackupRestore() {
+    setRestoring(true)
+    setRestoreError(null)
+    const res = await backupDb.restore()
+    // On success the app relaunches from the main process — this line is
+    // only reached on cancel or validation failure.
+    if (!res.ok) {
+      setRestoring(false)
+      if (res.error) setRestoreError(res.error)
+      else setRestoreModal(false)
+    }
   }
 
   const btnBase: React.CSSProperties = {
@@ -207,8 +238,8 @@ export function Settings() {
 
         <SettingRow
           icon={<RotateCcw size={15} color="var(--expense)" />}
-          label="Reset Semua Data"
-          description="Hapus seluruh data lokal dan muat ulang aplikasi"
+          label="Reset Preferensi"
+          description="Hapus konfigurasi email & preferensi tampilan, muat ulang aplikasi (data perusahaan & jurnal tidak terpengaruh)"
         >
           <button
             type="button"
@@ -216,6 +247,41 @@ export function Settings() {
             style={{ ...btnBase, color: 'var(--expense)', borderColor: 'var(--expense)' }}
           >
             <RotateCcw size={12} /> Reset
+          </button>
+        </SettingRow>
+
+        {/* ── Backup & Restore ── */}
+        <div style={{ marginTop: 12 }}>
+          <SectionHeader title="Backup & Restore" description="Cadangkan atau pulihkan seluruh data perusahaan, akun, dan jurnal" />
+        </div>
+
+        <SettingRow
+          icon={<Download size={15} color="var(--brand)" />}
+          label="Buat Backup"
+          description="Simpan salinan lengkap database ke file .db"
+        >
+          <button type="button" onClick={handleBackupExport} disabled={backupBusy} style={{ ...btnBase, opacity: backupBusy ? 0.6 : 1 }}>
+            <Download size={12} /> {backupBusy ? 'Menyimpan...' : 'Backup'}
+          </button>
+        </SettingRow>
+
+        {backupMessage && (
+          <div style={{ fontSize: 11.5, color: 'var(--income)', padding: '0 2px' }}>
+            ✓ {backupMessage}
+          </div>
+        )}
+
+        <SettingRow
+          icon={<Upload size={15} color="var(--pending)" />}
+          label="Pulihkan dari Backup"
+          description="Timpa data saat ini dengan file backup — aplikasi akan restart"
+        >
+          <button
+            type="button"
+            onClick={() => { setRestoreError(null); setRestoreModal(true) }}
+            style={{ ...btnBase, color: 'var(--pending)', borderColor: 'var(--pending)' }}
+          >
+            <Upload size={12} /> Pulihkan
           </button>
         </SettingRow>
 
@@ -248,7 +314,7 @@ export function Settings() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 2px' }}>
           <Info size={11} color="var(--text-hint)" />
           <span style={{ fontSize: 11, color: 'var(--text-hint)' }}>
-            Data disimpan secara lokal. SQLite akan diintegrasikan pada versi berikutnya.
+            Data perusahaan &amp; jurnal disimpan secara lokal di SQLite. Buat backup berkala agar data tidak hilang.
           </span>
         </div>
 
@@ -266,11 +332,12 @@ export function Settings() {
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
               <RotateCcw size={20} color="var(--expense)" />
-              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>Reset Semua Data?</h2>
+              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>Reset Preferensi?</h2>
             </div>
             <p style={{ margin: '0 0 20px', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-              Seluruh data lokal — perusahaan, jurnal, konfigurasi email, tema — akan{' '}
-              <strong style={{ color: 'var(--expense)' }}>dihapus permanen</strong> dan aplikasi akan dimuat ulang.
+              Konfigurasi email dan preferensi tampilan (tema, bahasa) akan{' '}
+              <strong style={{ color: 'var(--expense)' }}>dihapus</strong> dan aplikasi akan dimuat ulang.
+              Data perusahaan dan jurnal <strong>tidak</strong> terpengaruh.
             </p>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button
@@ -286,6 +353,53 @@ export function Settings() {
                 style={{ padding: '7px 18px', borderRadius: 7, border: 'none', background: 'var(--expense)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
               >
                 Ya, Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Restore confirmation modal */}
+      {restoreModal && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}
+          onClick={() => { if (!restoring) setRestoreModal(false) }}
+        >
+          <div
+            style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 12, padding: 28, maxWidth: 400, width: '90%' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+              <AlertTriangle size={20} color="var(--pending)" />
+              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>Pulihkan dari Backup?</h2>
+            </div>
+            <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+              Anda akan memilih file backup (.db). Seluruh data saat ini —{' '}
+              <strong style={{ color: 'var(--expense)' }}>perusahaan, akun, dan jurnal</strong> — akan{' '}
+              <strong style={{ color: 'var(--expense)' }}>ditimpa</strong> oleh isi file backup tersebut, lalu aplikasi akan restart.
+              Data saat ini otomatis dicadangkan terlebih dahulu sebagai jaring pengaman.
+            </p>
+            {restoreError && (
+              <div style={{ fontSize: 12, color: 'var(--expense)', marginBottom: 14, padding: '8px 10px', background: 'var(--expense-bg)', borderRadius: 6 }}>
+                {restoreError}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                onClick={() => setRestoreModal(false)}
+                disabled={restoring}
+                style={{ padding: '7px 18px', borderRadius: 7, border: '1px solid var(--border)', background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleBackupRestore}
+                disabled={restoring}
+                style={{ padding: '7px 18px', borderRadius: 7, border: 'none', background: 'var(--pending)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: restoring ? 0.6 : 1 }}
+              >
+                {restoring ? 'Memulihkan...' : 'Pilih File & Pulihkan'}
               </button>
             </div>
           </div>

@@ -2,6 +2,10 @@ import { useState } from 'react'
 import { SummaryCards } from './components/SummaryCards'
 import { IncomeExpenseChart } from './components/IncomeExpenseChart'
 import { RecentTransactions } from './components/RecentTransactions'
+import { useCompanyStore } from '../../store/company.store'
+import { useQuery, isElectron } from '../../lib/useDb'
+import { dashboardDb } from '../../lib/db'
+import { MOCK_DASHBOARD_SUMMARY, MOCK_DASHBOARD_CHART, MOCK_DASHBOARD_RECENT } from './data/mockDashboardData'
 
 export type DateRange = 'month' | 'quarter' | 'year'
 
@@ -11,14 +15,28 @@ const RANGES: { label: string; value: DateRange }[] = [
   { label: 'Tahun Ini', value: 'year' },
 ]
 
-const SUMMARY: Record<DateRange, { income: number; expense: number; pending: number; netProfit: number }> = {
-  month:   { income: 12400000,  expense: 4200000,  pending: 1800000,  netProfit: 8200000  },
-  quarter: { income: 38600000,  expense: 15100000, pending: 4200000,  netProfit: 23500000 },
-  year:    { income: 142000000, expense: 58300000, pending: 9700000,  netProfit: 83700000 },
+const ZERO_SUMMARY = {
+  income: 0, expense: 0, netProfit: 0, transactionCount: 0,
+  incomeTrend: null, expenseTrend: null, netProfitTrend: null, transactionTrend: null,
 }
 
 export function Dashboard() {
   const [range, setRange] = useState<DateRange>('month')
+  const { activeCompanyId } = useCompanyStore()
+  const connected = isElectron && !!activeCompanyId
+
+  const { data: summary } = useQuery(
+    () => connected ? dashboardDb.getSummary(activeCompanyId!, range) : Promise.resolve(MOCK_DASHBOARD_SUMMARY[range]),
+    [connected, activeCompanyId, range]
+  )
+  const { data: chart } = useQuery(
+    () => connected ? dashboardDb.getChart(activeCompanyId!, range) : Promise.resolve(MOCK_DASHBOARD_CHART[range]),
+    [connected, activeCompanyId, range]
+  )
+  const { data: recent } = useQuery(
+    () => connected ? dashboardDb.getRecent(activeCompanyId!, 5) : Promise.resolve(MOCK_DASHBOARD_RECENT),
+    [connected, activeCompanyId]
+  )
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -51,10 +69,21 @@ export function Dashboard() {
         </div>
       </div>
 
-      <SummaryCards {...SUMMARY[range]} />
+      {!connected && (
+        <div style={{
+          background: 'var(--pending-bg)', border: '1px solid var(--pending)', borderRadius: 8,
+          padding: '10px 14px', fontSize: 12.5, color: 'var(--pending)',
+        }}>
+          {isElectron
+            ? 'Belum ada perusahaan aktif — data contoh ditampilkan. Pilih perusahaan untuk melihat data sebenarnya.'
+            : 'Data contoh — jalankan aplikasi di Electron untuk melihat data sebenarnya.'}
+        </div>
+      )}
+
+      <SummaryCards {...(summary ?? ZERO_SUMMARY)} />
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-        <IncomeExpenseChart range={range} />
+        <IncomeExpenseChart data={chart ?? []} />
         <div style={{
           background: 'var(--card-bg)', border: '1px solid var(--border)',
           borderRadius: 12, padding: '20px 24px',
@@ -65,9 +94,9 @@ export function Dashboard() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {[
               { label: 'Buat Jurnal Baru', to: '/journal', color: 'var(--brand)' },
-              { label: 'Buat Invoice AR', to: '/journal', color: 'var(--income)' },
               { label: 'Lihat Laporan L/R', to: '/reports', color: 'var(--brand-mid)' },
               { label: 'Import dari Excel', to: '/import', color: 'var(--pending)' },
+              { label: 'Kelola Perusahaan', to: '/companies', color: 'var(--income)' },
             ].map((a) => (
               <a
                 key={a.label}
@@ -87,7 +116,7 @@ export function Dashboard() {
         </div>
       </div>
 
-      <RecentTransactions range={range} />
+      <RecentTransactions entries={recent ?? []} />
     </div>
   )
 }

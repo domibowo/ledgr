@@ -1,16 +1,54 @@
-import { useState } from 'react'
-import { ChevronDown, ChevronRight, Download, Eye, PlusCircle, Search } from 'lucide-react'
+import { Fragment, useState } from 'react'
+import { ChevronDown, ChevronRight, Download, Eye, PlusCircle, Search, Lock, Unlock, History, X } from 'lucide-react'
 import { JournalEntry, EntryType } from '../../types/transaction.types'
 import { formatIDR } from '../../utils/currency'
-import { formatDate } from '../../utils/date'
-import { journalDb } from '../../lib/db'
+import { formatDate, formatDateTime } from '../../utils/date'
+import { journalDb, type AuditAction, type AuditLogEntry } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
 
 type Props = {
   entries: JournalEntry[]
   onNew: () => void
   onView: (entry: JournalEntry) => void
+  onChanged?: () => void
   companyId?: string
+}
+
+const ACTION_LABEL: Record<AuditAction, string> = {
+  CREATE: 'Dibuat', UPDATE: 'Diubah', DELETE: 'Dihapus', POST: 'Diposting', UNPOST: 'Posting dibatalkan',
+}
+
+const ACTION_COLOR: Record<AuditAction, string> = {
+  CREATE: 'var(--income)', UPDATE: 'var(--brand)', DELETE: 'var(--expense)', POST: 'var(--income)', UNPOST: 'var(--pending)',
+}
+
+type EntrySnapshot = { entry: Record<string, unknown>; lines: unknown[] }
+
+function parseSnapshot(json: string | null): EntrySnapshot | null {
+  if (!json) return null
+  try { return JSON.parse(json) } catch { return null }
+}
+
+function describeChange(log: AuditLogEntry): string[] {
+  if (log.action !== 'UPDATE') return []
+  const before = parseSnapshot(log.snapshot_before)?.entry
+  const after = parseSnapshot(log.snapshot_after)?.entry
+  if (!before || !after) return []
+  const notes: string[] = []
+  const fields: { key: string; label: string }[] = [
+    { key: 'date', label: 'Tanggal' },
+    { key: 'description', label: 'Keterangan' },
+    { key: 'reference', label: 'Referensi' },
+  ]
+  for (const f of fields) {
+    if (before[f.key] !== after[f.key]) {
+      notes.push(`${f.label}: "${before[f.key] ?? '-'}" → "${after[f.key] ?? '-'}"`)
+    }
+  }
+  const beforeLines = parseSnapshot(log.snapshot_before)?.lines?.length ?? 0
+  const afterLines = parseSnapshot(log.snapshot_after)?.lines?.length ?? 0
+  if (beforeLines !== afterLines) notes.push(`Jumlah baris: ${beforeLines} → ${afterLines}`)
+  return notes
 }
 
 const ENTRY_TYPE_LABEL: Record<EntryType, string> = {
@@ -60,11 +98,15 @@ function StatusBadge({ isPosted }: { isPosted: number }) {
   )
 }
 
-export function JournalList({ entries, onNew, onView, companyId }: Props) {
+export function JournalList({ entries, onNew, onView, onChanged, companyId }: Props) {
   const [search, setSearch] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [loadedLines, setLoadedLines] = useState<Record<string, JournalEntry>>({})
   const [exporting, setExporting] = useState(false)
+  const [postingId, setPostingId] = useState<string | null>(null)
+  const [historyEntry, setHistoryEntry] = useState<JournalEntry | null>(null)
+  const [historyLog, setHistoryLog] = useState<AuditLogEntry[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
 
   async function handleExport() {
     if (!isElectron || !companyId) return
@@ -73,6 +115,42 @@ export function JournalList({ entries, onNew, onView, companyId }: Props) {
       await journalDb.exportExcel(companyId, search ? { search } : undefined)
     } finally {
       setExporting(false)
+    }
+  }
+
+  async function handlePost(entry: JournalEntry) {
+    setPostingId(entry.id)
+    try {
+      await journalDb.post(entry.id)
+      onChanged?.()
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err))
+    } finally {
+      setPostingId(null)
+    }
+  }
+
+  async function handleUnpost(entry: JournalEntry) {
+    if (!confirm(`Batalkan posting entri ${entry.entry_number}? Entri akan kembali berstatus draft dan bisa diubah lagi.`)) return
+    setPostingId(entry.id)
+    try {
+      await journalDb.unpost(entry.id)
+      onChanged?.()
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err))
+    } finally {
+      setPostingId(null)
+    }
+  }
+
+  async function openHistory(entry: JournalEntry) {
+    setHistoryEntry(entry)
+    setHistoryLoading(true)
+    try {
+      const log = await journalDb.auditLog(entry.id)
+      setHistoryLog(log)
+    } finally {
+      setHistoryLoading(false)
     }
   }
 
@@ -92,6 +170,19 @@ export function JournalList({ entries, onNew, onView, companyId }: Props) {
       const full = await journalDb.get(id)
       if (full) setLoadedLines(prev => ({ ...prev, [id]: full }))
     }
+  }
+
+  const iconBtnStyle: React.CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 26,
+    height: 26,
+    border: '1px solid var(--border)',
+    borderRadius: 6,
+    background: 'var(--card-bg)',
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
   }
 
   const thStyle: React.CSSProperties = {
@@ -224,7 +315,7 @@ export function JournalList({ entries, onNew, onView, companyId }: Props) {
                 </tr>
               )}
               {filtered.map(entry => (
-                <>
+                <Fragment key={entry.id}>
                   <tr
                     key={entry.id}
                     onClick={() => toggleExpand(entry.id)}
@@ -261,27 +352,45 @@ export function JournalList({ entries, onNew, onView, companyId }: Props) {
                       {formatIDR(entry.total_debit ?? 0)}
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
-                      <button
-                        type="button"
-                        onClick={e => { e.stopPropagation(); toggleExpand(entry.id); onView(entry) }}
-                        title="Lihat detail"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          padding: '4px 10px',
-                          border: '1px solid var(--border)',
-                          borderRadius: 6,
-                          background: 'var(--card-bg)',
-                          color: 'var(--text-secondary)',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <Eye size={12} />
-                        Lihat
-                      </button>
+                      <div style={{ display: 'inline-flex', gap: 4 }}>
+                        <button
+                          type="button"
+                          onClick={e => { e.stopPropagation(); toggleExpand(entry.id); onView(entry) }}
+                          title="Lihat detail"
+                          style={iconBtnStyle}
+                        >
+                          <Eye size={13} />
+                        </button>
+                        {entry.is_posted ? (
+                          <button
+                            type="button"
+                            onClick={e => { e.stopPropagation(); handleUnpost(entry) }}
+                            disabled={postingId === entry.id}
+                            title="Batalkan posting agar bisa diubah"
+                            style={{ ...iconBtnStyle, color: 'var(--pending)', borderColor: 'var(--pending)' }}
+                          >
+                            <Unlock size={13} />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={e => { e.stopPropagation(); handlePost(entry) }}
+                            disabled={postingId === entry.id}
+                            title="Posting — kunci entri agar tidak bisa diubah/dihapus"
+                            style={{ ...iconBtnStyle, color: 'var(--income)', borderColor: 'var(--income)' }}
+                          >
+                            <Lock size={13} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={e => { e.stopPropagation(); openHistory(entry) }}
+                          title="Riwayat perubahan"
+                          style={iconBtnStyle}
+                        >
+                          <History size={13} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                   {expandedId === entry.id && (
@@ -349,12 +458,63 @@ export function JournalList({ entries, onNew, onView, companyId }: Props) {
                       </td>
                     </tr>
                   )}
-                </>
+                </Fragment>
               ))}
             </tbody>
           </table>
         </div>
       </div>
+
+      {historyEntry && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}
+          onClick={() => setHistoryEntry(null)}
+        >
+          <div
+            style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 12, padding: 24, maxWidth: 460, width: '90%', maxHeight: '70vh', display: 'flex', flexDirection: 'column' }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>Riwayat Perubahan</h2>
+              <button type="button" onClick={() => setHistoryEntry(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', padding: 4 }}>
+                <X size={16} />
+              </button>
+            </div>
+            <p style={{ margin: '0 0 16px', fontSize: 12, color: 'var(--text-hint)', fontFamily: 'monospace' }}>
+              {historyEntry.entry_number}
+            </p>
+
+            <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {historyLoading ? (
+                <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>Memuat…</p>
+              ) : historyLog.length === 0 ? (
+                <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>Belum ada riwayat.</p>
+              ) : (
+                historyLog.map(log => {
+                  const notes = describeChange(log)
+                  return (
+                    <div key={log.id} style={{ borderLeft: `3px solid ${ACTION_COLOR[log.action]}`, paddingLeft: 12, paddingBottom: 2 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: ACTION_COLOR[log.action] }}>
+                          {ACTION_LABEL[log.action]}
+                        </span>
+                        <span style={{ fontSize: 11, color: 'var(--text-hint)', whiteSpace: 'nowrap' }}>
+                          {formatDateTime(log.created_at)}
+                        </span>
+                      </div>
+                      {notes.length > 0 && (
+                        <ul style={{ margin: '4px 0 0', paddingLeft: 16, fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                          {notes.map((n, i) => <li key={i}>{n}</li>)}
+                        </ul>
+                      )}
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -5,111 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-
-// ── styling helpers ────────────────────────────────────────────────────────────
-// The (free) `xlsx` package can't write cell styles at all — bold/fill/border are
-// silently dropped on save. `exceljs` is used here specifically because it supports
-// real styling, so exported reports look like an actual financial statement.
-
-const COLOR = {
-  brand:       'FF1A5276',
-  brandLight:  'FFD6EAF8',
-  brandLighter:'FFEEF5FB',
-  white:       'FFFFFFFF',
-  border:      'FFB9C4CC',
-  text:        'FF1A252F',
-  textMuted:   'FF566573',
-}
-
-const THIN: ExcelJS.Border = { style: 'thin', color: { argb: COLOR.border } }
-const THICK: ExcelJS.Border = { style: 'medium', color: { argb: COLOR.brand } }
-const CURRENCY_FMT = '#,##0;[Red](#,##0)'
-
-function newSheet(wb: ExcelJS.Workbook, name: string, colWidths: number[]): ExcelJS.Worksheet {
-  const sheet = wb.addWorksheet(name, { views: [{ showGridLines: false }] })
-  colWidths.forEach((w, i) => { sheet.getColumn(i + 1).width = w })
-  return sheet
-}
-
-// Company name / report title / period block, merged across `lastCol` columns.
-function addTitleBlock(sheet: ExcelJS.Worksheet, lastCol: number, companyName: string, title: string, period: string, note?: string) {
-  const line = (text: string, font: Partial<ExcelJS.Font>, height = 16) => {
-    const row = sheet.addRow([text])
-    sheet.mergeCells(row.number, 1, row.number, lastCol)
-    const cell = row.getCell(1)
-    cell.font = font
-    cell.alignment = { horizontal: 'center', vertical: 'middle' }
-    row.height = height
-  }
-  line(companyName, { bold: true, size: 14, color: { argb: COLOR.brand } }, 22)
-  line(title, { bold: true, size: 12, color: { argb: COLOR.text } }, 18)
-  line(period, { size: 10, italic: true, color: { argb: COLOR.textMuted } })
-  if (note) line(note, { size: 9, italic: true, color: { argb: COLOR.textMuted } })
-  sheet.addRow([])
-}
-
-// Bold column header row (e.g. "Uraian | Catatan | Jumlah (Rp)") — white on brand fill.
-function addColumnHeaders(sheet: ExcelJS.Worksheet, labels: string[]) {
-  const row = sheet.addRow(labels)
-  row.eachCell(cell => {
-    cell.font = { bold: true, color: { argb: COLOR.white } }
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR.brand } }
-    cell.border = { top: THIN, bottom: THIN, left: THIN, right: THIN }
-    cell.alignment = { vertical: 'middle' }
-  })
-  row.height = 20
-  return row
-}
-
-// Section header (e.g. "PENDAPATAN", "ASET") merged across `lastCol`, light brand fill.
-function addSection(sheet: ExcelJS.Worksheet, label: string, lastCol: number) {
-  const row = sheet.addRow([label])
-  sheet.mergeCells(row.number, 1, row.number, lastCol)
-  const cell = row.getCell(1)
-  cell.font = { bold: true, color: { argb: COLOR.brand } }
-  cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR.brandLight } }
-  cell.alignment = { indent: 1, vertical: 'middle' }
-  row.height = 18
-  return row
-}
-
-// A plain line item: label in column 1 (indented), amount right-aligned & currency-formatted
-// in `amountCol`. Pass `values` for rows with more than one numeric column (e.g. Trial Balance).
-function addItem(sheet: ExcelJS.Worksheet, label: string, values: (number | string | null)[], indent = 2) {
-  const row = sheet.addRow([label, ...values])
-  row.getCell(1).alignment = { indent }
-  for (let c = 2; c <= values.length + 1; c++) {
-    const cell = row.getCell(c)
-    if (typeof cell.value === 'number') { cell.numFmt = CURRENCY_FMT; cell.alignment = { horizontal: 'right' } }
-  }
-  return row
-}
-
-// Subtotal line ("Jumlah Aset Lancar", "TOTAL PENDAPATAN") — bold, thin top border, light fill.
-function addSubtotal(sheet: ExcelJS.Worksheet, label: string, values: (number | null)[], labelSpan: number) {
-  const row = sheet.addRow([label, ...Array(labelSpan - 1).fill(null), ...values])
-  sheet.mergeCells(row.number, 1, row.number, labelSpan)
-  row.eachCell({ includeEmpty: true }, cell => {
-    cell.font = { bold: true, color: { argb: COLOR.text } }
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR.brandLighter } }
-    cell.border = { top: THIN }
-    if (typeof cell.value === 'number') { cell.numFmt = CURRENCY_FMT; cell.alignment = { horizontal: 'right' } }
-  })
-  return row
-}
-
-// Grand total ("TOTAL ASET", "LABA (RUGI) BERSIH") — bold, brand-colored double-weight border.
-function addGrandTotal(sheet: ExcelJS.Worksheet, label: string, values: (number | null)[], labelSpan: number) {
-  const row = sheet.addRow([label, ...Array(labelSpan - 1).fill(null), ...values])
-  sheet.mergeCells(row.number, 1, row.number, labelSpan)
-  row.eachCell({ includeEmpty: true }, cell => {
-    cell.font = { bold: true, size: 11, color: { argb: COLOR.brand } }
-    cell.border = { top: THICK, bottom: THICK }
-    if (typeof cell.value === 'number') { cell.numFmt = CURRENCY_FMT; cell.alignment = { horizontal: 'right' } }
-  })
-  row.height = 20
-  return row
-}
+import { COLOR, CURRENCY_FMT, newSheet, addTitleBlock, addColumnHeaders, addSection, addItem, addSubtotal, addGrandTotal } from '../excel-style'
 
 // ── Real-data queries ─────────────────────────────────────────────────────────
 // Replaces the MOCK_* fixtures below for report types where the underlying
@@ -265,6 +161,69 @@ function queryTrialBalanceRows(db: Database.Database, companyId: string, from: s
       return { code: r.code, name: r.name, debit: net > 0 ? net : 0, credit: net < 0 ? -net : 0 }
     })
     .filter(r => r.debit !== 0 || r.credit !== 0)
+}
+
+// PPN Keluaran/Masukan is read from whichever accounts the user tagged via
+// accounts.sub_type = 'PPN_KELUARAN' (a liability) / 'PPN_MASUKAN' (an asset)
+// in the Chart of Accounts — the number comes from real journal entries the
+// user posted against those accounts, not a rate multiplied against arbitrary
+// transactions.
+function queryPpn(db: Database.Database, companyId: string, from: string, to: string) {
+  const rows = db.prepare(`
+    SELECT a.code, a.name, a.sub_type,
+      SUM(CASE WHEN jl.type = 'DEBIT'  THEN jl.amount ELSE 0 END) AS total_debit,
+      SUM(CASE WHEN jl.type = 'CREDIT' THEN jl.amount ELSE 0 END) AS total_credit
+    FROM journal_lines jl
+    JOIN accounts a ON a.id = jl.account_id
+    JOIN journal_entries je ON je.id = jl.entry_id
+    WHERE je.company_id = ? AND je.date BETWEEN ? AND ? AND a.sub_type IN ('PPN_KELUARAN', 'PPN_MASUKAN')
+    GROUP BY a.id ORDER BY a.code
+  `).all(companyId, from, to) as { code: string; name: string; sub_type: string; total_debit: number; total_credit: number }[]
+
+  const hasAccountsTagged = (db.prepare(`
+    SELECT COUNT(*) as c FROM accounts WHERE company_id = ? AND sub_type IN ('PPN_KELUARAN', 'PPN_MASUKAN')
+  `).get(companyId) as { c: number }).c > 0
+
+  const keluaran = rows.filter(r => r.sub_type === 'PPN_KELUARAN')
+    .map(r => ({ code: r.code, name: r.name, amount: r.total_credit - r.total_debit }))
+  const masukan = rows.filter(r => r.sub_type === 'PPN_MASUKAN')
+    .map(r => ({ code: r.code, name: r.name, amount: r.total_debit - r.total_credit }))
+  const totalKeluaran = keluaran.reduce((s, r) => s + r.amount, 0)
+  const totalMasukan = masukan.reduce((s, r) => s + r.amount, 0)
+
+  return { keluaran, totalKeluaran, masukan, totalMasukan, kurangLebih: totalKeluaran - totalMasukan, hasAccountsTagged }
+}
+
+// Cash Flow (indirect method, simplified): the schema has no operating/
+// investing/financing tagging on accounts, so a true 3-way split would just be
+// a guess. Instead this computes the *actual* cash movement from whichever
+// accounts the user tagged sub_type = 'CASH_BANK' (opening/closing balance are
+// real, verified numbers), splits out net income as "operating" (also real),
+// and lumps everything else — asset purchases, loan draws/repayments, capital
+// injections, owner draws — into one honest "non-operating" bucket rather than
+// pretending to classify it.
+function queryCashFlow(db: Database.Database, companyId: string, from: string, to: string) {
+  const hasCashAccounts = (db.prepare(`
+    SELECT COUNT(*) as c FROM accounts WHERE company_id = ? AND sub_type = 'CASH_BANK'
+  `).get(companyId) as { c: number }).c > 0
+
+  function cashBalanceAsOf(dateExpr: string, param: string) {
+    return (db.prepare(`
+      SELECT SUM(CASE WHEN jl.type = 'DEBIT' THEN jl.amount ELSE -jl.amount END) as bal
+      FROM journal_lines jl
+      JOIN journal_entries je ON je.id = jl.entry_id
+      JOIN accounts a ON a.id = jl.account_id
+      WHERE je.company_id = ? AND a.sub_type = 'CASH_BANK' AND je.date ${dateExpr}
+    `).get(companyId, param) as { bal: number | null }).bal ?? 0
+  }
+
+  const openingBalance = cashBalanceAsOf('< ?', from)
+  const closingBalance = cashBalanceAsOf('<= ?', to)
+  const netChange = closingBalance - openingBalance
+  const netIncome = queryProfitLoss(db, companyId, from, to).netIncome
+  const otherActivities = netChange - netIncome
+
+  return { hasCashAccounts, netIncome, otherActivities, netChange, openingBalance, closingBalance }
 }
 
 // ── CaLK sheet ───────────────────────────────────────────────────────────────
@@ -434,37 +393,54 @@ function buildBalanceSheet(wb: ExcelJS.Workbook, sheetName: string, companyName:
 
 // ── Arus Kas ─────────────────────────────────────────────────────────────────
 
-function buildCashFlow(wb: ExcelJS.Workbook, sheetName: string, companyName: string, period: string, data: {
-  operating: { name: string; amount: number }[]
-  totalOperating: number
-  investing: { name: string; amount: number }[]
-  totalInvesting: number
-  financing: { name: string; amount: number }[]
-  totalFinancing: number
-  netChange: number
-  openingBalance: number
-  closingBalance: number
-}) {
-  const sheet = newSheet(wb, sheetName, [54, 12, 20])
-  addTitleBlock(sheet, 3, companyName, 'LAPORAN ARUS KAS', `Periode: ${period}`, '(Metode Tidak Langsung — Dalam Rupiah)')
-  addColumnHeaders(sheet, ['Uraian', '', 'Jumlah (Rp)'])
+function buildCashFlow(wb: ExcelJS.Workbook, sheetName: string, companyName: string, period: string, data: ReturnType<typeof queryCashFlow>) {
+  const sheet = newSheet(wb, sheetName, [54, 20])
+  addTitleBlock(sheet, 2, companyName, 'LAPORAN ARUS KAS', `Periode: ${period}`,
+    '(Metode Tidak Langsung, Disederhanakan — Dalam Rupiah)')
+  addColumnHeaders(sheet, ['Uraian', 'Jumlah (Rp)'])
 
-  addSection(sheet, 'I. ARUS KAS DARI AKTIVITAS OPERASI', 3)
-  data.operating.forEach(o => addItem(sheet, o.name, [null, o.amount]))
-  addSubtotal(sheet, 'Kas Bersih dari Aktivitas Operasi', [data.totalOperating], 2)
+  addSection(sheet, 'AKTIVITAS OPERASIONAL', 2)
+  addItem(sheet, 'Laba Bersih Periode Berjalan', [data.netIncome])
+  addSubtotal(sheet, 'Kas Bersih dari Aktivitas Operasional', [data.netIncome], 1)
 
-  addSection(sheet, 'II. ARUS KAS DARI AKTIVITAS INVESTASI', 3)
-  data.investing.forEach(i => addItem(sheet, i.name, [null, i.amount]))
-  addSubtotal(sheet, 'Kas Bersih dari Aktivitas Investasi', [data.totalInvesting], 2)
-
-  addSection(sheet, 'III. ARUS KAS DARI AKTIVITAS PENDANAAN', 3)
-  data.financing.forEach(f => addItem(sheet, f.name, [null, f.amount]))
-  addSubtotal(sheet, 'Kas Bersih dari Aktivitas Pendanaan', [data.totalFinancing], 2)
+  addSection(sheet, 'AKTIVITAS NON-OPERASIONAL (Investasi & Pendanaan, gabungan)', 2)
+  addItem(sheet, 'Aktivitas non-operasional lainnya', [data.otherActivities])
+  addSubtotal(sheet, 'Kas Bersih dari Aktivitas Non-Operasional', [data.otherActivities], 1)
   sheet.addRow([])
 
-  addSubtotal(sheet, 'KENAIKAN (PENURUNAN) KAS BERSIH', [data.netChange], 2)
-  addItem(sheet, 'Saldo Kas Awal Periode', [null, data.openingBalance], 1)
-  addGrandTotal(sheet, 'SALDO KAS AKHIR PERIODE', [data.closingBalance], 2)
+  addSubtotal(sheet, 'KENAIKAN (PENURUNAN) KAS BERSIH', [data.netChange], 1)
+  addItem(sheet, 'Saldo Kas Awal Periode', [data.openingBalance], 0)
+  addGrandTotal(sheet, 'SALDO KAS AKHIR PERIODE', [data.closingBalance], 1)
+
+  if (!data.hasCashAccounts) {
+    const noteRow = sheet.addRow(['Belum ada akun yang ditandai sebagai Kas & Bank di Daftar Akun — saldo kas di atas akan bernilai 0.'])
+    noteRow.getCell(1).font = { size: 9, italic: true, color: { argb: COLOR.textMuted } }
+  }
+
+  return sheet
+}
+
+// ── PPN ────────────────────────────────────────────────────────────────────────
+
+function buildPpn(wb: ExcelJS.Workbook, sheetName: string, companyName: string, period: string, data: ReturnType<typeof queryPpn>) {
+  const sheet = newSheet(wb, sheetName, [54, 20])
+  addTitleBlock(sheet, 2, companyName, 'LAPORAN PPN', `Periode: ${period}`, '(Dalam Rupiah)')
+  addColumnHeaders(sheet, ['Uraian', 'Jumlah (Rp)'])
+
+  addSection(sheet, 'PPN KELUARAN', 2)
+  data.keluaran.forEach(k => addItem(sheet, `${k.code} — ${k.name}`, [k.amount]))
+  addSubtotal(sheet, 'Total PPN Keluaran', [data.totalKeluaran], 1)
+
+  addSection(sheet, 'PPN MASUKAN', 2)
+  data.masukan.forEach(m => addItem(sheet, `${m.code} — ${m.name}`, [m.amount]))
+  addSubtotal(sheet, 'Total PPN Masukan', [data.totalMasukan], 1)
+
+  addGrandTotal(sheet, data.kurangLebih >= 0 ? 'PPN KURANG BAYAR' : 'PPN LEBIH BAYAR', [Math.abs(data.kurangLebih)], 1)
+
+  if (!data.hasAccountsTagged) {
+    const noteRow = sheet.addRow(['Belum ada akun yang ditandai sebagai PPN Keluaran/Masukan di Daftar Akun.'])
+    noteRow.getCell(1).font = { size: 9, italic: true, color: { argb: COLOR.textMuted } }
+  }
 
   return sheet
 }
@@ -548,28 +524,6 @@ function buildEquityChanges(wb: ExcelJS.Workbook, sheetName: string, companyName
 // ── Mock data fallbacks ───────────────────────────────────────────────────────
 // Only kept for report types whose data model doesn't exist yet (see note above).
 
-const MOCK_CF = {
-  operating: [
-    { name: 'Penerimaan dari pelanggan', amount: 15000000 },
-    { name: 'Pembayaran kepada karyawan', amount: -32000000 },
-    { name: 'Pembayaran beban sewa', amount: -4500000 },
-    { name: 'Pembayaran beban listrik & air', amount: -1000000 },
-    { name: 'Penerimaan bunga bank', amount: 250000 },
-  ],
-  totalOperating: -22250000,
-  investing: [
-    { name: 'Pembelian peralatan kantor', amount: -8500000 },
-  ],
-  totalInvesting: -8500000,
-  financing: [
-    { name: 'Penerimaan modal dari pemilik', amount: 0 },
-  ],
-  totalFinancing: 0,
-  netChange: -30750000,
-  openingBalance: 100000000,
-  closingBalance: 69250000,
-}
-
 const MOCK_AGING_DATA = {
   receivables: [
     { customer: 'PT Berkah Jaya',      invoice: 'INV-2025-001', date: '2025-01-15', due: '2025-02-14', amount: 25000000, daysOverdue: 0,   current: 25000000, d1_30: 0,       d31_60: 0,       d61_90: 0,        d90plus: 0 },
@@ -648,6 +602,16 @@ export function registerReportHandlers() {
     return queryTrialBalanceRows(db(), companyId, from, to)
   })
 
+  ipcMain.handle('reports:ppn', (_e, companyId: string, month: number, year: number) => {
+    const { from, to } = monthRange(month, year)
+    return queryPpn(db(), companyId, from, to)
+  })
+
+  ipcMain.handle('reports:cash-flow', (_e, companyId: string, month: number, year: number) => {
+    const { from, to } = monthRange(month, year)
+    return queryCashFlow(db(), companyId, from, to)
+  })
+
   ipcMain.handle('reports:export', async (_e, companyId: string, reportType: string, periodLabel: string, month?: number, year?: number) => {
     // Look up company name + tax scheme for header / PPh estimate
     const company = db().prepare('SELECT name, pph_scheme FROM companies WHERE id = ?').get(companyId) as { name: string; pph_scheme: string | null } | undefined
@@ -680,8 +644,8 @@ export function registerReportHandlers() {
         break
       }
       case 'CASH_FLOW': {
-        // No operating/investing/financing tagging in the schema yet — placeholder data.
-        buildCashFlow(wb, 'Arus Kas', companyName, periodLabel, MOCK_CF)
+        const cfData = queryCashFlow(db(), companyId, from, to)
+        buildCashFlow(wb, 'Arus Kas', companyName, periodLabel, cfData)
         buildCalk(wb, 'CaLK', companyName, 'Laporan Arus Kas', periodLabel)
         break
       }
@@ -693,6 +657,11 @@ export function registerReportHandlers() {
       case 'AGING': {
         // No AR/invoice sub-ledger in the schema yet — placeholder data.
         buildAging(wb, 'Aging Piutang', companyName, periodLabel, MOCK_AGING_DATA)
+        break
+      }
+      case 'PPN': {
+        const ppnData = queryPpn(db(), companyId, from, to)
+        buildPpn(wb, 'PPN', companyName, periodLabel, ppnData)
         break
       }
       case 'LEDGER': {
@@ -726,7 +695,7 @@ export function registerReportHandlers() {
 
     const typeLabels: Record<string, string> = {
       PROFIT_LOSS: 'LabaRugi', BALANCE_SHEET: 'Neraca', CASH_FLOW: 'ArusKas',
-      TRIAL_BALANCE: 'NercSaldo', AGING: 'Aging', LEDGER: 'BukuBesar',
+      TRIAL_BALANCE: 'NercSaldo', AGING: 'Aging', LEDGER: 'BukuBesar', PPN: 'PPN',
     }
     const slug = periodLabel.replace(/\s+/g, '_').replace(/[^a-zA-Z0-9_]/g, '')
     const defaultName = `${typeLabels[reportType] ?? reportType}_${slug}.xlsx`

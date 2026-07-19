@@ -6,6 +6,13 @@ export function formatDate(iso: string, locale = 'id-ID'): string {
   })
 }
 
+export function formatDateTime(iso: string, locale = 'id-ID'): string {
+  return new Date(iso).toLocaleString(locale, {
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  })
+}
+
 export function formatMonth(iso: string, locale = 'id-ID'): string {
   return new Date(iso).toLocaleDateString(locale, { month: 'long', year: 'numeric' })
 }

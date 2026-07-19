@@ -1,10 +1,37 @@
 import { ipcMain, dialog } from 'electron'
 import { getDb } from '../db'
-import * as XLSX from 'xlsx'
+import ExcelJS from 'exceljs'
 import fs from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { newSheet, addTitleBlock, addColumnHeaders, addItem, addGrandTotal } from '../excel-style'
+import { assertNotLocked, findLockingPeriod } from './periods'
 
 function idr(n: number) {
   return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n)
+}
+
+type Db = ReturnType<typeof getDb>
+type AuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'POST' | 'UNPOST'
+
+function snapshotEntry(db: Db, id: string) {
+  const entry = db.prepare('SELECT * FROM journal_entries WHERE id = ?').get(id)
+  if (!entry) return null
+  const lines = db.prepare('SELECT * FROM journal_lines WHERE entry_id = ? ORDER BY sort_order').all(id)
+  return { entry, lines }
+}
+
+function logAudit(db: Db, params: {
+  companyId: string; entityId: string; entryNumber?: string | null
+  action: AuditAction; before: unknown; after: unknown
+}) {
+  db.prepare(`
+    INSERT INTO audit_log (id, company_id, entity_type, entity_id, entry_number, action, snapshot_before, snapshot_after)
+    VALUES (?, ?, 'journal_entry', ?, ?, ?, ?, ?)
+  `).run(
+    randomUUID(), params.companyId, params.entityId, params.entryNumber ?? null, params.action,
+    params.before !== null && params.before !== undefined ? JSON.stringify(params.before) : null,
+    params.after !== null && params.after !== undefined ? JSON.stringify(params.after) : null,
+  )
 }
 
 // Enforces double-entry integrity: every journal entry's lines must sum to
@@ -56,10 +83,18 @@ export function registerJournalHandlers() {
     assertBalanced(lines as { type: string; amount: unknown }[], String(entry.entry_number ?? entry.id ?? ''))
 
     const now = new Date().toISOString()
-    const exists = db().prepare('SELECT id FROM journal_entries WHERE id = ?').get(entry.id)
+    const existing = db().prepare('SELECT * FROM journal_entries WHERE id = ?').get(entry.id) as Record<string, unknown> | undefined
+
+    if (existing?.is_posted) {
+      throw new Error(`Entri ${existing.entry_number} sudah diposting dan tidak bisa diubah. Batalkan posting (Unpost) terlebih dahulu jika perlu koreksi.`)
+    }
+    if (existing) assertNotLocked(db(), String(existing.company_id), String(existing.date), `Entri ${existing.entry_number}`)
+    assertNotLocked(db(), String(entry.company_id), String(entry.date), `Entri ${entry.entry_number ?? ''}`)
+
+    const before = existing ? snapshotEntry(db(), String(entry.id)) : null
 
     const upsertEntry = db().transaction(() => {
-      if (exists) {
+      if (existing) {
         db().prepare(`
           UPDATE journal_entries SET
             period_id=@period_id, entry_number=@entry_number, date=@date,
@@ -84,6 +119,13 @@ export function registerJournalHandlers() {
         VALUES (@id, @entry_id, @account_id, @type, @amount, @description, @sort_order)
       `)
       for (const line of lines) lineStmt.run(line)
+
+      logAudit(db(), {
+        companyId: String(entry.company_id), entityId: String(entry.id),
+        entryNumber: String(entry.entry_number ?? ''),
+        action: existing ? 'UPDATE' : 'CREATE',
+        before, after: snapshotEntry(db(), String(entry.id)),
+      })
     })
 
     upsertEntry()
@@ -91,8 +133,73 @@ export function registerJournalHandlers() {
   })
 
   ipcMain.handle('journal:delete', (_e, id: string) => {
-    db().prepare('DELETE FROM journal_entries WHERE id = ?').run(id)
+    const existing = db().prepare('SELECT * FROM journal_entries WHERE id = ?').get(id) as Record<string, unknown> | undefined
+    if (!existing) return { ok: true }
+    if (existing.is_posted) {
+      throw new Error(`Entri ${existing.entry_number} sudah diposting dan tidak bisa dihapus. Batalkan posting (Unpost) terlebih dahulu jika perlu dihapus.`)
+    }
+    assertNotLocked(db(), String(existing.company_id), String(existing.date), `Entri ${existing.entry_number}`)
+
+    const before = snapshotEntry(db(), id)
+    const del = db().transaction(() => {
+      db().prepare('DELETE FROM journal_entries WHERE id = ?').run(id)
+      logAudit(db(), {
+        companyId: String(existing.company_id), entityId: id,
+        entryNumber: String(existing.entry_number ?? ''),
+        action: 'DELETE', before, after: null,
+      })
+    })
+    del()
     return { ok: true }
+  })
+
+  ipcMain.handle('journal:post', (_e, id: string) => {
+    const existing = db().prepare('SELECT * FROM journal_entries WHERE id = ?').get(id) as Record<string, unknown> | undefined
+    if (!existing) throw new Error('Entri tidak ditemukan.')
+    if (existing.is_posted) throw new Error(`Entri ${existing.entry_number} sudah diposting.`)
+    assertNotLocked(db(), String(existing.company_id), String(existing.date), `Entri ${existing.entry_number}`)
+
+    const before = snapshotEntry(db(), id)
+    const now = new Date().toISOString()
+    const post = db().transaction(() => {
+      db().prepare('UPDATE journal_entries SET is_posted = 1, posted_at = ?, updated_at = ? WHERE id = ?').run(now, now, id)
+      logAudit(db(), {
+        companyId: String(existing.company_id), entityId: id,
+        entryNumber: String(existing.entry_number ?? ''),
+        action: 'POST', before, after: snapshotEntry(db(), id),
+      })
+    })
+    post()
+    return { ok: true }
+  })
+
+  ipcMain.handle('journal:unpost', (_e, id: string) => {
+    const existing = db().prepare('SELECT * FROM journal_entries WHERE id = ?').get(id) as Record<string, unknown> | undefined
+    if (!existing) throw new Error('Entri tidak ditemukan.')
+    if (!existing.is_posted) throw new Error(`Entri ${existing.entry_number} belum diposting.`)
+    assertNotLocked(db(), String(existing.company_id), String(existing.date), `Entri ${existing.entry_number}`)
+
+    const before = snapshotEntry(db(), id)
+    const now = new Date().toISOString()
+    const unpost = db().transaction(() => {
+      db().prepare('UPDATE journal_entries SET is_posted = 0, posted_at = NULL, updated_at = ? WHERE id = ?').run(now, id)
+      logAudit(db(), {
+        companyId: String(existing.company_id), entityId: id,
+        entryNumber: String(existing.entry_number ?? ''),
+        action: 'UNPOST', before, after: snapshotEntry(db(), id),
+      })
+    })
+    unpost()
+    return { ok: true }
+  })
+
+  ipcMain.handle('journal:audit-log', (_e, entryId: string) => {
+    return db().prepare(`
+      SELECT id, action, snapshot_before, snapshot_after, created_at
+      FROM audit_log
+      WHERE entity_type = 'journal_entry' AND entity_id = ?
+      ORDER BY created_at DESC
+    `).all(entryId)
   })
 
   ipcMain.handle('journal:bulk-insert', (_e, entries: Record<string, unknown>[], lines: Record<string, unknown>[]) => {
@@ -115,6 +222,16 @@ export function registerJournalHandlers() {
       throw new Error(`${unbalanced.length} entri tidak seimbang, import dibatalkan: ${unbalanced.slice(0, 10).join(', ')}${unbalanced.length > 10 ? ', …' : ''}`)
     }
 
+    const locked: string[] = []
+    for (const e of entries) {
+      if (findLockingPeriod(db(), String(e.company_id), String(e.date))) {
+        locked.push(String(e.entry_number ?? e.id ?? ''))
+      }
+    }
+    if (locked.length > 0) {
+      throw new Error(`${locked.length} entri berada di periode yang sudah ditutup, import dibatalkan: ${locked.slice(0, 10).join(', ')}${locked.length > 10 ? ', …' : ''}`)
+    }
+
     const now = new Date().toISOString()
     db().pragma('foreign_keys = OFF')
     const bulk = db().transaction(() => {
@@ -126,13 +243,27 @@ export function registerJournalHandlers() {
           (@id, @company_id, @period_id, @entry_number, @date, @description, @reference,
            @entry_type, @is_posted, @created_at, @updated_at)
       `)
-      for (const e of entries) eStmt.run({ ...e, created_at: now, updated_at: now })
+      // Track which entries were genuinely inserted (not skipped as dupes) so
+      // the audit trail below only logs real creations.
+      const created: Record<string, unknown>[] = []
+      for (const e of entries) {
+        const info = eStmt.run({ ...e, created_at: now, updated_at: now })
+        if (info.changes > 0) created.push(e)
+      }
 
       const lStmt = db().prepare(`
         INSERT OR IGNORE INTO journal_lines (id, entry_id, account_id, type, amount, description, sort_order)
         VALUES (@id, @entry_id, @account_id, @type, @amount, @description, @sort_order)
       `)
       for (const l of lines) lStmt.run(l)
+
+      for (const e of created) {
+        logAudit(db(), {
+          companyId: String(e.company_id), entityId: String(e.id),
+          entryNumber: String(e.entry_number ?? ''),
+          action: 'CREATE', before: null, after: snapshotEntry(db(), String(e.id)),
+        })
+      }
     })
     try {
       bulk()
@@ -171,40 +302,56 @@ export function registerJournalHandlers() {
     sql += ' ORDER BY je.date DESC, je.entry_number DESC'
     const entries = db().prepare(sql).all(...params) as Record<string, unknown>[]
 
-    const lines = db().prepare(`
+    let lineSql = `
       SELECT jl.*, a.code AS account_code, a.name AS account_name,
-             je.entry_number, je.date
+             je.entry_number, je.date, je.description AS entry_desc
       FROM journal_lines jl
       JOIN journal_entries je ON je.id = jl.entry_id
       LEFT JOIN accounts a ON a.id = jl.account_id
       WHERE je.company_id = ?
-      ORDER BY je.date DESC, je.entry_number DESC, jl.sort_order
-    `).all(companyId) as Record<string, unknown>[]
+    `
+    const lineParams: unknown[] = [companyId]
+    if (filters?.from)   { lineSql += ' AND je.date >= ?'; lineParams.push(filters.from) }
+    if (filters?.to)     { lineSql += ' AND je.date <= ?'; lineParams.push(filters.to) }
+    if (filters?.search) { lineSql += ' AND (je.description LIKE ? OR je.entry_number LIKE ?)'; lineParams.push(`%${filters.search}%`, `%${filters.search}%`) }
+    lineSql += ' ORDER BY je.date DESC, je.entry_number DESC, jl.sort_order'
+    const lines = db().prepare(lineSql).all(...lineParams) as Record<string, unknown>[]
 
-    const entrySheet = XLSX.utils.json_to_sheet(entries.map(e => ({
-      'No. Jurnal':    e.entry_number,
-      'Tanggal':       e.date,
-      'Keterangan':    e.description,
-      'Referensi':     e.reference ?? '',
-      'Tipe':          e.entry_type,
-      'Status':        e.is_posted ? 'Diposting' : 'Draft',
-      'Total Debit':   e.total_debit ?? 0,
-      'Total Kredit':  e.total_credit ?? 0,
-    })))
+    const company = db().prepare('SELECT name FROM companies WHERE id = ?').get(companyId) as { name: string } | undefined
+    const companyName = company?.name ?? 'Perusahaan'
+    const periodLabel = filters?.from || filters?.to
+      ? `Periode: ${filters.from ?? '...'} s/d ${filters.to ?? '...'}`
+      : 'Seluruh Periode'
+    const searchNote = filters?.search ? `Filter pencarian: "${filters.search}"` : undefined
 
-    const lineSheet = XLSX.utils.json_to_sheet(lines.map(l => ({
-      'No. Jurnal':    l.entry_number,
-      'Tanggal':       l.date,
-      'Kode Akun':     l.account_code ?? '',
-      'Nama Akun':     l.account_name ?? '',
-      'Tipe':          l.type,
-      'Jumlah':        l.amount,
-      'Keterangan':    l.description ?? '',
-    })))
+    const wb = new ExcelJS.Workbook()
 
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, entrySheet, 'Jurnal')
-    XLSX.utils.book_append_sheet(wb, lineSheet, 'Baris Jurnal')
+    const entrySheet = newSheet(wb, 'Jurnal', [16, 12, 34, 16, 12, 12, 16, 16])
+    addTitleBlock(entrySheet, 8, companyName, 'Jurnal Umum', periodLabel, searchNote)
+    addColumnHeaders(entrySheet, ['No. Jurnal', 'Tanggal', 'Keterangan', 'Referensi', 'Tipe', 'Status', 'Total Debit', 'Total Kredit'])
+    let totalDebit = 0
+    let totalCredit = 0
+    for (const e of entries) {
+      const debit = Number(e.total_debit ?? 0)
+      const credit = Number(e.total_credit ?? 0)
+      totalDebit += debit
+      totalCredit += credit
+      addItem(entrySheet, String(e.entry_number), [
+        String(e.date), String(e.description), String(e.reference ?? ''),
+        String(e.entry_type), e.is_posted ? 'Diposting' : 'Draft', debit, credit,
+      ], 0)
+    }
+    addGrandTotal(entrySheet, 'TOTAL', [totalDebit, totalCredit], 6)
+
+    const lineSheet = newSheet(wb, 'Baris Jurnal', [16, 12, 12, 30, 10, 16, 30])
+    addTitleBlock(lineSheet, 7, companyName, 'Baris Jurnal (Detail)', periodLabel, searchNote)
+    addColumnHeaders(lineSheet, ['No. Jurnal', 'Tanggal', 'Kode Akun', 'Nama Akun', 'Tipe', 'Jumlah', 'Keterangan'])
+    for (const l of lines) {
+      addItem(lineSheet, String(l.entry_number), [
+        String(l.date), String(l.account_code ?? ''), String(l.account_name ?? ''),
+        String(l.type), Number(l.amount), String(l.description ?? ''),
+      ], 0)
+    }
 
     const { filePath, canceled } = await dialog.showSaveDialog({
       title: 'Ekspor Jurnal ke Excel',
@@ -214,8 +361,8 @@ export function registerJournalHandlers() {
 
     if (canceled || !filePath) return { ok: false }
 
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })
-    fs.writeFileSync(filePath, buf)
+    const buf = await wb.xlsx.writeBuffer()
+    fs.writeFileSync(filePath, Buffer.from(buf))
     return { ok: true, filePath }
   })
 

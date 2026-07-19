@@ -45,6 +45,16 @@ contextBridge.exposeInMainWorld('db', {
                     ipcRenderer.invoke('journal:export-excel', companyId, filters),
   dedupFingerprints: (companyId: string) =>
                     ipcRenderer.invoke('journal:dedup-fingerprints', companyId),
+  postEntry:      (id: string)                               => ipcRenderer.invoke('journal:post', id),
+  unpostEntry:    (id: string)                                => ipcRenderer.invoke('journal:unpost', id),
+  getAuditLog:    (entryId: string)                           => ipcRenderer.invoke('journal:audit-log', entryId),
+
+  // Periods (tutup buku)
+  listPeriods:    (companyId: string)                        => ipcRenderer.invoke('periods:list', companyId),
+  createPeriod:   (period: unknown)                           => ipcRenderer.invoke('periods:create', period),
+  deletePeriod:   (id: string)                                => ipcRenderer.invoke('periods:delete', id),
+  closePeriod:    (id: string)                                => ipcRenderer.invoke('periods:close', id),
+  reopenPeriod:   (id: string)                                => ipcRenderer.invoke('periods:reopen', id),
 
   // Reports
   exportReport:   (companyId: string, reportType: string, periodLabel: string, month?: number, year?: number) =>
@@ -56,6 +66,17 @@ contextBridge.exposeInMainWorld('db', {
   getProfitLoss:     (companyId: string, month: number, year: number) => ipcRenderer.invoke('reports:profit-loss', companyId, month, year),
   getBalanceSheet:   (companyId: string, month: number, year: number) => ipcRenderer.invoke('reports:balance-sheet', companyId, month, year),
   getTrialBalanceSummary: (companyId: string, month: number, year: number) => ipcRenderer.invoke('reports:trial-balance-summary', companyId, month, year),
+  getPpn:            (companyId: string, month: number, year: number) => ipcRenderer.invoke('reports:ppn', companyId, month, year),
+  getCashFlow:       (companyId: string, month: number, year: number) => ipcRenderer.invoke('reports:cash-flow', companyId, month, year),
+
+  // Dashboard
+  getDashboardSummary: (companyId: string, range: string) => ipcRenderer.invoke('dashboard:summary', companyId, range),
+  getDashboardChart:   (companyId: string, range: string) => ipcRenderer.invoke('dashboard:chart', companyId, range),
+  getDashboardRecent:  (companyId: string, limit?: number) => ipcRenderer.invoke('dashboard:recent', companyId, limit),
+
+  // Backup / restore
+  backupExport:  ()                          => ipcRenderer.invoke('backup:export'),
+  backupRestore: ()                          => ipcRenderer.invoke('backup:restore'),
 
   // Email / SMTP
   getEmailConfig:      ()                    => ipcRenderer.invoke('email:get-config'),

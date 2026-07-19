@@ -44,6 +44,15 @@ interface Window {
     getLedger:         (companyId: string, accountId: string, from?: string, to?: string) => Promise<unknown[]>
     exportJournal:     (companyId: string, filters?: unknown)                    => Promise<{ ok: boolean; filePath?: string }>
     dedupFingerprints: (companyId: string)                                       => Promise<unknown[]>
+    postEntry:         (id: string)                                              => Promise<{ ok: boolean }>
+    unpostEntry:       (id: string)                                              => Promise<{ ok: boolean }>
+    getAuditLog:       (entryId: string)                                         => Promise<unknown[]>
+    // Periods (tutup buku)
+    listPeriods:       (companyId: string)                                       => Promise<unknown[]>
+    createPeriod:      (period: unknown)                                         => Promise<{ ok: boolean; id?: string }>
+    deletePeriod:      (id: string)                                              => Promise<{ ok: boolean }>
+    closePeriod:       (id: string)                                              => Promise<{ ok: boolean }>
+    reopenPeriod:      (id: string)                                              => Promise<{ ok: boolean }>
     exportReport:      (companyId: string, reportType: string, periodLabel: string, month?: number, year?: number) => Promise<{ ok: boolean; filePath?: string }>
     // Reports
     listReportHistory: (companyId: string)                                       => Promise<unknown[]>
@@ -53,6 +62,15 @@ interface Window {
     getProfitLoss:     (companyId: string, month: number, year: number)          => Promise<unknown>
     getBalanceSheet:   (companyId: string, month: number, year: number)          => Promise<unknown>
     getTrialBalanceSummary: (companyId: string, month: number, year: number)     => Promise<unknown[]>
+    getPpn:            (companyId: string, month: number, year: number)          => Promise<unknown>
+    getCashFlow:       (companyId: string, month: number, year: number)          => Promise<unknown>
+    // Dashboard
+    getDashboardSummary: (companyId: string, range: string)                      => Promise<unknown>
+    getDashboardChart:   (companyId: string, range: string)                      => Promise<unknown[]>
+    getDashboardRecent:  (companyId: string, limit?: number)                     => Promise<unknown[]>
+    // Backup / restore
+    backupExport:  ()                       => Promise<{ ok: boolean; filePath?: string }>
+    backupRestore: ()                       => Promise<{ ok: boolean; error?: string }>
     // Email / SMTP
     getEmailConfig:      ()                    => Promise<unknown | null>
     saveEmailConfig:     (config: unknown)      => Promise<{ ok: boolean }>

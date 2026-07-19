@@ -26,7 +26,7 @@ export function JournalEntry() {
   const [entries, setEntries] = useState<JournalEntry[]>([])
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
+  function loadEntries() {
     if (!isElectron || !activeCompanyId) {
       setEntries(MOCK_ENTRIES)
       setLoading(false)
@@ -48,7 +48,10 @@ export function JournalEntry() {
       }
       setLoading(false)
     })
-  }, [activeCompanyId])
+  }
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(loadEntries, [activeCompanyId])
 
   async function handleSave(entry: JournalEntry) {
     try {
@@ -83,6 +86,7 @@ export function JournalEntry() {
           entries={entries}
           onNew={() => setView('form')}
           onView={() => {}}
+          onChanged={loadEntries}
           companyId={activeCompanyId ?? undefined}
         />
       ) : (

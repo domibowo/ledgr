@@ -3,6 +3,7 @@ import { AppLayout } from './components/Layout/AppLayout'
 import { Dashboard } from './pages/Dashboard'
 import { JournalEntry } from './pages/JournalEntry'
 import { Ledger } from './pages/Ledger'
+import { Periods } from './pages/Periods'
 import { Reports } from './pages/Reports'
 import { ReportHistory } from './pages/ReportHistory'
 import { Companies } from './pages/Companies'
@@ -18,6 +19,7 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="journal" element={<JournalEntry />} />
           <Route path="ledger" element={<Ledger />} />
+          <Route path="periods" element={<Periods />} />
           <Route path="reports" element={<Reports />} />
           <Route path="report-history" element={<ReportHistory />} />
           <Route path="companies" element={<Companies />} />

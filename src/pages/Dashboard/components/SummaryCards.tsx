@@ -1,23 +1,28 @@
-import { TrendingUp, TrendingDown, Clock, Wallet } from 'lucide-react'
+import { TrendingUp, TrendingDown, Receipt, Wallet } from 'lucide-react'
 import { formatIDR } from '../../../utils/currency'
 
 interface Props {
   income: number
   expense: number
-  pending: number
+  transactionCount: number
   netProfit: number
+  incomeTrend: number | null
+  expenseTrend: number | null
+  netProfitTrend: number | null
+  transactionTrend: number | null
 }
 
 interface CardProps {
   label: string
   value: number
+  format?: 'currency' | 'number'
   icon: React.ReactNode
   color: string
   bg: string
-  trend?: number
+  trend?: number | null
 }
 
-function StatCard({ label, value, icon, color, bg, trend }: CardProps) {
+function StatCard({ label, value, format = 'currency', icon, color, bg, trend }: CardProps) {
   return (
     <div style={{
       background: 'var(--card-bg)',
@@ -34,7 +39,7 @@ function StatCard({ label, value, icon, color, bg, trend }: CardProps) {
             {label}
           </div>
           <div style={{ fontSize: 22, fontWeight: 700, color }}>
-            {formatIDR(value)}
+            {format === 'currency' ? formatIDR(value) : value.toLocaleString('id-ID')}
           </div>
         </div>
         <div style={{
@@ -46,16 +51,16 @@ function StatCard({ label, value, icon, color, bg, trend }: CardProps) {
           {icon}
         </div>
       </div>
-      {trend !== undefined && (
+      {trend !== undefined && trend !== null && (
         <div style={{ fontSize: 12, color: trend >= 0 ? 'var(--income)' : 'var(--expense)', fontWeight: 500 }}>
-          {trend >= 0 ? '↑' : '↓'} {Math.abs(trend)}% vs bulan lalu
+          {trend >= 0 ? '↑' : '↓'} {Math.abs(trend)}% vs periode lalu
         </div>
       )}
     </div>
   )
 }
 
-export function SummaryCards({ income, expense, pending, netProfit }: Props) {
+export function SummaryCards({ income, expense, transactionCount, netProfit, incomeTrend, expenseTrend, netProfitTrend, transactionTrend }: Props) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
       <StatCard
@@ -64,7 +69,7 @@ export function SummaryCards({ income, expense, pending, netProfit }: Props) {
         icon={<TrendingUp size={20} />}
         color="var(--income)"
         bg="var(--income-bg)"
-        trend={12}
+        trend={incomeTrend}
       />
       <StatCard
         label="Total Pengeluaran"
@@ -72,14 +77,16 @@ export function SummaryCards({ income, expense, pending, netProfit }: Props) {
         icon={<TrendingDown size={20} />}
         color="var(--expense)"
         bg="var(--expense-bg)"
-        trend={-5}
+        trend={expenseTrend}
       />
       <StatCard
-        label="Menunggu Pembayaran"
-        value={pending}
-        icon={<Clock size={20} />}
+        label="Jumlah Transaksi"
+        value={transactionCount}
+        format="number"
+        icon={<Receipt size={20} />}
         color="var(--pending)"
         bg="var(--pending-bg)"
+        trend={transactionTrend}
       />
       <StatCard
         label="Laba Bersih"
@@ -87,7 +94,7 @@ export function SummaryCards({ income, expense, pending, netProfit }: Props) {
         icon={<Wallet size={20} />}
         color={netProfit >= 0 ? 'var(--income)' : 'var(--expense)'}
         bg={netProfit >= 0 ? 'var(--income-bg)' : 'var(--expense-bg)'}
-        trend={8}
+        trend={netProfitTrend}
       />
     </div>
   )

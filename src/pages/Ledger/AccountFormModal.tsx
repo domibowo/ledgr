@@ -16,6 +16,21 @@ const ACCOUNT_TYPES: { value: AccountType; label: string; normal: NormalBalance 
   { value: 'EXPENSE', label: 'Beban', normal: 'DEBIT' },
 ]
 
+// Reserved sub_type values the app looks for when computing reports
+// (electron/ipc/reports.ts queryPpn / queryCashFlow). Only shown for the
+// account types they actually apply to.
+const SPECIAL_SUBTYPE_OPTIONS: Partial<Record<AccountType, { value: string; label: string }[]>> = {
+  LIABILITY: [
+    { value: '', label: '(Tidak ada)' },
+    { value: 'PPN_KELUARAN', label: 'PPN Keluaran (Utang PPN)' },
+  ],
+  ASSET: [
+    { value: '', label: '(Tidak ada)' },
+    { value: 'PPN_MASUKAN', label: 'PPN Masukan (Piutang PPN)' },
+    { value: 'CASH_BANK', label: 'Kas & Bank' },
+  ],
+}
+
 function makeId() {
   return 'a-' + Math.random().toString(36).slice(2)
 }
@@ -24,11 +39,18 @@ export function AccountFormModal({ account, onSave, onClose }: Props) {
   const [code, setCode] = useState(account?.code ?? '')
   const [name, setName] = useState(account?.name ?? '')
   const [type, setType] = useState<AccountType>(account?.type ?? 'ASSET')
+  const [subType, setSubType] = useState(account?.sub_type ?? '')
   const [description, setDescription] = useState(account?.description ?? '')
   const [isActive, setIsActive] = useState(account ? account.is_active === 1 : true)
 
   const normalBalance = ACCOUNT_TYPES.find(t => t.value === type)?.normal ?? 'DEBIT'
+  const specialOptions = SPECIAL_SUBTYPE_OPTIONS[type]
   const canSave = code.trim() !== '' && name.trim() !== ''
+
+  function handleTypeChange(next: AccountType) {
+    setType(next)
+    if (!SPECIAL_SUBTYPE_OPTIONS[next]?.some(o => o.value === subType)) setSubType('')
+  }
 
   function handleSave() {
     if (!canSave) return
@@ -38,6 +60,7 @@ export function AccountFormModal({ account, onSave, onClose }: Props) {
       code: code.trim(),
       name: name.trim(),
       type,
+      sub_type: subType || undefined,
       normal_balance: normalBalance,
       description: description.trim() || undefined,
       is_header: account?.is_header ?? 0,
@@ -96,7 +119,7 @@ export function AccountFormModal({ account, onSave, onClose }: Props) {
           </div>
           <div>
             <label style={labelStyle}>Tipe Akun *</label>
-            <select value={type} onChange={e => setType(e.target.value as AccountType)} style={inputStyle}>
+            <select value={type} onChange={e => handleTypeChange(e.target.value as AccountType)} style={inputStyle}>
               {ACCOUNT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
             </select>
           </div>
@@ -108,6 +131,14 @@ export function AccountFormModal({ account, onSave, onClose }: Props) {
             <label style={labelStyle}>Saldo Normal</label>
             <input type="text" value={normalBalance === 'DEBIT' ? 'Debit' : 'Kredit'} readOnly style={{ ...inputStyle, color: 'var(--text-hint)', cursor: 'default' }} />
           </div>
+          {specialOptions && (
+            <div>
+              <label style={labelStyle}>Klasifikasi Khusus</label>
+              <select value={subType} onChange={e => setSubType(e.target.value)} style={inputStyle}>
+                {specialOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+            </div>
+          )}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingTop: 20 }}>
             <input
               type="checkbox"

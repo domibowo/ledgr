@@ -38,6 +38,15 @@ electron.contextBridge.exposeInMainWorld("db", {
   getLedger: (companyId, accountId, from, to) => electron.ipcRenderer.invoke("journal:ledger", companyId, accountId, from, to),
   exportJournal: (companyId, filters) => electron.ipcRenderer.invoke("journal:export-excel", companyId, filters),
   dedupFingerprints: (companyId) => electron.ipcRenderer.invoke("journal:dedup-fingerprints", companyId),
+  postEntry: (id) => electron.ipcRenderer.invoke("journal:post", id),
+  unpostEntry: (id) => electron.ipcRenderer.invoke("journal:unpost", id),
+  getAuditLog: (entryId) => electron.ipcRenderer.invoke("journal:audit-log", entryId),
+  // Periods (tutup buku)
+  listPeriods: (companyId) => electron.ipcRenderer.invoke("periods:list", companyId),
+  createPeriod: (period) => electron.ipcRenderer.invoke("periods:create", period),
+  deletePeriod: (id) => electron.ipcRenderer.invoke("periods:delete", id),
+  closePeriod: (id) => electron.ipcRenderer.invoke("periods:close", id),
+  reopenPeriod: (id) => electron.ipcRenderer.invoke("periods:reopen", id),
   // Reports
   exportReport: (companyId, reportType, periodLabel, month, year) => electron.ipcRenderer.invoke("reports:export", companyId, reportType, periodLabel, month, year),
   listReportHistory: (companyId) => electron.ipcRenderer.invoke("reports:history-list", companyId),
@@ -47,6 +56,15 @@ electron.contextBridge.exposeInMainWorld("db", {
   getProfitLoss: (companyId, month, year) => electron.ipcRenderer.invoke("reports:profit-loss", companyId, month, year),
   getBalanceSheet: (companyId, month, year) => electron.ipcRenderer.invoke("reports:balance-sheet", companyId, month, year),
   getTrialBalanceSummary: (companyId, month, year) => electron.ipcRenderer.invoke("reports:trial-balance-summary", companyId, month, year),
+  getPpn: (companyId, month, year) => electron.ipcRenderer.invoke("reports:ppn", companyId, month, year),
+  getCashFlow: (companyId, month, year) => electron.ipcRenderer.invoke("reports:cash-flow", companyId, month, year),
+  // Dashboard
+  getDashboardSummary: (companyId, range) => electron.ipcRenderer.invoke("dashboard:summary", companyId, range),
+  getDashboardChart: (companyId, range) => electron.ipcRenderer.invoke("dashboard:chart", companyId, range),
+  getDashboardRecent: (companyId, limit) => electron.ipcRenderer.invoke("dashboard:recent", companyId, limit),
+  // Backup / restore
+  backupExport: () => electron.ipcRenderer.invoke("backup:export"),
+  backupRestore: () => electron.ipcRenderer.invoke("backup:restore"),
   // Email / SMTP
   getEmailConfig: () => electron.ipcRenderer.invoke("email:get-config"),
   saveEmailConfig: (config) => electron.ipcRenderer.invoke("email:save-config", config),

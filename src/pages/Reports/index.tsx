@@ -4,9 +4,10 @@ import { BalanceSheet } from './BalanceSheet'
 import { CashFlow } from './CashFlow'
 import { TrialBalance } from './TrialBalance'
 import { AgingReport } from './AgingReport'
+import { PPN } from './PPN'
 import { useCompanyStore } from '../../store/company.store'
 
-type Tab = 'pl' | 'bs' | 'cf' | 'tb' | 'aging'
+type Tab = 'pl' | 'bs' | 'cf' | 'tb' | 'aging' | 'ppn'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'pl',    label: 'Laba Rugi' },
@@ -14,6 +15,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'cf',    label: 'Arus Kas' },
   { key: 'tb',    label: 'Trial Balance' },
   { key: 'aging', label: 'Aging Piutang' },
+  { key: 'ppn',   label: 'PPN' },
 ]
 
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
@@ -87,6 +89,7 @@ export function Reports() {
       {tab === 'cf'    && <CashFlow      period={period} month={month} year={year} companyId={activeCompanyId} />}
       {tab === 'tb'    && <TrialBalance  period={period} month={month} year={year} companyId={activeCompanyId} />}
       {tab === 'aging' && <AgingReport   period={period} month={month} year={year} companyId={activeCompanyId} />}
+      {tab === 'ppn'   && <PPN           period={period} month={month} year={year} companyId={activeCompanyId} />}
     </div>
   )
 }

@@ -1,30 +1,11 @@
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts'
+import type { TooltipContentProps } from 'recharts'
 import { formatIDR } from '../../../utils/currency'
-import type { DateRange } from '../index'
+import type { DashboardChartBucket } from '../../../lib/db'
 
-const MOCK_DATA: Record<DateRange, { label: string; pendapatan: number; pengeluaran: number }[]> = {
-  month: [
-    { label: 'M1', pendapatan: 3200000,  pengeluaran: 1100000 },
-    { label: 'M2', pendapatan: 4100000,  pengeluaran: 1400000 },
-    { label: 'M3', pendapatan: 2800000,  pengeluaran:  900000 },
-    { label: 'M4', pendapatan: 2300000,  pengeluaran:  800000 },
-  ],
-  quarter: [
-    { label: 'Jan', pendapatan: 12400000, pengeluaran: 4200000 },
-    { label: 'Feb', pendapatan:  9800000, pengeluaran: 5100000 },
-    { label: 'Mar', pendapatan: 16400000, pengeluaran: 5800000 },
-  ],
-  year: [
-    { label: 'Q1', pendapatan: 38600000, pengeluaran: 14200000 },
-    { label: 'Q2', pendapatan: 42100000, pengeluaran: 15800000 },
-    { label: 'Q3', pendapatan: 31400000, pengeluaran: 13600000 },
-    { label: 'Q4', pendapatan: 29900000, pengeluaran: 14700000 },
-  ],
-}
-
-function CustomTooltip({ active, payload, label }: any) {
+function CustomTooltip({ active, payload, label }: Partial<TooltipContentProps<number, string>>) {
   if (!active || !payload?.length) return null
   return (
     <div style={{
@@ -32,17 +13,16 @@ function CustomTooltip({ active, payload, label }: any) {
       borderRadius: 8, padding: '10px 14px', fontSize: 13,
     }}>
       <div style={{ fontWeight: 600, marginBottom: 6, color: 'var(--text-primary)' }}>{label}</div>
-      {payload.map((p: any) => (
-        <div key={p.name} style={{ color: p.fill, marginBottom: 2 }}>
-          {p.name}: {formatIDR(p.value)}
+      {payload.map((p) => (
+        <div key={p.name} style={{ color: p.color, marginBottom: 2 }}>
+          {p.name}: {formatIDR(Number(p.value ?? 0))}
         </div>
       ))}
     </div>
   )
 }
 
-export function IncomeExpenseChart({ range }: { range: DateRange }) {
-  const data = MOCK_DATA[range]
+export function IncomeExpenseChart({ data }: { data: DashboardChartBucket[] }) {
   return (
     <div style={{
       background: 'var(--card-bg)', border: '1px solid var(--border)',

@@ -5,8 +5,11 @@ import { getDb } from './db'
 import { registerCompanyHandlers } from './ipc/companies'
 import { registerAccountHandlers } from './ipc/accounts'
 import { registerJournalHandlers } from './ipc/journal'
+import { registerPeriodHandlers } from './ipc/periods'
 import { registerReportHandlers } from './ipc/reports'
 import { registerEmailHandlers } from './ipc/email'
+import { registerDashboardHandlers } from './ipc/dashboard'
+import { registerBackupHandlers } from './ipc/backup'
 import { registerUpdateHandlers } from './updater'
 
 // Must run before `ready` — drives the app menu bar title, "About"/"Quit" labels,
@@ -77,8 +80,11 @@ app.whenReady().then(() => {
   registerCompanyHandlers()
   registerAccountHandlers()
   registerJournalHandlers()
+  registerPeriodHandlers()
   registerReportHandlers()
   registerEmailHandlers()
+  registerDashboardHandlers()
+  registerBackupHandlers()
   createWindow()
   if (win) registerUpdateHandlers(win)
 })

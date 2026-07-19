@@ -55,25 +55,12 @@ export const MOCK_BALANCE_SHEET = {
 }
 
 export const MOCK_CASH_FLOW = {
-  operating: [
-    { name: 'Penerimaan dari pelanggan', amount: 15000000 },
-    { name: 'Pembayaran kepada karyawan', amount: -32000000 },
-    { name: 'Pembayaran beban sewa', amount: -4500000 },
-    { name: 'Pembayaran beban listrik & air', amount: -1000000 },
-    { name: 'Penerimaan bunga bank', amount: 250000 },
-  ],
-  totalOperating: -22250000,
-  investing: [
-    { name: 'Pembelian peralatan kantor', amount: -8500000 },
-  ],
-  totalInvesting: -8500000,
-  financing: [
-    { name: 'Penerimaan modal dari pemilik', amount: 0 },
-  ],
-  totalFinancing: 0,
-  netChange: -30750000,
+  hasCashAccounts: true,
+  netIncome: 8200000,
+  otherActivities: -8500000,
+  netChange: -300000,
   openingBalance: 100000000,
-  closingBalance: 69250000,
+  closingBalance: 99700000,
 }
 
 export const MOCK_TRIAL_BALANCE = [

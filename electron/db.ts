@@ -5,20 +5,31 @@ import fs from 'node:fs'
 
 let _db: Database.Database | null = null
 
+export function getDbPath(): string {
+  return path.join(app.getPath('userData'), 'data', 'ledgr.db')
+}
+
 export function getDb(): Database.Database {
   if (_db) return _db
 
-  const userDataPath = app.getPath('userData')
-  const dbDir = path.join(userDataPath, 'data')
+  const dbDir = path.dirname(getDbPath())
   if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true })
 
-  const dbPath = path.join(dbDir, 'ledgr.db')
-  _db = new Database(dbPath)
+  _db = new Database(getDbPath())
   _db.pragma('journal_mode = WAL')
   _db.pragma('foreign_keys = ON')
 
   migrate(_db)
   return _db
+}
+
+// Closes the live connection so its file can be safely overwritten (restore flow).
+// getDb() will transparently reopen it on next call.
+export function closeDb() {
+  if (_db) {
+    _db.close()
+    _db = null
+  }
 }
 
 function migrate(db: Database.Database) {
@@ -183,6 +194,28 @@ function migrate(db: Database.Database) {
       sql: `
         ALTER TABLE report_history ADD COLUMN period_month INTEGER;
         ALTER TABLE report_history ADD COLUMN period_year INTEGER;
+      `,
+    },
+    {
+      // Immutable change history for journal entries — posted entries can't be
+      // silently edited/deleted (see journal:upsert/journal:delete), and every
+      // create/update/delete/post/unpost is recorded here with a before/after
+      // snapshot so bookkeeping stays defensible under UU KUP Pasal 28.
+      name: '010_audit_log',
+      sql: `
+        CREATE TABLE IF NOT EXISTS audit_log (
+          id              TEXT PRIMARY KEY,
+          company_id      TEXT NOT NULL,
+          entity_type     TEXT NOT NULL,
+          entity_id       TEXT NOT NULL,
+          entry_number    TEXT,
+          action          TEXT NOT NULL CHECK(action IN ('CREATE','UPDATE','DELETE','POST','UNPOST')),
+          snapshot_before TEXT,
+          snapshot_after  TEXT,
+          created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity_type, entity_id);
+        CREATE INDEX IF NOT EXISTS idx_audit_company ON audit_log(company_id, created_at);
       `,
     },
   ]
