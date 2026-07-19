@@ -1,4 +1,4 @@
-import require$$1$5, { app, ipcMain, dialog, safeStorage, shell, BrowserWindow } from "electron";
+import require$$1$5, { app, ipcMain, dialog, shell, safeStorage, BrowserWindow } from "electron";
 import { fileURLToPath } from "node:url";
 import path$C from "node:path";
 import Database from "better-sqlite3";
@@ -226,6 +226,95 @@ function migrate(db) {
         );
         CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_log(entity_type, entity_id);
         CREATE INDEX IF NOT EXISTS idx_audit_company ON audit_log(company_id, created_at);
+      `
+    },
+    {
+      // Supporting documents (receipt/invoice scans) attached to a journal entry.
+      // The file itself lives on disk under userData/attachments/<entry_id>/ —
+      // only the reference is stored here, matching the pattern already used
+      // for report_history/file_path.
+      name: "011_attachments",
+      sql: `
+        CREATE TABLE IF NOT EXISTS attachments (
+          id            TEXT PRIMARY KEY,
+          entry_id      TEXT NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
+          company_id    TEXT NOT NULL,
+          file_name     TEXT NOT NULL,
+          stored_path   TEXT NOT NULL,
+          mime_type     TEXT,
+          size_bytes    INTEGER NOT NULL,
+          uploaded_at   TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_attachments_entry ON attachments(entry_id);
+      `
+    },
+    {
+      // Fixed asset register + monthly straight-line depreciation.
+      name: "012_fixed_assets",
+      sql: `
+        CREATE TABLE IF NOT EXISTS fixed_assets (
+          id                  TEXT PRIMARY KEY,
+          company_id          TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          name                TEXT NOT NULL,
+          category            TEXT,
+          asset_account_id    TEXT NOT NULL REFERENCES accounts(id),
+          depreciation_account_id TEXT NOT NULL REFERENCES accounts(id),
+          accum_depr_account_id   TEXT NOT NULL REFERENCES accounts(id),
+          acquisition_date    TEXT NOT NULL,
+          acquisition_cost    REAL NOT NULL CHECK(acquisition_cost >= 0),
+          salvage_value       REAL NOT NULL DEFAULT 0,
+          useful_life_months  INTEGER NOT NULL CHECK(useful_life_months > 0),
+          is_active           INTEGER NOT NULL DEFAULT 1,
+          created_at          TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_fixed_assets_company ON fixed_assets(company_id);
+
+        CREATE TABLE IF NOT EXISTS depreciation_entries (
+          id           TEXT PRIMARY KEY,
+          asset_id     TEXT NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+          period_month INTEGER NOT NULL,
+          period_year  INTEGER NOT NULL,
+          amount       REAL NOT NULL,
+          journal_entry_id TEXT REFERENCES journal_entries(id),
+          created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(asset_id, period_month, period_year)
+        );
+      `
+    },
+    {
+      // Budget vs. actual — one amount per account per month.
+      name: "013_budgets",
+      sql: `
+        CREATE TABLE IF NOT EXISTS budget_lines (
+          id           TEXT PRIMARY KEY,
+          company_id   TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          account_id   TEXT NOT NULL REFERENCES accounts(id),
+          period_month INTEGER NOT NULL,
+          period_year  INTEGER NOT NULL,
+          amount       REAL NOT NULL DEFAULT 0,
+          created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at   TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(company_id, account_id, period_month, period_year)
+        );
+        CREATE INDEX IF NOT EXISTS idx_budget_company_period ON budget_lines(company_id, period_year, period_month);
+      `
+    },
+    {
+      // Bank reconciliation: imported statement lines matched against Kas/Bank
+      // journal_lines (accounts.sub_type = 'CASH_BANK', from the Cash Flow work).
+      name: "014_bank_reconciliation",
+      sql: `
+        CREATE TABLE IF NOT EXISTS bank_statement_lines (
+          id           TEXT PRIMARY KEY,
+          company_id   TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          account_id   TEXT NOT NULL REFERENCES accounts(id),
+          date         TEXT NOT NULL,
+          description  TEXT NOT NULL,
+          amount       REAL NOT NULL,
+          matched_line_id TEXT REFERENCES journal_lines(id),
+          created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_bank_lines_company ON bank_statement_lines(company_id, account_id, date);
       `
     }
   ];
@@ -62572,6 +62661,350 @@ function registerJournalHandlers() {
     `).all(companyId);
   });
 }
+const MAX_SIZE_BYTES = 10 * 1024 * 1024;
+const ALLOWED_EXT = /* @__PURE__ */ new Set([".jpg", ".jpeg", ".png", ".pdf", ".webp"]);
+function attachmentsDir(entryId) {
+  return path$C.join(app.getPath("userData"), "attachments", entryId);
+}
+function registerAttachmentHandlers() {
+  const db = () => getDb();
+  ipcMain.handle("attachments:list", (_e, entryId) => {
+    return db().prepare("SELECT * FROM attachments WHERE entry_id = ? ORDER BY uploaded_at DESC").all(entryId);
+  });
+  ipcMain.handle("attachments:add", async (_e, entryId, companyId) => {
+    const { filePaths, canceled } = await dialog.showOpenDialog({
+      title: "Pilih Lampiran Bukti Transaksi",
+      filters: [{ name: "Gambar & PDF", extensions: ["jpg", "jpeg", "png", "webp", "pdf"] }],
+      properties: ["openFile", "multiSelections"]
+    });
+    if (canceled || filePaths.length === 0) return { ok: false };
+    const dir2 = attachmentsDir(entryId);
+    if (!fs$C.existsSync(dir2)) fs$C.mkdirSync(dir2, { recursive: true });
+    const added = [];
+    const rejected = [];
+    for (const src2 of filePaths) {
+      const ext2 = path$C.extname(src2).toLowerCase();
+      if (!ALLOWED_EXT.has(ext2)) {
+        rejected.push(`${path$C.basename(src2)} (format tidak didukung)`);
+        continue;
+      }
+      const stat2 = fs$C.statSync(src2);
+      if (stat2.size > MAX_SIZE_BYTES) {
+        rejected.push(`${path$C.basename(src2)} (lebih dari 10MB)`);
+        continue;
+      }
+      const id = randomUUID();
+      const storedName = `${id}${ext2}`;
+      const destPath = path$C.join(dir2, storedName);
+      fs$C.copyFileSync(src2, destPath);
+      db().prepare(`
+        INSERT INTO attachments (id, entry_id, company_id, file_name, stored_path, mime_type, size_bytes)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(id, entryId, companyId, path$C.basename(src2), destPath, mimeFor(ext2), stat2.size);
+      added.push(path$C.basename(src2));
+    }
+    return { ok: true, added, rejected };
+  });
+  ipcMain.handle("attachments:remove", (_e, id) => {
+    const row2 = db().prepare("SELECT * FROM attachments WHERE id = ?").get(id);
+    if (!row2) return { ok: true };
+    db().prepare("DELETE FROM attachments WHERE id = ?").run(id);
+    try {
+      fs$C.unlinkSync(row2.stored_path);
+    } catch {
+    }
+    return { ok: true };
+  });
+  ipcMain.handle("attachments:open", (_e, id) => {
+    const row2 = db().prepare("SELECT * FROM attachments WHERE id = ?").get(id);
+    if (!row2) throw new Error("Lampiran tidak ditemukan.");
+    return shell.openPath(row2.stored_path);
+  });
+}
+function mimeFor(ext2) {
+  switch (ext2) {
+    case ".jpg":
+    case ".jpeg":
+      return "image/jpeg";
+    case ".png":
+      return "image/png";
+    case ".webp":
+      return "image/webp";
+    case ".pdf":
+      return "application/pdf";
+    default:
+      return "application/octet-stream";
+  }
+}
+function accumulatedDepreciation(db, assetId) {
+  return db.prepare("SELECT COALESCE(SUM(amount), 0) as total FROM depreciation_entries WHERE asset_id = ?").get(assetId).total;
+}
+function monthlyAmount(asset) {
+  return (asset.acquisition_cost - asset.salvage_value) / asset.useful_life_months;
+}
+function registerFixedAssetHandlers() {
+  const db = () => getDb();
+  ipcMain.handle("fixed-assets:list", (_e, companyId) => {
+    const assets = db().prepare("SELECT * FROM fixed_assets WHERE company_id = ? ORDER BY acquisition_date DESC").all(companyId);
+    return assets.map((a) => {
+      const accumDepr = accumulatedDepreciation(db(), a.id);
+      const depreciableBase = a.acquisition_cost - a.salvage_value;
+      return {
+        ...a,
+        monthlyDepreciation: monthlyAmount(a),
+        accumulatedDepreciation: accumDepr,
+        bookValue: a.acquisition_cost - accumDepr,
+        fullyDepreciated: accumDepr >= depreciableBase - 0.01
+      };
+    });
+  });
+  ipcMain.handle("fixed-assets:create", (_e, asset) => {
+    const id = randomUUID();
+    db().prepare(`
+      INSERT INTO fixed_assets
+        (id, company_id, name, category, asset_account_id, depreciation_account_id, accum_depr_account_id,
+         acquisition_date, acquisition_cost, salvage_value, useful_life_months, is_active)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+    `).run(
+      id,
+      asset.company_id,
+      asset.name,
+      asset.category ?? null,
+      asset.asset_account_id,
+      asset.depreciation_account_id,
+      asset.accum_depr_account_id,
+      asset.acquisition_date,
+      Number(asset.acquisition_cost),
+      Number(asset.salvage_value ?? 0),
+      Number(asset.useful_life_months)
+    );
+    return { ok: true, id };
+  });
+  ipcMain.handle("fixed-assets:delete", (_e, id) => {
+    const hasDepr = db().prepare("SELECT COUNT(*) as c FROM depreciation_entries WHERE asset_id = ?").get(id);
+    if (hasDepr.c > 0) throw new Error("Aset ini sudah punya riwayat penyusutan dan tidak bisa dihapus. Nonaktifkan saja jika sudah tidak dipakai.");
+    db().prepare("DELETE FROM fixed_assets WHERE id = ?").run(id);
+    return { ok: true };
+  });
+  ipcMain.handle("fixed-assets:toggle-active", (_e, id, isActive) => {
+    db().prepare("UPDATE fixed_assets SET is_active = ? WHERE id = ?").run(isActive ? 1 : 0, id);
+    return { ok: true };
+  });
+  ipcMain.handle("fixed-assets:generate-depreciation", (_e, companyId, month, year) => {
+    const periodEnd = `${year}-${String(month).padStart(2, "0")}-${String(new Date(year, month, 0).getDate()).padStart(2, "0")}`;
+    assertNotLocked(db(), companyId, periodEnd, "Penyusutan");
+    const assets = db().prepare("SELECT * FROM fixed_assets WHERE company_id = ? AND is_active = 1").all(companyId);
+    const generated = [];
+    const skipped = [];
+    for (const asset of assets) {
+      if (asset.acquisition_date > periodEnd) {
+        skipped.push(`${asset.name} (belum diperoleh)`);
+        continue;
+      }
+      const already = db().prepare("SELECT id FROM depreciation_entries WHERE asset_id = ? AND period_month = ? AND period_year = ?").get(asset.id, month, year);
+      if (already) {
+        skipped.push(`${asset.name} (sudah dibuat bulan ini)`);
+        continue;
+      }
+      const accumDepr = accumulatedDepreciation(db(), asset.id);
+      const depreciableBase = asset.acquisition_cost - asset.salvage_value;
+      if (accumDepr >= depreciableBase - 0.01) {
+        skipped.push(`${asset.name} (sudah disusutkan penuh)`);
+        continue;
+      }
+      const amount = Math.min(monthlyAmount(asset), depreciableBase - accumDepr);
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const entryId = randomUUID();
+      const entryNumber = `PENYST-${year}${String(month).padStart(2, "0")}-${asset.id.slice(0, 6)}`;
+      const tx = db().transaction(() => {
+        db().prepare(`
+          INSERT INTO journal_entries
+            (id, company_id, period_id, entry_number, date, description, reference,
+             entry_type, is_posted, posted_at, created_by, created_at, updated_at)
+          VALUES (?, ?, NULL, ?, ?, ?, ?, 'ADJUSTMENT', 1, ?, NULL, ?, ?)
+        `).run(entryId, companyId, entryNumber, periodEnd, `Penyusutan ${asset.name} — ${month}/${year}`, asset.name, now, now, now);
+        db().prepare(`
+          INSERT INTO journal_lines (id, entry_id, account_id, type, amount, description, sort_order)
+          VALUES (?, ?, ?, 'DEBIT', ?, ?, 0)
+        `).run(randomUUID(), entryId, asset.depreciation_account_id, amount, `Beban penyusutan ${asset.name}`);
+        db().prepare(`
+          INSERT INTO journal_lines (id, entry_id, account_id, type, amount, description, sort_order)
+          VALUES (?, ?, ?, 'CREDIT', ?, ?, 1)
+        `).run(randomUUID(), entryId, asset.accum_depr_account_id, amount, `Akumulasi penyusutan ${asset.name}`);
+        db().prepare(`
+          INSERT INTO depreciation_entries (id, asset_id, period_month, period_year, amount, journal_entry_id)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).run(randomUUID(), asset.id, month, year, amount, entryId);
+        db().prepare(`
+          INSERT INTO audit_log (id, company_id, entity_type, entity_id, entry_number, action, snapshot_before, snapshot_after)
+          VALUES (?, ?, 'journal_entry', ?, ?, 'CREATE', NULL, ?)
+        `).run(randomUUID(), companyId, entryId, entryNumber, JSON.stringify({ source: "fixed_asset_depreciation", asset: asset.name, amount }));
+      });
+      tx();
+      generated.push(asset.name);
+    }
+    return { ok: true, generated, skipped };
+  });
+}
+function monthRange$1(month, year) {
+  const pad = (n) => String(n).padStart(2, "0");
+  const lastDay = new Date(year, month, 0).getDate();
+  return { from: `${year}-${pad(month)}-01`, to: `${year}-${pad(month)}-${pad(lastDay)}` };
+}
+function registerBudgetHandlers() {
+  const db = () => getDb();
+  function budgetableAccounts(companyId) {
+    return db().prepare(`
+      SELECT id, code, name, type FROM accounts
+      WHERE company_id = ? AND type IN ('INCOME','EXPENSE') AND is_active = 1
+      ORDER BY code
+    `).all(companyId);
+  }
+  ipcMain.handle("budgets:list-grid", (_e, companyId, year) => {
+    const accounts = budgetableAccounts(companyId);
+    const budgetRows = db().prepare(`
+      SELECT account_id, period_month, amount FROM budget_lines WHERE company_id = ? AND period_year = ?
+    `).all(companyId, year);
+    const byKey = new Map(budgetRows.map((r) => [`${r.account_id}-${r.period_month}`, r.amount]));
+    return accounts.map((a) => ({
+      account_id: a.id,
+      code: a.code,
+      name: a.name,
+      type: a.type,
+      months: Array.from({ length: 12 }, (_2, i) => byKey.get(`${a.id}-${i + 1}`) ?? 0)
+    }));
+  });
+  ipcMain.handle("budgets:save-grid", (_e, companyId, year, rows) => {
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const upsert = db().prepare(`
+      INSERT INTO budget_lines (id, company_id, account_id, period_month, period_year, amount, created_at, updated_at)
+      VALUES (@id, @company_id, @account_id, @period_month, @period_year, @amount, @now, @now)
+      ON CONFLICT(company_id, account_id, period_month, period_year)
+      DO UPDATE SET amount = excluded.amount, updated_at = @now
+    `);
+    const tx = db().transaction(() => {
+      for (const row2 of rows) {
+        row2.months.forEach((amount, i) => {
+          upsert.run({ id: randomUUID(), company_id: companyId, account_id: row2.account_id, period_month: i + 1, period_year: year, amount, now });
+        });
+      }
+    });
+    tx();
+    return { ok: true };
+  });
+  ipcMain.handle("budgets:variance", (_e, companyId, month, year) => {
+    const { from, to } = monthRange$1(month, year);
+    const accounts = budgetableAccounts(companyId);
+    const actualRows = db().prepare(`
+      SELECT a.id,
+        SUM(CASE WHEN jl.type = 'DEBIT'  THEN jl.amount ELSE 0 END) AS total_debit,
+        SUM(CASE WHEN jl.type = 'CREDIT' THEN jl.amount ELSE 0 END) AS total_credit
+      FROM journal_lines jl
+      JOIN journal_entries je ON je.id = jl.entry_id
+      JOIN accounts a ON a.id = jl.account_id
+      WHERE je.company_id = ? AND je.date BETWEEN ? AND ? AND a.type IN ('INCOME','EXPENSE')
+      GROUP BY a.id
+    `).all(companyId, from, to);
+    const actualMap = new Map(actualRows.map((r) => [r.id, r]));
+    const budgetRows = db().prepare(`
+      SELECT account_id, amount FROM budget_lines WHERE company_id = ? AND period_month = ? AND period_year = ?
+    `).all(companyId, month, year);
+    const budgetMap = new Map(budgetRows.map((r) => [r.account_id, r.amount]));
+    return accounts.map((a) => {
+      const r = actualMap.get(a.id);
+      const actual = r ? a.type === "INCOME" ? r.total_credit - r.total_debit : r.total_debit - r.total_credit : 0;
+      const budget = budgetMap.get(a.id) ?? 0;
+      return { code: a.code, name: a.name, type: a.type, budget, actual, variance: actual - budget };
+    });
+  });
+}
+function registerBankReconciliationHandlers() {
+  const db = () => getDb();
+  ipcMain.handle("bank-recon:cash-accounts", (_e, companyId) => {
+    return db().prepare(`
+      SELECT id, code, name FROM accounts WHERE company_id = ? AND sub_type = 'CASH_BANK' AND is_active = 1 ORDER BY code
+    `).all(companyId);
+  });
+  ipcMain.handle("bank-recon:import", (_e, companyId, accountId, lines) => {
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const stmt = db().prepare(`
+      INSERT INTO bank_statement_lines (id, company_id, account_id, date, description, amount, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    const tx = db().transaction(() => {
+      for (const l of lines) stmt.run(randomUUID(), companyId, accountId, l.date, l.description, l.amount, now);
+    });
+    tx();
+    return { ok: true, count: lines.length };
+  });
+  ipcMain.handle("bank-recon:auto-match", (_e, companyId, accountId) => {
+    const unmatchedStatement = db().prepare(`
+      SELECT id, date, amount FROM bank_statement_lines WHERE company_id = ? AND account_id = ? AND matched_line_id IS NULL
+    `).all(companyId, accountId);
+    const journalLines = db().prepare(`
+      SELECT jl.id, je.date, jl.type, jl.amount
+      FROM journal_lines jl
+      JOIN journal_entries je ON je.id = jl.entry_id
+      WHERE jl.account_id = ? AND je.company_id = ?
+        AND jl.id NOT IN (SELECT matched_line_id FROM bank_statement_lines WHERE matched_line_id IS NOT NULL)
+    `).all(accountId, companyId);
+    const usedJournalIds = /* @__PURE__ */ new Set();
+    let matchedCount = 0;
+    const updateStmt = db().prepare("UPDATE bank_statement_lines SET matched_line_id = ? WHERE id = ?");
+    for (const stLine of unmatchedStatement) {
+      const candidate = journalLines.find((jl) => {
+        if (usedJournalIds.has(jl.id)) return false;
+        const signed = jl.type === "DEBIT" ? jl.amount : -jl.amount;
+        return jl.date === stLine.date && Math.abs(signed - stLine.amount) < 0.01;
+      });
+      if (candidate) {
+        updateStmt.run(candidate.id, stLine.id);
+        usedJournalIds.add(candidate.id);
+        matchedCount++;
+      }
+    }
+    return { ok: true, matchedCount };
+  });
+  ipcMain.handle("bank-recon:match", (_e, statementLineId, journalLineId) => {
+    db().prepare("UPDATE bank_statement_lines SET matched_line_id = ? WHERE id = ?").run(journalLineId, statementLineId);
+    return { ok: true };
+  });
+  ipcMain.handle("bank-recon:unmatch", (_e, statementLineId) => {
+    db().prepare("UPDATE bank_statement_lines SET matched_line_id = NULL WHERE id = ?").run(statementLineId);
+    return { ok: true };
+  });
+  ipcMain.handle("bank-recon:delete-line", (_e, id) => {
+    db().prepare("DELETE FROM bank_statement_lines WHERE id = ?").run(id);
+    return { ok: true };
+  });
+  ipcMain.handle("bank-recon:clear", (_e, companyId, accountId) => {
+    db().prepare("DELETE FROM bank_statement_lines WHERE company_id = ? AND account_id = ?").run(companyId, accountId);
+    return { ok: true };
+  });
+  ipcMain.handle("bank-recon:summary", (_e, companyId, accountId, from, to) => {
+    return summarize(db(), companyId, accountId, from, to);
+  });
+}
+function summarize(db, companyId, accountId, from, to) {
+  const statementLines = db.prepare(`
+    SELECT id, date, description, amount, matched_line_id
+    FROM bank_statement_lines WHERE company_id = ? AND account_id = ? AND date BETWEEN ? AND ? ORDER BY date
+  `).all(companyId, accountId, from, to);
+  const journalLines = db.prepare(`
+    SELECT jl.id, je.date, je.description AS entry_desc, jl.type, jl.amount
+    FROM journal_lines jl
+    JOIN journal_entries je ON je.id = jl.entry_id
+    WHERE jl.account_id = ? AND je.company_id = ? AND je.date BETWEEN ? AND ?
+    ORDER BY je.date
+  `).all(accountId, companyId, from, to);
+  const matchedJournalIds = new Set(statementLines.filter((s) => s.matched_line_id).map((s) => s.matched_line_id));
+  return {
+    totalStatement: statementLines.length,
+    matched: statementLines.filter((s) => s.matched_line_id).length,
+    unmatchedStatement: statementLines.filter((s) => !s.matched_line_id),
+    unmatchedJournal: journalLines.filter((jl) => !matchedJournalIds.has(jl.id))
+  };
+}
 function monthRange(month, year) {
   const pad = (n) => String(n).padStart(2, "0");
   const lastDay = new Date(year, month, 0).getDate();
@@ -88219,6 +88652,10 @@ app.whenReady().then(() => {
   registerAccountHandlers();
   registerJournalHandlers();
   registerPeriodHandlers();
+  registerAttachmentHandlers();
+  registerFixedAssetHandlers();
+  registerBudgetHandlers();
+  registerBankReconciliationHandlers();
   registerReportHandlers();
   registerEmailHandlers();
   registerDashboardHandlers();

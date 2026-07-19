@@ -5,6 +5,7 @@ export type MappingProfile = {
   name:      string                        // user-editable label
   headers:   string[]                      // original headers for display
   mapping:   Record<JournalField, string>
+  jumlahCol: string                        // signed amount column (± = debit/kredit), '' if unused
   savedAt:   string                        // ISO
   usedAt:    string                        // ISO — for sorting "most recent"
   useCount:  number
@@ -53,6 +54,7 @@ export function saveProfile(
   headers: string[],
   mapping: Record<JournalField, string>,
   name: string,
+  jumlahCol = '',
 ): MappingProfile {
   const profiles = load()
   const existing = profiles.findIndex(p => p.id === fp)
@@ -63,6 +65,7 @@ export function saveProfile(
     name,
     headers,
     mapping,
+    jumlahCol,
     savedAt:  existing >= 0 ? profiles[existing].savedAt : now,
     usedAt:   now,
     useCount: existing >= 0 ? profiles[existing].useCount + 1 : 1,

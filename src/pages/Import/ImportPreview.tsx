@@ -90,24 +90,59 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
         } catch { /* non-fatal */ }
       }
 
-      const built: RowResult[] = mappedRows.map(original => {
-        // Auto-apply stored corrections
+      // Pass 1: per-row validation + stored-correction auto-fix (independent of grouping).
+      const prepared = mappedRows.map(original => {
         const { corrected, changed } = applyCorrections(original)
-
-        const issues = validateRow(corrected)
-        if (issues.length > 0) return { row: corrected, original, autoFixed: changed, state: 'warn', issues }
-
-        const eKey = entryKey(corrected.date, corrected.entry_number, corrected.description)
-        if (existingEntryKeys.has(eKey)) return { row: corrected, original, autoFixed: changed, state: 'duplicate', issues: [] }
-
-        const lineType  = corrected.debit > 0 ? 'DEBIT' : 'CREDIT'
-        const lineAmt   = corrected.debit > 0 ? corrected.debit : corrected.credit
-        const accountId = corrected.account_code || corrected.account_name
-        const lKey = lineKey(corrected.date, accountId, lineType, lineAmt)
-        if (existingLineKeys.has(lKey)) return { row: corrected, original, autoFixed: changed, state: 'near', issues: ['Baris serupa sudah ada di jurnal'] }
-
-        return { row: corrected, original, autoFixed: changed, state: 'new', issues: [] }
+        return { original, corrected, changed, issues: validateRow(corrected) }
       })
+      type Prepared = (typeof prepared)[number]
+
+      // Pass 2: group rows into journal entries the same way doImport() will —
+      // by entry_number, or date+description — so multi-line entries aren't
+      // mistaken for duplicates of their own lines. An entry repeated across
+      // several uploaded files (overlapping exports) is still caught, because
+      // seenEntryKeys accumulates once per group, not once per row.
+      const seenEntryKeys = new Set(existingEntryKeys)
+      const groupOrder: string[] = []
+      const groups = new Map<string, Prepared[]>()
+      for (const p of prepared) {
+        if (p.issues.length > 0) continue // rows with issues aren't grouped/imported
+        // Scope grouping to the source file: two different files reusing the same
+        // entry_number must never be merged into one multi-line entry — that's
+        // either a genuine duplicate (caught below via eKey) or a coincidental
+        // collision, neither of which should combine into a single fabricated entry.
+        const key = `${p.corrected.sourceFile ?? ''}||${p.corrected.entry_number || `${p.corrected.date}__${p.corrected.description}`}`
+        if (!groups.has(key)) { groups.set(key, []); groupOrder.push(key) }
+        groups.get(key)!.push(p)
+      }
+
+      const resultFor = new Map<Prepared, RowResult>()
+      for (const key of groupOrder) {
+        const groupRows = groups.get(key)!
+        const eKey = entryKey(groupRows[0].corrected.date, groupRows[0].corrected.entry_number, groupRows[0].corrected.description)
+        const isDup = seenEntryKeys.has(eKey)
+        if (!isDup) seenEntryKeys.add(eKey)
+
+        for (const p of groupRows) {
+          if (isDup) {
+            resultFor.set(p, { row: p.corrected, original: p.original, autoFixed: p.changed, state: 'duplicate', issues: [] })
+            continue
+          }
+          const lineType  = p.corrected.debit > 0 ? 'DEBIT' : 'CREDIT'
+          const lineAmt   = p.corrected.debit > 0 ? p.corrected.debit : p.corrected.credit
+          const accountId = p.corrected.account_code || p.corrected.account_name
+          const lKey = lineKey(p.corrected.date, accountId, lineType, lineAmt)
+          resultFor.set(p, existingLineKeys.has(lKey)
+            ? { row: p.corrected, original: p.original, autoFixed: p.changed, state: 'near', issues: ['Baris serupa sudah ada di jurnal'] }
+            : { row: p.corrected, original: p.original, autoFixed: p.changed, state: 'new', issues: [] })
+        }
+      }
+
+      const built: RowResult[] = prepared.map(p =>
+        p.issues.length > 0
+          ? { row: p.corrected, original: p.original, autoFixed: p.changed, state: 'warn', issues: p.issues }
+          : resultFor.get(p)!
+      )
 
       setResults(built)
       setLoading(false)
@@ -182,6 +217,8 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
   const nearRows = results.filter(r => r.state === 'near')
   const warnRows = results.filter(r => r.state === 'warn')
 
+  const showSourceFile = new Set(mappedRows.map(r => r.sourceFile).filter(Boolean)).size > 1
+
   const totalDebit  = newRows.reduce((s, r) => s + r.row.debit,  0)
   const totalCredit = newRows.reduce((s, r) => s + r.row.credit, 0)
   const balanced    = Math.abs(totalDebit - totalCredit) < 0.01
@@ -202,7 +239,10 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
       if (isElectron && activeCompanyId) {
         const groups = new Map<string, MappedRow[]>()
         for (const { row } of newRows) {
-          const key = row.entry_number || `${row.date}__${row.description}`
+          // Same file-scoped key as the dedup pass above — keeps entries from
+          // different files with a coincidentally-matching number from being
+          // merged into one fabricated multi-line entry.
+          const key = `${row.sourceFile ?? ''}||${row.entry_number || `${row.date}__${row.description}`}`
           if (!groups.has(key)) groups.set(key, [])
           groups.get(key)!.push(row)
         }
@@ -377,6 +417,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
                 <th style={{ ...thStyle, textAlign: 'right' }}>Debit</th>
                 <th style={{ ...thStyle, textAlign: 'right' }}>Kredit</th>
                 <th style={thStyle}>Ref</th>
+                {showSourceFile && <th style={thStyle}>File Sumber</th>}
               </tr>
             </thead>
             <tbody>
@@ -482,6 +523,11 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
                     <td style={tdStyle}>
                       <EditableCell field="reference" value={row.reference} />
                     </td>
+                    {showSourceFile && (
+                      <td style={{ ...tdStyle, fontSize: 11, color: 'var(--text-hint)', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {row.sourceFile ?? '—'}
+                      </td>
+                    )}
                   </tr>
                 )
               })}
@@ -508,7 +554,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
                   <td style={{ padding: '8px 12px', textAlign: 'right', fontSize: 12, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--expense)' }}>
                     {formatIDR(totalCredit)}
                   </td>
-                  <td />
+                  <td colSpan={showSourceFile ? 2 : 1} />
                 </tr>
               </tfoot>
             )}

@@ -2,8 +2,11 @@ import { useState } from 'react'
 import { X, MousePointerClick, ArrowRight } from 'lucide-react'
 import type { ImportMode, RawRow, MappedRow } from './index'
 import type { FieldConfidence } from './heuristics'
+import { mapRawRowsToMappedRows, toStr } from './mapRows'
 
-export type JournalField = keyof MappedRow
+// 'sourceFile' is an internal bookkeeping field set during batch assembly, not
+// something a user maps to a spreadsheet column.
+export type JournalField = Exclude<keyof MappedRow, 'sourceFile'>
 
 type Props = {
   mode:               ImportMode
@@ -12,7 +15,7 @@ type Props = {
   mapping:            Record<JournalField, string>
   confidence:         Record<JournalField, FieldConfidence>
   suggestedJumlahCol?: string
-  onConfirm:          (rows: MappedRow[], mapping: Record<JournalField, string>) => void
+  onConfirm:          (rows: MappedRow[], mapping: Record<JournalField, string>, jumlahCol: string) => void
 }
 
 type FieldDef = { key: JournalField; label: string; required: boolean; hint: string }
@@ -27,16 +30,6 @@ const JOURNAL_FIELDS: FieldDef[] = [
   { key: 'credit',       label: 'Kredit',     required: true,  hint: 'Jumlah kredit (angka)'            },
   { key: 'reference',    label: 'Referensi',  required: false, hint: 'No. faktur / bukti / referensi'   },
 ]
-
-function toNum(v: string | number | null): number {
-  if (v === null || v === '') return 0
-  const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/[^0-9.-]/g, ''))
-  return isNaN(n) ? 0 : n
-}
-
-function toStr(v: string | number | null): string {
-  return v === null ? '' : String(v).trim()
-}
 
 function sampleValues(header: string, rawRows: RawRow[]): string[] {
   return rawRows
@@ -116,30 +109,8 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
     const errs = validate()
     if (errs.length > 0) { setErrors(errs); return }
 
-    const rows: MappedRow[] = rawRows.map(raw => {
-      let debit  = toNum(raw[mapping.debit] as string | number | null)
-      let credit = toNum(raw[mapping.credit] as string | number | null)
-
-      // Infer debit/credit from a signed jumlah column when direct columns aren't mapped
-      if (jumlahCol && !mapping.debit && !mapping.credit) {
-        const signed = toNum(raw[jumlahCol] as string | number | null)
-        if (signed > 0)  debit  = signed
-        if (signed < 0) credit = Math.abs(signed)
-      }
-
-      return {
-        date:         toStr(raw[mapping.date]),
-        entry_number: toStr(raw[mapping.entry_number]),
-        description:  toStr(raw[mapping.description]),
-        account_code: toStr(raw[mapping.account_code]),
-        account_name: toStr(raw[mapping.account_name]),
-        debit,
-        credit,
-        reference:    toStr(raw[mapping.reference]),
-      }
-    }).filter(r => r.description || r.account_name)
-
-    onConfirm(rows, mapping)
+    const rows = mapRawRowsToMappedRows(rawRows, mapping, jumlahCol)
+    onConfirm(rows, mapping, jumlahCol)
   }
 
   const mappedCount   = JOURNAL_FIELDS.filter(f => mapping[f.key]).length + (jumlahCol ? 1 : 0)

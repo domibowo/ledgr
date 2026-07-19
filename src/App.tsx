@@ -4,6 +4,9 @@ import { Dashboard } from './pages/Dashboard'
 import { JournalEntry } from './pages/JournalEntry'
 import { Ledger } from './pages/Ledger'
 import { Periods } from './pages/Periods'
+import { FixedAssets } from './pages/FixedAssets'
+import { Budget } from './pages/Budget'
+import { BankReconciliation } from './pages/BankReconciliation'
 import { Reports } from './pages/Reports'
 import { ReportHistory } from './pages/ReportHistory'
 import { Companies } from './pages/Companies'
@@ -20,6 +23,9 @@ export default function App() {
           <Route path="journal" element={<JournalEntry />} />
           <Route path="ledger" element={<Ledger />} />
           <Route path="periods" element={<Periods />} />
+          <Route path="fixed-assets" element={<FixedAssets />} />
+          <Route path="budget" element={<Budget />} />
+          <Route path="bank-reconciliation" element={<BankReconciliation />} />
           <Route path="reports" element={<Reports />} />
           <Route path="report-history" element={<ReportHistory />} />
           <Route path="companies" element={<Companies />} />

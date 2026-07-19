@@ -6,6 +6,10 @@ import { registerCompanyHandlers } from './ipc/companies'
 import { registerAccountHandlers } from './ipc/accounts'
 import { registerJournalHandlers } from './ipc/journal'
 import { registerPeriodHandlers } from './ipc/periods'
+import { registerAttachmentHandlers } from './ipc/attachments'
+import { registerFixedAssetHandlers } from './ipc/fixedAssets'
+import { registerBudgetHandlers } from './ipc/budgets'
+import { registerBankReconciliationHandlers } from './ipc/bankReconciliation'
 import { registerReportHandlers } from './ipc/reports'
 import { registerEmailHandlers } from './ipc/email'
 import { registerDashboardHandlers } from './ipc/dashboard'
@@ -81,6 +85,10 @@ app.whenReady().then(() => {
   registerAccountHandlers()
   registerJournalHandlers()
   registerPeriodHandlers()
+  registerAttachmentHandlers()
+  registerFixedAssetHandlers()
+  registerBudgetHandlers()
+  registerBankReconciliationHandlers()
   registerReportHandlers()
   registerEmailHandlers()
   registerDashboardHandlers()

@@ -1,9 +1,9 @@
-import { Fragment, useState } from 'react'
-import { ChevronDown, ChevronRight, Download, Eye, PlusCircle, Search, Lock, Unlock, History, X } from 'lucide-react'
+import { Fragment, useState, useEffect } from 'react'
+import { ChevronDown, ChevronRight, Download, Eye, PlusCircle, Search, Lock, Unlock, History, X, Paperclip, FileText } from 'lucide-react'
 import { JournalEntry, EntryType } from '../../types/transaction.types'
 import { formatIDR } from '../../utils/currency'
 import { formatDate, formatDateTime } from '../../utils/date'
-import { journalDb, type AuditAction, type AuditLogEntry } from '../../lib/db'
+import { journalDb, attachmentDb, type AuditAction, type AuditLogEntry, type Attachment } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
 
 type Props = {
@@ -95,6 +95,93 @@ function StatusBadge({ isPosted }: { isPosted: number }) {
     >
       {isPosted ? 'Diposting' : 'Draft'}
     </span>
+  )
+}
+
+function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId?: string }) {
+  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+
+  function load() {
+    if (!isElectron) { setLoading(false); return }
+    attachmentDb.list(entryId).then(rows => { setAttachments(rows); setLoading(false) })
+  }
+
+  useEffect(load, [entryId])
+
+  async function handleAdd() {
+    if (!companyId) return
+    setBusy(true)
+    try {
+      const res = await attachmentDb.add(entryId, companyId)
+      if (res.rejected && res.rejected.length > 0) alert(`Beberapa file dilewati:\n${res.rejected.join('\n')}`)
+      if (res.ok) load()
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleRemove(id: string) {
+    if (!confirm('Hapus lampiran ini?')) return
+    await attachmentDb.remove(id)
+    load()
+  }
+
+  if (!isElectron) return null
+
+  return (
+    <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          Lampiran Bukti {attachments.length > 0 ? `(${attachments.length})` : ''}
+        </span>
+        <button
+          type="button"
+          onClick={handleAdd}
+          disabled={busy || !companyId}
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 9px',
+            border: '1px solid var(--border)', borderRadius: 6, background: 'var(--card-bg)',
+            color: 'var(--brand)', fontSize: 11, fontWeight: 600, cursor: busy ? 'wait' : 'pointer',
+          }}
+        >
+          <Paperclip size={11} /> {busy ? 'Menambahkan…' : 'Tambah Lampiran'}
+        </button>
+      </div>
+      {loading ? (
+        <p style={{ fontSize: 11, color: 'var(--text-hint)', margin: 0 }}>Memuat…</p>
+      ) : attachments.length === 0 ? (
+        <p style={{ fontSize: 11, color: 'var(--text-hint)', margin: 0 }}>Belum ada lampiran (foto struk, faktur, atau PDF).</p>
+      ) : (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {attachments.map(a => (
+            <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--card-bg)' }}>
+              <FileText size={12} color="var(--text-hint)" />
+              <button
+                type="button"
+                onClick={() => attachmentDb.open(a.id)}
+                title="Buka file"
+                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 11, fontWeight: 600, color: 'var(--brand)', padding: 0 }}
+              >
+                {a.file_name}
+              </button>
+              <span style={{ fontSize: 10, color: 'var(--text-hint)' }}>{(a.size_bytes / 1024).toFixed(0)} KB</span>
+              <button
+                type="button"
+                onClick={() => handleRemove(a.id)}
+                title="Hapus lampiran"
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', display: 'flex', padding: 0 }}
+              >
+                <X size={11} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -454,6 +541,7 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
                               </tr>
                             </tfoot>
                           </table>
+                          <AttachmentsSection entryId={entry.id} companyId={companyId} />
                         </div>
                       </td>
                     </tr>

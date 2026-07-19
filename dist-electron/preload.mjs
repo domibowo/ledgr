@@ -41,6 +41,30 @@ electron.contextBridge.exposeInMainWorld("db", {
   postEntry: (id) => electron.ipcRenderer.invoke("journal:post", id),
   unpostEntry: (id) => electron.ipcRenderer.invoke("journal:unpost", id),
   getAuditLog: (entryId) => electron.ipcRenderer.invoke("journal:audit-log", entryId),
+  // Attachments
+  listAttachments: (entryId) => electron.ipcRenderer.invoke("attachments:list", entryId),
+  addAttachment: (entryId, companyId) => electron.ipcRenderer.invoke("attachments:add", entryId, companyId),
+  removeAttachment: (id) => electron.ipcRenderer.invoke("attachments:remove", id),
+  openAttachment: (id) => electron.ipcRenderer.invoke("attachments:open", id),
+  // Fixed Assets
+  listFixedAssets: (companyId) => electron.ipcRenderer.invoke("fixed-assets:list", companyId),
+  createFixedAsset: (asset) => electron.ipcRenderer.invoke("fixed-assets:create", asset),
+  deleteFixedAsset: (id) => electron.ipcRenderer.invoke("fixed-assets:delete", id),
+  toggleFixedAsset: (id, isActive) => electron.ipcRenderer.invoke("fixed-assets:toggle-active", id, isActive),
+  generateDepreciation: (companyId, month, year) => electron.ipcRenderer.invoke("fixed-assets:generate-depreciation", companyId, month, year),
+  // Budgets
+  listBudgetGrid: (companyId, year) => electron.ipcRenderer.invoke("budgets:list-grid", companyId, year),
+  saveBudgetGrid: (companyId, year, rows) => electron.ipcRenderer.invoke("budgets:save-grid", companyId, year, rows),
+  getBudgetVariance: (companyId, month, year) => electron.ipcRenderer.invoke("budgets:variance", companyId, month, year),
+  // Bank Reconciliation
+  listCashAccounts: (companyId) => electron.ipcRenderer.invoke("bank-recon:cash-accounts", companyId),
+  importBankStatement: (companyId, accountId, lines) => electron.ipcRenderer.invoke("bank-recon:import", companyId, accountId, lines),
+  autoMatchBank: (companyId, accountId) => electron.ipcRenderer.invoke("bank-recon:auto-match", companyId, accountId),
+  matchBankLine: (statementLineId, journalLineId) => electron.ipcRenderer.invoke("bank-recon:match", statementLineId, journalLineId),
+  unmatchBankLine: (statementLineId) => electron.ipcRenderer.invoke("bank-recon:unmatch", statementLineId),
+  deleteBankLine: (id) => electron.ipcRenderer.invoke("bank-recon:delete-line", id),
+  clearBankStatement: (companyId, accountId) => electron.ipcRenderer.invoke("bank-recon:clear", companyId, accountId),
+  getBankReconSummary: (companyId, accountId, from, to) => electron.ipcRenderer.invoke("bank-recon:summary", companyId, accountId, from, to),
   // Periods (tutup buku)
   listPeriods: (companyId) => electron.ipcRenderer.invoke("periods:list", companyId),
   createPeriod: (period) => electron.ipcRenderer.invoke("periods:create", period),

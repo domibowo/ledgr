@@ -1,10 +1,11 @@
 import { useState, useRef, useCallback } from 'react'
-import { Upload, FileSpreadsheet, X, ChevronRight, CheckCircle2, AlertCircle, BookMarked, Trash2 } from 'lucide-react'
+import { Upload, FileSpreadsheet, X, ChevronRight, CheckCircle2, AlertCircle, BookMarked, Trash2, Plus, Loader2 } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { ColumnMapper } from './ColumnMapper'
 import { ImportPreview } from './ImportPreview'
 import { detectMapping, extractRows } from './heuristics'
 import type { DetectionResult } from './heuristics'
+import { mapRawRowsToMappedRows } from './mapRows'
 import { fingerprint, getProfile, saveProfile, listProfiles, deleteProfile } from './mappingProfiles'
 import type { MappingProfile } from './mappingProfiles'
 import type { JournalField } from './ColumnMapper'
@@ -22,9 +23,34 @@ export type MappedRow = {
   debit:        number
   credit:       number
   reference:    string
+  sourceFile?:  string   // which uploaded file this row came from (batch import)
 }
 
 type Step = 'upload' | 'map' | 'preview'
+
+type BatchFileStatus = 'ready' | 'error'
+
+type BatchFile = {
+  id:             string
+  name:           string
+  status:         BatchFileStatus
+  error?:         string
+  headers:        string[]
+  rawRows:        RawRow[]
+  detection:      DetectionResult | null
+  fp:             string | null
+  matchedProfile: MappingProfile | null
+}
+
+type FileGroup = {
+  fp:        string
+  headers:   string[]
+  detection: DetectionResult
+  files:     BatchFile[]
+  profile:   MappingProfile | null
+  mapping:   Record<JournalField, string> | null
+  jumlahCol: string
+}
 
 const STEP_LABELS: { key: Step; label: string }[] = [
   { key: 'upload',  label: '1. Upload File'    },
@@ -32,96 +58,156 @@ const STEP_LABELS: { key: Step; label: string }[] = [
   { key: 'preview', label: '3. Preview & Import' },
 ]
 
+function readFile(file: File): Promise<BatchFile> {
+  const id = crypto.randomUUID()
+  return new Promise(resolve => {
+    const reader = new FileReader()
+    reader.onload = e => {
+      try {
+        const data = new Uint8Array(e.target?.result as ArrayBuffer)
+        const wb   = XLSX.read(data, { type: 'array' })
+        const ws   = wb.Sheets[wb.SheetNames[0]]
+        const result = detectMapping(ws)
+        if (result.headers.length === 0) {
+          resolve({ id, name: file.name, status: 'error', error: 'Header kolom tidak terdeteksi', headers: [], rawRows: [], detection: null, fp: null, matchedProfile: null })
+          return
+        }
+        const rows = extractRows(ws, result.dataStartRow, result.headers) as RawRow[]
+        if (rows.length === 0) {
+          resolve({ id, name: file.name, status: 'error', error: 'Tidak ada baris data', headers: result.headers, rawRows: [], detection: result, fp: null, matchedProfile: null })
+          return
+        }
+        const fp      = fingerprint(result.headers)
+        const profile = getProfile(fp)
+        resolve({ id, name: file.name, status: 'ready', headers: result.headers, rawRows: rows, detection: result, fp, matchedProfile: profile })
+      } catch {
+        resolve({ id, name: file.name, status: 'error', error: 'Gagal membaca file', headers: [], rawRows: [], detection: null, fp: null, matchedProfile: null })
+      }
+    }
+    reader.onerror = () => resolve({ id, name: file.name, status: 'error', error: 'Gagal membaca file', headers: [], rawRows: [], detection: null, fp: null, matchedProfile: null })
+    reader.readAsArrayBuffer(file)
+  })
+}
+
+function buildGroups(readyFiles: BatchFile[]): FileGroup[] {
+  const byFp = new Map<string, BatchFile[]>()
+  for (const f of readyFiles) {
+    if (!f.fp) continue
+    if (!byFp.has(f.fp)) byFp.set(f.fp, [])
+    byFp.get(f.fp)!.push(f)
+  }
+  return [...byFp.entries()].map(([fp, groupFiles]) => {
+    const rep     = groupFiles[0]
+    const profile = rep.matchedProfile
+    return {
+      fp,
+      headers:   rep.headers,
+      detection: rep.detection!,
+      files:     groupFiles,
+      profile,
+      mapping:   profile ? profile.mapping : null,
+      jumlahCol: profile ? profile.jumlahCol : '',
+    }
+  })
+}
+
 export function Import() {
-  const [step, setStep]               = useState<Step>('upload')
-  const [mode, setMode]               = useState<ImportMode>('journal')
-  const [fileName, setFileName]       = useState('')
-  const [detection, setDetection]     = useState<DetectionResult | null>(null)
-  const [rawRows, setRawRows]         = useState<RawRow[]>([])
-  const [mappedRows, setMappedRows]   = useState<MappedRow[]>([])
-  const [dragOver, setDragOver]       = useState(false)
-  // Profile state
-  const [currentFp, setCurrentFp]     = useState<string | null>(null)
-  const [matchedProfile, setMatchedProfile] = useState<MappingProfile | null>(null)
-  const [profileApplied, setProfileApplied] = useState(false)
+  const [step, setStep]         = useState<Step>('upload')
+  const [mode, setMode]         = useState<ImportMode>('journal')
+  const [dragOver, setDragOver] = useState(false)
+  const [loadingFiles, setLoadingFiles] = useState(false)
+
+  const [files, setFiles]                     = useState<BatchFile[]>([])
+  const [groups, setGroups]                   = useState<FileGroup[]>([])
+  const [currentGroupIdx, setCurrentGroupIdx] = useState(0)
+  const [combinedRows, setCombinedRows]       = useState<MappedRow[]>([])
+
   const [showProfiles, setShowProfiles] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const processFile = useCallback((file: File) => {
-    setFileName(file.name)
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const data = new Uint8Array(e.target?.result as ArrayBuffer)
-      const wb   = XLSX.read(data, { type: 'array' })
-      const ws   = wb.Sheets[wb.SheetNames[0]]
-
-      const result = detectMapping(ws)
-      if (result.headers.length === 0) return
-
-      const rows = extractRows(ws, result.dataStartRow, result.headers) as RawRow[]
-      if (rows.length === 0) return
-
-      // Check for a saved mapping profile
-      const fp      = fingerprint(result.headers)
-      const profile = getProfile(fp)
-      setCurrentFp(fp)
-      setMatchedProfile(profile)
-      setProfileApplied(false)
-
-      // If profile found, merge its mapping over the heuristic result
-      if (profile) {
-        result.mapping    = { ...result.mapping, ...profile.mapping }
-        result.confidence = Object.fromEntries(
-          Object.keys(result.confidence).map(k => [k, profile.mapping[k as JournalField] ? 'auto' : result.confidence[k as JournalField]])
-        ) as DetectionResult['confidence']
-      }
-
-      setDetection(result)
-      setRawRows(rows)
-      setStep('map')
-    }
-    reader.readAsArrayBuffer(file)
+  const addFiles = useCallback(async (fileList: File[]) => {
+    const valid = fileList.filter(f => /\.(xlsx|xls|csv)$/i.test(f.name))
+    if (valid.length === 0) return
+    setLoadingFiles(true)
+    const parsed = await Promise.all(valid.map(readFile))
+    setFiles(prev => [...prev, ...parsed])
+    setLoadingFiles(false)
   }, [])
 
   function onFileInput(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (file) processFile(file)
+    const list = Array.from(e.target.files ?? [])
+    if (list.length) addFiles(list)
+    e.target.value = ''
   }
 
   function onDrop(e: React.DragEvent) {
     e.preventDefault()
     setDragOver(false)
-    const file = e.dataTransfer.files[0]
-    if (file && (file.name.endsWith('.xlsx') || file.name.endsWith('.xls') || file.name.endsWith('.csv'))) {
-      processFile(file)
-    }
+    const list = Array.from(e.dataTransfer.files ?? [])
+    if (list.length) addFiles(list)
   }
 
-  function handleConfirm(rows: MappedRow[], mapping: Record<JournalField, string>) {
-    // Auto-save the mapping as a profile
-    if (currentFp && detection) {
-      const profileName = matchedProfile?.name ?? fileName.replace(/\.[^.]+$/, '')
-      saveProfile(currentFp, detection.headers, mapping, profileName)
-      setProfileApplied(true)
+  function removeFile(id: string) {
+    setFiles(prev => prev.filter(f => f.id !== id))
+  }
+
+  function finalizeGroups(finalGroups: FileGroup[]) {
+    const rows: MappedRow[] = []
+    for (const g of finalGroups) {
+      if (!g.mapping) continue
+      for (const f of g.files) {
+        rows.push(...mapRawRowsToMappedRows(f.rawRows, g.mapping, g.jumlahCol, f.name))
+      }
     }
-    setMappedRows(rows)
+    setCombinedRows(rows)
     setStep('preview')
+  }
+
+  function proceedFromUpload() {
+    const readyFiles = files.filter(f => f.status === 'ready')
+    if (readyFiles.length === 0) return
+    const built = buildGroups(readyFiles)
+    setGroups(built)
+    const firstUnmapped = built.findIndex(g => !g.mapping)
+    if (firstUnmapped === -1) finalizeGroups(built)
+    else { setCurrentGroupIdx(firstUnmapped); setStep('map') }
+  }
+
+  function handleGroupConfirm(_rows: MappedRow[], mapping: Record<JournalField, string>, jumlahCol: string) {
+    const group = groups[currentGroupIdx]
+    const profileName = group.profile?.name ?? group.files[0].name.replace(/\.[^.]+$/, '')
+    saveProfile(group.fp, group.headers, mapping, profileName, jumlahCol)
+
+    const updated = [...groups]
+    updated[currentGroupIdx] = { ...group, mapping, jumlahCol }
+    setGroups(updated)
+
+    const next = updated.findIndex((g, i) => i > currentGroupIdx && !g.mapping)
+    if (next === -1) finalizeGroups(updated)
+    else setCurrentGroupIdx(next)
   }
 
   function reset() {
     setStep('upload')
-    setFileName('')
-    setDetection(null)
-    setRawRows([])
-    setMappedRows([])
-    setCurrentFp(null)
-    setMatchedProfile(null)
-    setProfileApplied(false)
+    setFiles([])
+    setGroups([])
+    setCurrentGroupIdx(0)
+    setCombinedRows([])
     if (inputRef.current) inputRef.current.value = ''
   }
 
-  const activeStep = STEP_LABELS.findIndex(s => s.key === step)
+  const activeStep    = STEP_LABELS.findIndex(s => s.key === step)
   const savedProfiles = listProfiles()
+
+  const readyFiles   = files.filter(f => f.status === 'ready')
+  const errorFiles    = files.filter(f => f.status === 'error')
+  const autoCount     = readyFiles.filter(f => f.matchedProfile).length
+  const needsMapCount = readyFiles.length - autoCount
+
+  const currentGroup    = step === 'map' ? groups[currentGroupIdx] : null
+  const unmappedGroups  = groups.filter(g => !g.mapping)
+  const unmappedPos     = currentGroup ? unmappedGroups.findIndex(g => g === currentGroup) + 1 : 0
+  const totalFilesCount = groups.reduce((s, g) => s + g.files.length, 0)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -129,7 +215,7 @@ export function Import() {
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>Import Excel</h1>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
-            Upload file Excel atau CSV, petakan kolom, lalu import data jurnal ke Ledgr
+            Upload satu atau beberapa file Excel/CSV sekaligus, petakan kolom, lalu import data jurnal ke Ledgr
           </p>
         </div>
         {savedProfiles.length > 0 && step === 'upload' && (
@@ -258,13 +344,14 @@ export function Import() {
               Drag & drop file di sini, atau klik untuk memilih
             </p>
             <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-hint)' }}>
-              Mendukung .xlsx, .xls, .csv
+              Mendukung .xlsx, .xls, .csv — bisa pilih beberapa file sekaligus
             </p>
           </div>
           <input
             ref={inputRef}
             type="file"
             accept=".xlsx,.xls,.csv"
+            multiple
             style={{ display: 'none' }}
             onChange={onFileInput}
           />
@@ -272,26 +359,100 @@ export function Import() {
         </div>
       )}
 
-      {/* Map / Preview steps */}
-      {step !== 'upload' && (
+      {/* Batch file list (upload step, once files are chosen) */}
+      {step === 'upload' && (files.length > 0 || loadingFiles) && (
+        <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden', marginTop: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--border)', background: 'var(--page-bg)' }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+              File Dipilih ({files.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--card-bg)', color: 'var(--brand)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+            >
+              <Plus size={12} /> Tambah File
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {files.map(f => (
+              <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', borderBottom: '1px solid var(--border)' }}>
+                <FileSpreadsheet size={15} color={f.status === 'error' ? 'var(--expense)' : 'var(--income)'} style={{ flexShrink: 0 }} />
+                <span style={{ fontSize: 13, color: 'var(--text-primary)', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {f.name}
+                </span>
+                {f.status === 'error' ? (
+                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--expense)' }}>⚠ {f.error}</span>
+                ) : f.matchedProfile ? (
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600, color: 'var(--brand)', background: 'var(--brand-light)', border: '1px solid var(--brand)', borderRadius: 6, padding: '2px 8px' }}>
+                    <BookMarked size={11} /> {f.matchedProfile.name}
+                  </span>
+                ) : (
+                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--pending)', background: 'var(--pending-bg)', border: '1px solid var(--pending)', borderRadius: 6, padding: '2px 8px' }}>
+                    Perlu pemetaan
+                  </span>
+                )}
+                {f.status === 'ready' && (
+                  <span style={{ fontSize: 11, color: 'var(--text-hint)', whiteSpace: 'nowrap' }}>{f.rawRows.length} baris</span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => removeFile(f.id)}
+                  title="Hapus dari daftar"
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', display: 'flex', alignItems: 'center', padding: 4, flexShrink: 0 }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+            {loadingFiles && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', color: 'var(--text-hint)', fontSize: 12 }}>
+                <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> Memproses file…
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', background: 'var(--page-bg)' }}>
+            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              {readyFiles.length} siap
+              {autoCount > 0 && <> · <span style={{ color: 'var(--brand)', fontWeight: 600 }}>{autoCount} otomatis terpetakan</span></>}
+              {needsMapCount > 0 && <> · <span style={{ color: 'var(--pending)', fontWeight: 600 }}>{needsMapCount} perlu pemetaan</span></>}
+              {errorFiles.length > 0 && <> · <span style={{ color: 'var(--expense)', fontWeight: 600 }}>{errorFiles.length} gagal dibaca</span></>}
+            </span>
+            <button
+              type="button"
+              onClick={proceedFromUpload}
+              disabled={readyFiles.length === 0 || loadingFiles}
+              style={{
+                padding: '8px 20px', borderRadius: 8, border: 'none',
+                background: readyFiles.length === 0 ? 'var(--border)' : 'var(--brand)',
+                color: readyFiles.length === 0 ? 'var(--text-hint)' : '#fff',
+                fontSize: 13, fontWeight: 700,
+                cursor: readyFiles.length === 0 ? 'not-allowed' : 'pointer',
+              }}
+            >
+              Lanjutkan →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Map step — one ColumnMapper per distinct file structure that isn't already a known profile */}
+      {step === 'map' && currentGroup && (
         <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
-          {/* File header bar */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderBottom: '1px solid var(--border)', background: 'var(--page-bg)' }}>
             <FileSpreadsheet size={15} color="var(--income)" />
-            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', flex: 1 }}>{fileName}</span>
-            {/* Profile badge */}
-            {matchedProfile && (
-              <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600, color: 'var(--brand)', background: 'var(--brand-light)', border: '1px solid var(--brand)', borderRadius: 6, padding: '2px 8px' }}>
-                <BookMarked size={11} /> {matchedProfile.name}
-              </span>
-            )}
-            {profileApplied && !matchedProfile && (
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--income)', background: 'var(--income-bg)', border: '1px solid var(--income)', borderRadius: 6, padding: '2px 8px' }}>
-                ✓ Profil disimpan
-              </span>
-            )}
-            <span style={{ fontSize: 12, color: 'var(--text-hint)' }}>
-              {rawRows.length} baris · header baris {detection?.dataStartRow ?? 1}
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', flex: 1 }}>
+              {currentGroup.files[0].name}
+              {currentGroup.files.length > 1 && (
+                <span style={{ fontWeight: 400, color: 'var(--text-hint)', marginLeft: 6 }}>
+                  + {currentGroup.files.length - 1} file lain dengan struktur sama
+                </span>
+              )}
+            </span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--brand)', background: 'var(--brand-light)', borderRadius: 6, padding: '2px 8px' }}>
+              Kelompok {unmappedPos} / {unmappedGroups.length}
             </span>
             <button
               type="button"
@@ -302,36 +463,50 @@ export function Import() {
             </button>
           </div>
 
-          {/* Profile match banner */}
-          {matchedProfile && step === 'map' && (
+          {currentGroup.files.length > 1 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', background: 'var(--brand-light)', borderBottom: '1px solid var(--brand)' }}>
               <BookMarked size={14} color="var(--brand)" />
-              <span style={{ fontSize: 12, color: 'var(--brand)', fontWeight: 600, flex: 1 }}>
-                Profil <strong>"{matchedProfile.name}"</strong> ditemukan dan diterapkan otomatis
-                <span style={{ fontWeight: 400, marginLeft: 6 }}>— dipakai {matchedProfile.useCount}× sebelumnya</span>
+              <span style={{ fontSize: 12, color: 'var(--brand)', fontWeight: 600 }}>
+                Pemetaan yang Anda konfirmasi di sini akan otomatis diterapkan ke semua {currentGroup.files.length} file dengan susunan kolom yang sama.
               </span>
             </div>
           )}
 
-          {step === 'map' && detection && (
-            <ColumnMapper
-              mode={mode}
-              headers={detection.headers}
-              rawRows={rawRows}
-              mapping={detection.mapping}
-              confidence={detection.confidence}
-              suggestedJumlahCol={detection.suggestedJumlahCol}
-              onConfirm={handleConfirm}
-            />
-          )}
-          {step === 'preview' && (
-            <ImportPreview
-              mode={mode}
-              mappedRows={mappedRows}
-              onBack={() => setStep('map')}
-              onSuccess={reset}
-            />
-          )}
+          <ColumnMapper
+            key={currentGroup.fp}
+            mode={mode}
+            headers={currentGroup.headers}
+            rawRows={currentGroup.files[0].rawRows}
+            mapping={currentGroup.detection.mapping}
+            confidence={currentGroup.detection.confidence}
+            suggestedJumlahCol={currentGroup.detection.suggestedJumlahCol}
+            onConfirm={handleGroupConfirm}
+          />
+        </div>
+      )}
+
+      {/* Preview step — combined rows from every file in the batch */}
+      {step === 'preview' && (
+        <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderBottom: '1px solid var(--border)', background: 'var(--page-bg)' }}>
+            <FileSpreadsheet size={15} color="var(--income)" />
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', flex: 1 }}>
+              {totalFilesCount} file · {combinedRows.length} baris total
+            </span>
+            <button
+              type="button"
+              onClick={reset}
+              style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', display: 'flex', alignItems: 'center', padding: 4 }}
+            >
+              <X size={15} />
+            </button>
+          </div>
+          <ImportPreview
+            mode={mode}
+            mappedRows={combinedRows}
+            onBack={() => setStep('upload')}
+            onSuccess={reset}
+          />
         </div>
       )}
     </div>

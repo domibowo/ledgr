@@ -47,6 +47,30 @@ interface Window {
     postEntry:         (id: string)                                              => Promise<{ ok: boolean }>
     unpostEntry:       (id: string)                                              => Promise<{ ok: boolean }>
     getAuditLog:       (entryId: string)                                         => Promise<unknown[]>
+    // Attachments
+    listAttachments:   (entryId: string)                                         => Promise<unknown[]>
+    addAttachment:     (entryId: string, companyId: string)                      => Promise<{ ok: boolean; added?: string[]; rejected?: string[] }>
+    removeAttachment:  (id: string)                                              => Promise<{ ok: boolean }>
+    openAttachment:    (id: string)                                              => Promise<string>
+    // Fixed Assets
+    listFixedAssets:      (companyId: string)                                    => Promise<unknown[]>
+    createFixedAsset:     (asset: unknown)                                       => Promise<{ ok: boolean; id?: string }>
+    deleteFixedAsset:     (id: string)                                           => Promise<{ ok: boolean }>
+    toggleFixedAsset:     (id: string, isActive: boolean)                        => Promise<{ ok: boolean }>
+    generateDepreciation: (companyId: string, month: number, year: number)       => Promise<{ ok: boolean; generated: string[]; skipped: string[] }>
+    // Budgets
+    listBudgetGrid:    (companyId: string, year: number)                         => Promise<unknown[]>
+    saveBudgetGrid:    (companyId: string, year: number, rows: unknown[])        => Promise<{ ok: boolean }>
+    getBudgetVariance: (companyId: string, month: number, year: number)          => Promise<unknown[]>
+    // Bank Reconciliation
+    listCashAccounts:    (companyId: string)                                     => Promise<unknown[]>
+    importBankStatement: (companyId: string, accountId: string, lines: unknown[]) => Promise<{ ok: boolean; count: number }>
+    autoMatchBank:       (companyId: string, accountId: string)                  => Promise<{ ok: boolean; matchedCount: number }>
+    matchBankLine:       (statementLineId: string, journalLineId: string)        => Promise<{ ok: boolean }>
+    unmatchBankLine:     (statementLineId: string)                               => Promise<{ ok: boolean }>
+    deleteBankLine:      (id: string)                                            => Promise<{ ok: boolean }>
+    clearBankStatement:  (companyId: string, accountId: string)                  => Promise<{ ok: boolean }>
+    getBankReconSummary: (companyId: string, accountId: string, from: string, to: string) => Promise<unknown>
     // Periods (tutup buku)
     listPeriods:       (companyId: string)                                       => Promise<unknown[]>
     createPeriod:      (period: unknown)                                         => Promise<{ ok: boolean; id?: string }>

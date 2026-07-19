@@ -69,6 +69,80 @@ export const journalDb = {
   auditLog: (entryId: string) => bridge().getAuditLog(entryId) as Promise<AuditLogEntry[]>,
 }
 
+// ── Attachments ────────────────────────────────────────────────────────────
+
+export type Attachment = {
+  id: string; entry_id: string; company_id: string
+  file_name: string; stored_path: string; mime_type: string | null
+  size_bytes: number; uploaded_at: string
+}
+
+export const attachmentDb = {
+  list:   (entryId: string) => bridge().listAttachments(entryId) as Promise<Attachment[]>,
+  add:    (entryId: string, companyId: string) =>
+            bridge().addAttachment(entryId, companyId) as Promise<{ ok: boolean; added?: string[]; rejected?: string[] }>,
+  remove: (id: string) => bridge().removeAttachment(id) as Promise<{ ok: boolean }>,
+  open:   (id: string) => bridge().openAttachment(id) as Promise<string>,
+}
+
+// ── Fixed Assets ───────────────────────────────────────────────────────────
+
+export type FixedAssetInput = {
+  company_id: string; name: string; category?: string
+  asset_account_id: string; depreciation_account_id: string; accum_depr_account_id: string
+  acquisition_date: string; acquisition_cost: number; salvage_value: number; useful_life_months: number
+}
+
+export type FixedAsset = FixedAssetInput & {
+  id: string; is_active: number; created_at: string
+  monthlyDepreciation: number; accumulatedDepreciation: number; bookValue: number; fullyDepreciated: boolean
+}
+
+export const fixedAssetDb = {
+  list:   (companyId: string) => bridge().listFixedAssets(companyId) as Promise<FixedAsset[]>,
+  create: (asset: FixedAssetInput) => bridge().createFixedAsset(asset) as Promise<{ ok: boolean; id?: string }>,
+  delete: (id: string) => bridge().deleteFixedAsset(id) as Promise<{ ok: boolean }>,
+  toggleActive: (id: string, isActive: boolean) => bridge().toggleFixedAsset(id, isActive) as Promise<{ ok: boolean }>,
+  generateDepreciation: (companyId: string, month: number, year: number) =>
+    bridge().generateDepreciation(companyId, month, year) as Promise<{ ok: boolean; generated: string[]; skipped: string[] }>,
+}
+
+// ── Budgets ────────────────────────────────────────────────────────────────
+
+export type BudgetGridRow = { account_id: string; code: string; name: string; type: 'INCOME' | 'EXPENSE'; months: number[] }
+export type BudgetVarianceRow = { code: string; name: string; type: 'INCOME' | 'EXPENSE'; budget: number; actual: number; variance: number }
+
+export const budgetDb = {
+  listGrid: (companyId: string, year: number) => bridge().listBudgetGrid(companyId, year) as Promise<BudgetGridRow[]>,
+  saveGrid: (companyId: string, year: number, rows: { account_id: string; months: number[] }[]) =>
+    bridge().saveBudgetGrid(companyId, year, rows) as Promise<{ ok: boolean }>,
+  variance: (companyId: string, month: number, year: number) =>
+    bridge().getBudgetVariance(companyId, month, year) as Promise<BudgetVarianceRow[]>,
+}
+
+// ── Bank Reconciliation ──────────────────────────────────────────────────────
+
+export type CashAccount = { id: string; code: string; name: string }
+export type BankStatementLine = { id: string; date: string; description: string; amount: number; matched_line_id: string | null }
+export type UnmatchedJournalLine = { id: string; date: string; entry_desc: string; type: 'DEBIT' | 'CREDIT'; amount: number }
+export type BankReconSummary = {
+  totalStatement: number; matched: number
+  unmatchedStatement: BankStatementLine[]; unmatchedJournal: UnmatchedJournalLine[]
+}
+
+export const bankReconDb = {
+  listCashAccounts: (companyId: string) => bridge().listCashAccounts(companyId) as Promise<CashAccount[]>,
+  importStatement: (companyId: string, accountId: string, lines: { date: string; description: string; amount: number }[]) =>
+    bridge().importBankStatement(companyId, accountId, lines) as Promise<{ ok: boolean; count: number }>,
+  autoMatch: (companyId: string, accountId: string) => bridge().autoMatchBank(companyId, accountId) as Promise<{ ok: boolean; matchedCount: number }>,
+  match: (statementLineId: string, journalLineId: string) => bridge().matchBankLine(statementLineId, journalLineId) as Promise<{ ok: boolean }>,
+  unmatch: (statementLineId: string) => bridge().unmatchBankLine(statementLineId) as Promise<{ ok: boolean }>,
+  deleteLine: (id: string) => bridge().deleteBankLine(id) as Promise<{ ok: boolean }>,
+  clear: (companyId: string, accountId: string) => bridge().clearBankStatement(companyId, accountId) as Promise<{ ok: boolean }>,
+  summary: (companyId: string, accountId: string, from: string, to: string) =>
+    bridge().getBankReconSummary(companyId, accountId, from, to) as Promise<BankReconSummary>,
+}
+
 // ── Periods (tutup buku) ─────────────────────────────────────────────────────
 
 export type Period = {

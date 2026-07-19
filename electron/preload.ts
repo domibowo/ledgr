@@ -49,6 +49,37 @@ contextBridge.exposeInMainWorld('db', {
   unpostEntry:    (id: string)                                => ipcRenderer.invoke('journal:unpost', id),
   getAuditLog:    (entryId: string)                           => ipcRenderer.invoke('journal:audit-log', entryId),
 
+  // Attachments
+  listAttachments:  (entryId: string)                        => ipcRenderer.invoke('attachments:list', entryId),
+  addAttachment:    (entryId: string, companyId: string)      => ipcRenderer.invoke('attachments:add', entryId, companyId),
+  removeAttachment: (id: string)                              => ipcRenderer.invoke('attachments:remove', id),
+  openAttachment:   (id: string)                              => ipcRenderer.invoke('attachments:open', id),
+
+  // Fixed Assets
+  listFixedAssets:    (companyId: string)                     => ipcRenderer.invoke('fixed-assets:list', companyId),
+  createFixedAsset:   (asset: unknown)                        => ipcRenderer.invoke('fixed-assets:create', asset),
+  deleteFixedAsset:   (id: string)                             => ipcRenderer.invoke('fixed-assets:delete', id),
+  toggleFixedAsset:   (id: string, isActive: boolean)          => ipcRenderer.invoke('fixed-assets:toggle-active', id, isActive),
+  generateDepreciation: (companyId: string, month: number, year: number) =>
+                          ipcRenderer.invoke('fixed-assets:generate-depreciation', companyId, month, year),
+
+  // Budgets
+  listBudgetGrid: (companyId: string, year: number)            => ipcRenderer.invoke('budgets:list-grid', companyId, year),
+  saveBudgetGrid: (companyId: string, year: number, rows: unknown[]) => ipcRenderer.invoke('budgets:save-grid', companyId, year, rows),
+  getBudgetVariance: (companyId: string, month: number, year: number) => ipcRenderer.invoke('budgets:variance', companyId, month, year),
+
+  // Bank Reconciliation
+  listCashAccounts:   (companyId: string)                     => ipcRenderer.invoke('bank-recon:cash-accounts', companyId),
+  importBankStatement: (companyId: string, accountId: string, lines: unknown[]) =>
+                          ipcRenderer.invoke('bank-recon:import', companyId, accountId, lines),
+  autoMatchBank:      (companyId: string, accountId: string)  => ipcRenderer.invoke('bank-recon:auto-match', companyId, accountId),
+  matchBankLine:      (statementLineId: string, journalLineId: string) => ipcRenderer.invoke('bank-recon:match', statementLineId, journalLineId),
+  unmatchBankLine:    (statementLineId: string)                => ipcRenderer.invoke('bank-recon:unmatch', statementLineId),
+  deleteBankLine:     (id: string)                             => ipcRenderer.invoke('bank-recon:delete-line', id),
+  clearBankStatement: (companyId: string, accountId: string)   => ipcRenderer.invoke('bank-recon:clear', companyId, accountId),
+  getBankReconSummary: (companyId: string, accountId: string, from: string, to: string) =>
+                          ipcRenderer.invoke('bank-recon:summary', companyId, accountId, from, to),
+
   // Periods (tutup buku)
   listPeriods:    (companyId: string)                        => ipcRenderer.invoke('periods:list', companyId),
   createPeriod:   (period: unknown)                           => ipcRenderer.invoke('periods:create', period),

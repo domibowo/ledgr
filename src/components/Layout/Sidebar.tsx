@@ -13,6 +13,9 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
+  Landmark,
+  PiggyBank,
+  ArrowLeftRight,
 } from 'lucide-react'
 
 const NAV = [
@@ -20,6 +23,9 @@ const NAV = [
   { to: '/journal',        icon: BookOpen,         label: 'Jurnal',             labelEn: 'Journal' },
   { to: '/ledger',         icon: FileText,         label: 'Buku Besar',         labelEn: 'Ledger' },
   { to: '/periods',        icon: Lock,             label: 'Tutup Buku',         labelEn: 'Period Close' },
+  { to: '/fixed-assets',   icon: Landmark,         label: 'Aset Tetap',         labelEn: 'Fixed Assets' },
+  { to: '/budget',         icon: PiggyBank,        label: 'Anggaran',           labelEn: 'Budget' },
+  { to: '/bank-reconciliation', icon: ArrowLeftRight, label: 'Rekonsiliasi Bank', labelEn: 'Bank Reconciliation' },
   { to: '/reports',        icon: BarChart2,        label: 'Laporan',            labelEn: 'Reports' },
   { to: '/report-history', icon: History,          label: 'Riwayat Laporan',    labelEn: 'Report History' },
   { to: '/companies',      icon: Building2,        label: 'Perusahaan',         labelEn: 'Companies' },

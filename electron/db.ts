@@ -218,6 +218,95 @@ function migrate(db: Database.Database) {
         CREATE INDEX IF NOT EXISTS idx_audit_company ON audit_log(company_id, created_at);
       `,
     },
+    {
+      // Supporting documents (receipt/invoice scans) attached to a journal entry.
+      // The file itself lives on disk under userData/attachments/<entry_id>/ —
+      // only the reference is stored here, matching the pattern already used
+      // for report_history/file_path.
+      name: '011_attachments',
+      sql: `
+        CREATE TABLE IF NOT EXISTS attachments (
+          id            TEXT PRIMARY KEY,
+          entry_id      TEXT NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
+          company_id    TEXT NOT NULL,
+          file_name     TEXT NOT NULL,
+          stored_path   TEXT NOT NULL,
+          mime_type     TEXT,
+          size_bytes    INTEGER NOT NULL,
+          uploaded_at   TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_attachments_entry ON attachments(entry_id);
+      `,
+    },
+    {
+      // Fixed asset register + monthly straight-line depreciation.
+      name: '012_fixed_assets',
+      sql: `
+        CREATE TABLE IF NOT EXISTS fixed_assets (
+          id                  TEXT PRIMARY KEY,
+          company_id          TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          name                TEXT NOT NULL,
+          category            TEXT,
+          asset_account_id    TEXT NOT NULL REFERENCES accounts(id),
+          depreciation_account_id TEXT NOT NULL REFERENCES accounts(id),
+          accum_depr_account_id   TEXT NOT NULL REFERENCES accounts(id),
+          acquisition_date    TEXT NOT NULL,
+          acquisition_cost    REAL NOT NULL CHECK(acquisition_cost >= 0),
+          salvage_value       REAL NOT NULL DEFAULT 0,
+          useful_life_months  INTEGER NOT NULL CHECK(useful_life_months > 0),
+          is_active           INTEGER NOT NULL DEFAULT 1,
+          created_at          TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_fixed_assets_company ON fixed_assets(company_id);
+
+        CREATE TABLE IF NOT EXISTS depreciation_entries (
+          id           TEXT PRIMARY KEY,
+          asset_id     TEXT NOT NULL REFERENCES fixed_assets(id) ON DELETE CASCADE,
+          period_month INTEGER NOT NULL,
+          period_year  INTEGER NOT NULL,
+          amount       REAL NOT NULL,
+          journal_entry_id TEXT REFERENCES journal_entries(id),
+          created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(asset_id, period_month, period_year)
+        );
+      `,
+    },
+    {
+      // Budget vs. actual — one amount per account per month.
+      name: '013_budgets',
+      sql: `
+        CREATE TABLE IF NOT EXISTS budget_lines (
+          id           TEXT PRIMARY KEY,
+          company_id   TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          account_id   TEXT NOT NULL REFERENCES accounts(id),
+          period_month INTEGER NOT NULL,
+          period_year  INTEGER NOT NULL,
+          amount       REAL NOT NULL DEFAULT 0,
+          created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at   TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(company_id, account_id, period_month, period_year)
+        );
+        CREATE INDEX IF NOT EXISTS idx_budget_company_period ON budget_lines(company_id, period_year, period_month);
+      `,
+    },
+    {
+      // Bank reconciliation: imported statement lines matched against Kas/Bank
+      // journal_lines (accounts.sub_type = 'CASH_BANK', from the Cash Flow work).
+      name: '014_bank_reconciliation',
+      sql: `
+        CREATE TABLE IF NOT EXISTS bank_statement_lines (
+          id           TEXT PRIMARY KEY,
+          company_id   TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          account_id   TEXT NOT NULL REFERENCES accounts(id),
+          date         TEXT NOT NULL,
+          description  TEXT NOT NULL,
+          amount       REAL NOT NULL,
+          matched_line_id TEXT REFERENCES journal_lines(id),
+          created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_bank_lines_company ON bank_statement_lines(company_id, account_id, date);
+      `,
+    },
   ]
 
   const insertMigration = db.prepare('INSERT INTO migrations (name) VALUES (?)')
