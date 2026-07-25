@@ -9,6 +9,7 @@ import { mapRawRowsToMappedRows } from './mapRows'
 import { fingerprint, getProfile, saveProfile, listProfiles, deleteProfile } from './mappingProfiles'
 import type { MappingProfile } from './mappingProfiles'
 import type { JournalField } from './ColumnMapper'
+import { useTranslation } from '../../lib/i18n'
 
 export type ImportMode = 'journal' | 'accounts'
 
@@ -52,11 +53,20 @@ type FileGroup = {
   jumlahCol: string
 }
 
-const STEP_LABELS: { key: Step; label: string }[] = [
-  { key: 'upload',  label: '1. Upload File'    },
-  { key: 'map',     label: '2. Petakan Kolom'  },
-  { key: 'preview', label: '3. Preview & Import' },
+const STEP_LABELS: { key: Step; id: string; en: string }[] = [
+  { key: 'upload',  id: '1. Upload File',       en: '1. Upload File' },
+  { key: 'map',     id: '2. Petakan Kolom',     en: '2. Map Columns' },
+  { key: 'preview', id: '3. Preview & Import',  en: '3. Preview & Import' },
 ]
+
+// BatchFile.error stores the Indonesian message as a stable id; ERROR_MESSAGES supplies
+// the English translation for it at render time (readFile below is a plain async
+// helper, not a component, so it cannot call useTranslation() itself).
+const ERROR_MESSAGES: Record<string, string> = {
+  'Header kolom tidak terdeteksi': 'Column headers not detected',
+  'Tidak ada baris data': 'No data rows found',
+  'Gagal membaca file': 'Failed to read file',
+}
 
 function readFile(file: File): Promise<BatchFile> {
   const id = crypto.randomUUID()
@@ -112,6 +122,7 @@ function buildGroups(readyFiles: BatchFile[]): FileGroup[] {
 }
 
 export function Import() {
+  const { t } = useTranslation()
   const [step, setStep]         = useState<Step>('upload')
   const [mode, setMode]         = useState<ImportMode>('journal')
   const [dragOver, setDragOver] = useState(false)
@@ -213,9 +224,9 @@ export function Import() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 4 }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>Import Excel</h1>
+          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Import Excel', 'Import Excel')}</h1>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
-            Upload satu atau beberapa file Excel/CSV sekaligus, petakan kolom, lalu import data jurnal ke Ledgr
+            {t('Upload satu atau beberapa file Excel/CSV sekaligus, petakan kolom, lalu import data jurnal ke Ledgr', 'Upload one or more Excel/CSV files at once, map the columns, then import journal data into Ledgr')}
           </p>
         </div>
         {savedProfiles.length > 0 && step === 'upload' && (
@@ -230,7 +241,7 @@ export function Import() {
             }}
           >
             <BookMarked size={13} />
-            {savedProfiles.length} Profil Tersimpan
+            {t(`${savedProfiles.length} Profil Tersimpan`, `${savedProfiles.length} Saved Profiles`)}
           </button>
         )}
       </div>
@@ -239,7 +250,7 @@ export function Import() {
       {showProfiles && step === 'upload' && (
         <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, padding: 16, marginBottom: 4 }}>
           <p style={{ margin: '0 0 12px', fontSize: 12, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Profil Pemetaan Tersimpan
+            {t('Profil Pemetaan Tersimpan', 'Saved Mapping Profiles')}
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {savedProfiles.map(p => (
@@ -248,7 +259,7 @@ export function Import() {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{p.name}</p>
                   <p style={{ margin: '2px 0 0', fontSize: 11, color: 'var(--text-hint)' }}>
-                    {p.headers.length} kolom · dipakai {p.useCount}× · terakhir {new Date(p.usedAt).toLocaleDateString('id-ID')}
+                    {t(`${p.headers.length} kolom · dipakai ${p.useCount}× · terakhir ${new Date(p.usedAt).toLocaleDateString('id-ID')}`, `${p.headers.length} columns · used ${p.useCount}× · last used ${new Date(p.usedAt).toLocaleDateString('en-US')}`)}
                   </p>
                 </div>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', flex: 1, justifyContent: 'flex-end' }}>
@@ -261,7 +272,7 @@ export function Import() {
                 <button
                   type="button"
                   onClick={() => { deleteProfile(p.id); setShowProfiles(false); setTimeout(() => setShowProfiles(true), 0) }}
-                  title="Hapus profil"
+                  title={t('Hapus profil', 'Delete profile')}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', display: 'flex', alignItems: 'center', padding: 4, flexShrink: 0 }}
                 >
                   <Trash2 size={13} />
@@ -289,7 +300,7 @@ export function Import() {
                 transition: 'all 0.2s',
               }}>
                 {done && <CheckCircle2 size={13} />}
-                {s.label}
+                {t(s.id, s.en)}
               </div>
               {i < STEP_LABELS.length - 1 && (
                 <ChevronRight size={14} color="var(--text-hint)" style={{ margin: '0 4px' }} />
@@ -315,7 +326,7 @@ export function Import() {
                 fontSize: 13, fontWeight: 600, cursor: 'pointer',
               }}
             >
-              {m === 'journal' ? 'Jurnal / Transaksi' : 'Daftar Akun (CoA)'}
+              {m === 'journal' ? t('Jurnal / Transaksi', 'Journal / Transactions') : t('Daftar Akun (CoA)', 'Chart of Accounts (CoA)')}
             </button>
           ))}
         </div>
@@ -341,10 +352,10 @@ export function Import() {
           <Upload size={44} color={dragOver ? 'var(--brand)' : 'var(--text-hint)'} />
           <div style={{ textAlign: 'center' }}>
             <p style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--text-primary)' }}>
-              Drag & drop file di sini, atau klik untuk memilih
+              {t('Drag & drop file di sini, atau klik untuk memilih', 'Drag & drop files here, or click to select')}
             </p>
             <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--text-hint)' }}>
-              Mendukung .xlsx, .xls, .csv — bisa pilih beberapa file sekaligus
+              {t('Mendukung .xlsx, .xls, .csv — bisa pilih beberapa file sekaligus', 'Supports .xlsx, .xls, .csv — you can select multiple files at once')}
             </p>
           </div>
           <input
@@ -364,14 +375,14 @@ export function Import() {
         <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden', marginTop: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--border)', background: 'var(--page-bg)' }}>
             <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
-              File Dipilih ({files.length})
+              {t(`File Dipilih (${files.length})`, `Files Selected (${files.length})`)}
             </span>
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
               style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '5px 10px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--card-bg)', color: 'var(--brand)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
             >
-              <Plus size={12} /> Tambah File
+              <Plus size={12} /> {t('Tambah File', 'Add File')}
             </button>
           </div>
 
@@ -383,23 +394,23 @@ export function Import() {
                   {f.name}
                 </span>
                 {f.status === 'error' ? (
-                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--expense)' }}>⚠ {f.error}</span>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--expense)' }}>⚠ {f.error ? t(f.error, ERROR_MESSAGES[f.error] ?? f.error) : ''}</span>
                 ) : f.matchedProfile ? (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 600, color: 'var(--brand)', background: 'var(--brand-light)', border: '1px solid var(--brand)', borderRadius: 6, padding: '2px 8px' }}>
                     <BookMarked size={11} /> {f.matchedProfile.name}
                   </span>
                 ) : (
                   <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--pending)', background: 'var(--pending-bg)', border: '1px solid var(--pending)', borderRadius: 6, padding: '2px 8px' }}>
-                    Perlu pemetaan
+                    {t('Perlu pemetaan', 'Needs mapping')}
                   </span>
                 )}
                 {f.status === 'ready' && (
-                  <span style={{ fontSize: 11, color: 'var(--text-hint)', whiteSpace: 'nowrap' }}>{f.rawRows.length} baris</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-hint)', whiteSpace: 'nowrap' }}>{t(`${f.rawRows.length} baris`, `${f.rawRows.length} rows`)}</span>
                 )}
                 <button
                   type="button"
                   onClick={() => removeFile(f.id)}
-                  title="Hapus dari daftar"
+                  title={t('Hapus dari daftar', 'Remove from list')}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', display: 'flex', alignItems: 'center', padding: 4, flexShrink: 0 }}
                 >
                   <X size={14} />
@@ -408,17 +419,17 @@ export function Import() {
             ))}
             {loadingFiles && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', color: 'var(--text-hint)', fontSize: 12 }}>
-                <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> Memproses file…
+                <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> {t('Memproses file…', 'Processing files…')}
               </div>
             )}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', background: 'var(--page-bg)' }}>
             <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              {readyFiles.length} siap
-              {autoCount > 0 && <> · <span style={{ color: 'var(--brand)', fontWeight: 600 }}>{autoCount} otomatis terpetakan</span></>}
-              {needsMapCount > 0 && <> · <span style={{ color: 'var(--pending)', fontWeight: 600 }}>{needsMapCount} perlu pemetaan</span></>}
-              {errorFiles.length > 0 && <> · <span style={{ color: 'var(--expense)', fontWeight: 600 }}>{errorFiles.length} gagal dibaca</span></>}
+              {t(`${readyFiles.length} siap`, `${readyFiles.length} ready`)}
+              {autoCount > 0 && <> · <span style={{ color: 'var(--brand)', fontWeight: 600 }}>{t(`${autoCount} otomatis terpetakan`, `${autoCount} auto-mapped`)}</span></>}
+              {needsMapCount > 0 && <> · <span style={{ color: 'var(--pending)', fontWeight: 600 }}>{t(`${needsMapCount} perlu pemetaan`, `${needsMapCount} need mapping`)}</span></>}
+              {errorFiles.length > 0 && <> · <span style={{ color: 'var(--expense)', fontWeight: 600 }}>{t(`${errorFiles.length} gagal dibaca`, `${errorFiles.length} failed to read`)}</span></>}
             </span>
             <button
               type="button"
@@ -432,7 +443,7 @@ export function Import() {
                 cursor: readyFiles.length === 0 ? 'not-allowed' : 'pointer',
               }}
             >
-              Lanjutkan →
+              {t('Lanjutkan →', 'Continue →')}
             </button>
           </div>
         </div>
@@ -447,12 +458,12 @@ export function Import() {
               {currentGroup.files[0].name}
               {currentGroup.files.length > 1 && (
                 <span style={{ fontWeight: 400, color: 'var(--text-hint)', marginLeft: 6 }}>
-                  + {currentGroup.files.length - 1} file lain dengan struktur sama
+                  {t(`+ ${currentGroup.files.length - 1} file lain dengan struktur sama`, `+ ${currentGroup.files.length - 1} other file(s) with the same structure`)}
                 </span>
               )}
             </span>
             <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--brand)', background: 'var(--brand-light)', borderRadius: 6, padding: '2px 8px' }}>
-              Kelompok {unmappedPos} / {unmappedGroups.length}
+              {t(`Kelompok ${unmappedPos} / ${unmappedGroups.length}`, `Group ${unmappedPos} / ${unmappedGroups.length}`)}
             </span>
             <button
               type="button"
@@ -467,7 +478,7 @@ export function Import() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 16px', background: 'var(--brand-light)', borderBottom: '1px solid var(--brand)' }}>
               <BookMarked size={14} color="var(--brand)" />
               <span style={{ fontSize: 12, color: 'var(--brand)', fontWeight: 600 }}>
-                Pemetaan yang Anda konfirmasi di sini akan otomatis diterapkan ke semua {currentGroup.files.length} file dengan susunan kolom yang sama.
+                {t(`Pemetaan yang Anda konfirmasi di sini akan otomatis diterapkan ke semua ${currentGroup.files.length} file dengan susunan kolom yang sama.`, `The mapping you confirm here will automatically apply to all ${currentGroup.files.length} files with the same column structure.`)}
               </span>
             </div>
           )}
@@ -491,7 +502,7 @@ export function Import() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderBottom: '1px solid var(--border)', background: 'var(--page-bg)' }}>
             <FileSpreadsheet size={15} color="var(--income)" />
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', flex: 1 }}>
-              {totalFilesCount} file · {combinedRows.length} baris total
+              {t(`${totalFilesCount} file · ${combinedRows.length} baris total`, `${totalFilesCount} file(s) · ${combinedRows.length} total rows`)}
             </span>
             <button
               type="button"
@@ -514,15 +525,16 @@ export function Import() {
 }
 
 function TemplateHint({ mode }: { mode: ImportMode }) {
+  const { t } = useTranslation()
   const cols = mode === 'journal'
-    ? 'Tanggal | No. Jurnal | Keterangan | Kode Akun | Nama Akun | Debit | Kredit | Referensi'
-    : 'Kode | Nama Akun | Tipe | Normal Balance | Aktif'
+    ? t('Tanggal | No. Jurnal | Keterangan | Kode Akun | Nama Akun | Debit | Kredit | Referensi', 'Date | Entry No. | Description | Account Code | Account Name | Debit | Credit | Reference')
+    : t('Kode | Nama Akun | Tipe | Normal Balance | Aktif', 'Code | Account Name | Type | Normal Balance | Active')
   return (
     <div style={{ marginTop: 8, padding: '10px 16px', background: 'var(--page-bg)', borderRadius: 8, border: '1px solid var(--border)', maxWidth: 600 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
         <AlertCircle size={13} color="var(--pending)" style={{ marginTop: 1, flexShrink: 0 }} />
         <div>
-          <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--text-primary)' }}>Format kolom yang disarankan:</p>
+          <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: 'var(--text-primary)' }}>{t('Format kolom yang disarankan:', 'Suggested column format:')}</p>
           <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--text-secondary)', fontFamily: 'monospace' }}>{cols}</p>
         </div>
       </div>

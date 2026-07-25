@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, Download, CheckCircle2, AlertCircle, ExternalLink } from 'lucide-react'
 import { updateDb, type UpdateStatus } from '../../lib/db'
-import { useUIStore } from '../../store/ui.store'
 import { isElectron } from '../../lib/useDb'
+import { useTranslation } from '../../lib/i18n'
 
 export function UpdateChecker() {
-  const { language } = useUIStore()
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState<UpdateStatus | null>(null)
   const [appVersion, setAppVersion] = useState<string>('')
@@ -40,7 +40,7 @@ export function UpdateChecker() {
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        title={language === 'id' ? 'Cek pembaruan' : 'Check for update'}
+        title={t('Cek pembaruan', 'Check for update')}
         style={{ ...btnStyle, position: 'relative' }}
       >
         <RefreshCw size={16} style={checking ? { animation: 'spin 1s linear infinite' } : undefined} />
@@ -67,13 +67,13 @@ export function UpdateChecker() {
           padding: 14,
         }}>
           <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 4 }}>
-            {language === 'id' ? 'Pembaruan Aplikasi' : 'App Update'}
+            {t('Pembaruan Aplikasi', 'App Update')}
           </div>
           <div style={{ fontSize: 11, color: 'var(--text-hint)', marginBottom: 10 }}>
-            {language === 'id' ? 'Versi saat ini' : 'Current version'}: v{appVersion || '...'}
+            {t('Versi saat ini', 'Current version')}: v{appVersion || '...'}
           </div>
 
-          {renderBody(status, language, handleCheck)}
+          {renderBody(status, t, handleCheck)}
         </div>
       )}
 
@@ -82,9 +82,9 @@ export function UpdateChecker() {
   )
 }
 
-function renderBody(status: UpdateStatus | null, language: 'id' | 'en', onCheck: () => void) {
+function renderBody(status: UpdateStatus | null, t: (id: string, en: string) => string, onCheck: () => void) {
   if (!status) {
-    return <ActionRow text={language === 'id' ? 'Belum pernah dicek.' : 'Not checked yet.'} buttonLabel={language === 'id' ? 'Cek Sekarang' : 'Check Now'} onClick={onCheck} />
+    return <ActionRow text={t('Belum pernah dicek.', 'Not checked yet.')} buttonLabel={t('Cek Sekarang', 'Check Now')} onClick={onCheck} />
   }
 
   switch (status.state) {
@@ -92,15 +92,15 @@ function renderBody(status: UpdateStatus | null, language: 'id' | 'en', onCheck:
       return (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-secondary)' }}>
           <RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} />
-          {language === 'id' ? 'Memeriksa pembaruan...' : 'Checking for updates...'}
+          {t('Memeriksa pembaruan...', 'Checking for updates...')}
         </div>
       )
     case 'not-available':
       return (
         <ActionRow
           icon={<CheckCircle2 size={14} color="var(--success, #2E8B57)" />}
-          text={language === 'id' ? 'Sudah versi terbaru.' : 'You are up to date.'}
-          buttonLabel={language === 'id' ? 'Cek Lagi' : 'Check Again'}
+          text={t('Sudah versi terbaru.', 'You are up to date.')}
+          buttonLabel={t('Cek Lagi', 'Check Again')}
           onClick={onCheck}
         />
       )
@@ -108,13 +108,11 @@ function renderBody(status: UpdateStatus | null, language: 'id' | 'en', onCheck:
       return (
         <div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
-            {language === 'id'
-              ? `Versi ${status.version} tersedia. Unduh & install manual dari GitHub.`
-              : `Version ${status.version} is available. Download & install manually from GitHub.`}
+            {t(`Versi ${status.version} tersedia. Unduh & install manual dari GitHub.`, `Version ${status.version} is available. Download & install manually from GitHub.`)}
           </div>
           <button type="button" onClick={() => updateDb.openReleasePage(status.releaseUrl)} style={primaryBtnStyle}>
             <ExternalLink size={13} />
-            {language === 'id' ? 'Buka Halaman Unduhan' : 'Open Download Page'}
+            {t('Buka Halaman Unduhan', 'Open Download Page')}
           </button>
         </div>
       )
@@ -122,7 +120,7 @@ function renderBody(status: UpdateStatus | null, language: 'id' | 'en', onCheck:
       return (
         <div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>
-            {language === 'id' ? 'Mengunduh pembaruan...' : 'Downloading update...'} {status.percent}%
+            {t('Mengunduh pembaruan...', 'Downloading update...')} {status.percent}%
           </div>
           <div style={{ height: 6, borderRadius: 3, background: 'var(--page-bg)', overflow: 'hidden' }}>
             <div style={{ height: '100%', width: `${status.percent}%`, background: 'var(--brand)', transition: 'width 0.2s' }} />
@@ -133,13 +131,11 @@ function renderBody(status: UpdateStatus | null, language: 'id' | 'en', onCheck:
       return (
         <div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
-            {language === 'id'
-              ? `Update v${status.version} siap dipasang. Restart aplikasi untuk melanjutkan.`
-              : `Update v${status.version} is ready. Restart the app to continue.`}
+            {t(`Update v${status.version} siap dipasang. Restart aplikasi untuk melanjutkan.`, `Update v${status.version} is ready. Restart the app to continue.`)}
           </div>
           <button type="button" onClick={() => updateDb.install()} style={primaryBtnStyle}>
             <Download size={13} />
-            {language === 'id' ? 'Restart & Pasang' : 'Restart & Install'}
+            {t('Restart & Pasang', 'Restart & Install')}
           </button>
         </div>
       )
@@ -151,7 +147,7 @@ function renderBody(status: UpdateStatus | null, language: 'id' | 'en', onCheck:
             <span>{status.message}</span>
           </div>
           <button type="button" onClick={onCheck} style={secondaryBtnStyle}>
-            {language === 'id' ? 'Coba Lagi' : 'Try Again'}
+            {t('Coba Lagi', 'Try Again')}
           </button>
         </div>
       )

@@ -6,25 +6,33 @@ import { TrialBalance } from './TrialBalance'
 import { AgingReport } from './AgingReport'
 import { PPN } from './PPN'
 import { useCompanyStore } from '../../store/company.store'
+import { useUIStore } from '../../store/ui.store'
+import { useTranslation } from '../../lib/i18n'
 
 type Tab = 'pl' | 'bs' | 'cf' | 'tb' | 'aging' | 'ppn'
 
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'pl',    label: 'Laba Rugi' },
-  { key: 'bs',    label: 'Neraca' },
-  { key: 'cf',    label: 'Arus Kas' },
-  { key: 'tb',    label: 'Trial Balance' },
-  { key: 'aging', label: 'Aging Piutang' },
-  { key: 'ppn',   label: 'PPN' },
+const TABS: { key: Tab; id: string; en: string }[] = [
+  { key: 'pl',    id: 'Laba Rugi', en: 'Profit & Loss' },
+  { key: 'bs',    id: 'Neraca', en: 'Balance Sheet' },
+  { key: 'cf',    id: 'Arus Kas', en: 'Cash Flow' },
+  { key: 'tb',    id: 'Trial Balance', en: 'Trial Balance' },
+  { key: 'aging', id: 'Aging Piutang', en: 'Receivables Aging' },
+  { key: 'ppn',   id: 'PPN', en: 'VAT' },
 ]
 
-const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
+const MONTHS: [string, string][] = [
+  ['Jan', 'Jan'], ['Feb', 'Feb'], ['Mar', 'Mar'], ['Apr', 'Apr'], ['Mei', 'May'], ['Jun', 'Jun'],
+  ['Jul', 'Jul'], ['Agu', 'Aug'], ['Sep', 'Sep'], ['Okt', 'Oct'], ['Nov', 'Nov'], ['Des', 'Dec'],
+]
 
 function buildPeriodLabel(month: number, year: number): string {
-  return `${MONTHS[month - 1]} ${year}`
+  const language = useUIStore.getState().language
+  const [id, en] = MONTHS[month - 1]
+  return `${language === 'id' ? id : en} ${year}`
 }
 
 export function Reports() {
+  const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
   const [tab, setTab] = useState<Tab>('pl')
   const [month, setMonth] = useState(1)
@@ -45,16 +53,16 @@ export function Reports() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 20px 0' }}>
-        Laporan Keuangan
+        {t('Laporan Keuangan', 'Financial Reports')}
       </h1>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', gap: 4, background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 8, padding: 4 }}>
-          {TABS.map(t => (
+          {TABS.map(tabItem => (
             <button
-              key={t.key}
+              key={tabItem.key}
               type="button"
-              onClick={() => setTab(t.key)}
+              onClick={() => setTab(tabItem.key)}
               style={{
                 padding: '6px 16px',
                 borderRadius: 6,
@@ -62,21 +70,21 @@ export function Reports() {
                 fontSize: 13,
                 fontWeight: 600,
                 cursor: 'pointer',
-                background: tab === t.key ? 'var(--brand)' : 'transparent',
-                color: tab === t.key ? '#fff' : 'var(--text-secondary)',
+                background: tab === tabItem.key ? 'var(--brand)' : 'transparent',
+                color: tab === tabItem.key ? '#fff' : 'var(--text-secondary)',
                 transition: 'all 0.15s',
                 whiteSpace: 'nowrap',
               }}
             >
-              {t.label}
+              {t(tabItem.id, tabItem.en)}
             </button>
           ))}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>Periode:</span>
+          <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{t('Periode:', 'Period:')}</span>
           <select value={month} onChange={e => setMonth(parseInt(e.target.value))} style={inputStyle}>
-            {MONTHS.map((m, i) => <option key={i + 1} value={i + 1}>{m}</option>)}
+            {MONTHS.map((m, i) => <option key={i + 1} value={i + 1}>{t(m[0], m[1])}</option>)}
           </select>
           <select value={year} onChange={e => setYear(parseInt(e.target.value))} style={inputStyle}>
             {[2023, 2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}

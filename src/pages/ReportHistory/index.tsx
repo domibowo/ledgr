@@ -5,14 +5,15 @@ import { reportDb } from '../../lib/db'
 import type { ReportHistoryRow } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
+import { useTranslation } from '../../lib/i18n'
 
-const REPORT_TYPE_LABEL: Record<string, string> = {
-  PROFIT_LOSS:   'Laba Rugi',
-  BALANCE_SHEET: 'Neraca',
-  CASH_FLOW:     'Arus Kas',
-  TRIAL_BALANCE: 'Trial Balance',
-  AGING:         'Aging Piutang',
-  LEDGER:        'Buku Besar',
+const REPORT_TYPE_LABEL: Record<string, [string, string]> = {
+  PROFIT_LOSS:   ['Laba Rugi', 'Profit & Loss'],
+  BALANCE_SHEET: ['Neraca', 'Balance Sheet'],
+  CASH_FLOW:     ['Arus Kas', 'Cash Flow'],
+  TRIAL_BALANCE: ['Trial Balance', 'Trial Balance'],
+  AGING:         ['Aging Piutang', 'Receivables Aging'],
+  LEDGER:        ['Buku Besar', 'Ledger'],
 }
 
 const REPORT_TYPE_COLOR: Record<string, { color: string; bg: string }> = {
@@ -30,6 +31,7 @@ function formatDateTime(iso: string) {
 }
 
 export function ReportHistory() {
+  const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
   const [history, setHistory] = useState<ReportHistoryRow[]>([])
   const [downloading, setDownloading] = useState<string | null>(null)
@@ -77,9 +79,9 @@ export function ReportHistory() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>Riwayat Laporan</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Riwayat Laporan', 'Report History')}</h1>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 20px 0' }}>
-        Laporan yang pernah dibuat, diekspor, dan dikirim via email
+        {t('Laporan yang pernah dibuat, diekspor, dan dikirim via email', 'Reports that have been generated, exported, and sent via email')}
       </p>
 
       <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
@@ -87,12 +89,12 @@ export function ReportHistory() {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
-                <th style={thStyle}>Jenis Laporan</th>
-                <th style={thStyle}>Periode</th>
-                <th style={thStyle}>File</th>
-                <th style={thStyle}>Dibuat</th>
-                <th style={thStyle}>Dikirim ke</th>
-                <th style={{ ...thStyle, textAlign: 'center' }}>Aksi</th>
+                <th style={thStyle}>{t('Jenis Laporan', 'Report Type')}</th>
+                <th style={thStyle}>{t('Periode', 'Period')}</th>
+                <th style={thStyle}>{t('File', 'File')}</th>
+                <th style={thStyle}>{t('Dibuat', 'Created')}</th>
+                <th style={thStyle}>{t('Dikirim ke', 'Sent To')}</th>
+                <th style={{ ...thStyle, textAlign: 'center' }}>{t('Aksi', 'Action')}</th>
               </tr>
             </thead>
             <tbody>
@@ -106,7 +108,7 @@ export function ReportHistory() {
                   >
                     <td style={tdStyle}>
                       <span style={{ padding: '2px 10px', borderRadius: 12, fontSize: 11, fontWeight: 700, color: meta.color, background: meta.bg }}>
-                        {REPORT_TYPE_LABEL[item.report_type] ?? item.report_type}
+                        {REPORT_TYPE_LABEL[item.report_type] ? t(...REPORT_TYPE_LABEL[item.report_type]) : item.report_type}
                       </span>
                     </td>
                     <td style={{ ...tdStyle, fontWeight: 500 }}>{item.period_label}</td>
@@ -130,7 +132,7 @@ export function ReportHistory() {
                           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{item.sent_to_email}</span>
                         </div>
                       ) : (
-                        <span style={{ color: 'var(--text-hint)', fontSize: 12 }}>Belum dikirim</span>
+                        <span style={{ color: 'var(--text-hint)', fontSize: 12 }}>{t('Belum dikirim', 'Not sent yet')}</span>
                       )}
                     </td>
                     <td style={{ ...tdStyle, textAlign: 'center' }}>
@@ -141,7 +143,7 @@ export function ReportHistory() {
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 12, fontWeight: 600, cursor: downloading === item.id ? 'wait' : 'pointer', opacity: downloading === item.id ? 0.6 : 1 }}
                       >
                         <Download size={12} />
-                        {downloading === item.id ? '…' : 'Unduh'}
+                        {downloading === item.id ? '…' : t('Unduh', 'Download')}
                       </button>
                     </td>
                   </tr>

@@ -3,10 +3,12 @@ import { Moon, Sun, Globe, Building2, ChevronDown, CheckCircle2 } from 'lucide-r
 import { useNavigate } from 'react-router-dom'
 import { useUIStore } from '../../store/ui.store'
 import { useCompanyStore } from '../../store/company.store'
+import { useTranslation } from '../../lib/i18n'
 import { UpdateChecker } from './UpdateChecker'
 
 export function Topbar() {
   const { theme, toggleTheme, language, setLanguage } = useUIStore()
+  const { t } = useTranslation()
   const { companies, activeCompanyId, setActive, activeCompany } = useCompanyStore()
   const active = activeCompany()
   const navigate = useNavigate()
@@ -51,7 +53,7 @@ export function Topbar() {
         >
           <Building2 size={15} color={active ? 'var(--brand)' : 'var(--text-hint)'} />
           <span style={{ fontSize: 13, fontWeight: active ? 600 : 400 }}>
-            {active?.name ?? (language === 'id' ? 'Pilih perusahaan' : 'Select company')}
+            {active?.name ?? t('Pilih perusahaan', 'Select company')}
           </span>
           <ChevronDown size={13} color="var(--text-hint)" style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
         </button>
@@ -113,18 +115,18 @@ export function Topbar() {
               onMouseEnter={e => { e.currentTarget.style.background = 'var(--page-bg)' }}
               onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}
             >
-              + Kelola perusahaan
+              + {t('Kelola perusahaan', 'Manage companies')}
             </button>
           </div>
         )}
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <button onClick={() => setLanguage(language === 'id' ? 'en' : 'id')} style={btnStyle} title="Toggle language">
+        <button onClick={() => setLanguage(language === 'id' ? 'en' : 'id')} style={btnStyle} title={t('Ganti bahasa', 'Toggle language')}>
           <Globe size={16} />
           <span style={{ fontSize: 12, fontWeight: 600 }}>{language.toUpperCase()}</span>
         </button>
-        <button onClick={toggleTheme} style={btnStyle} title="Toggle theme">
+        <button onClick={toggleTheme} style={btnStyle} title={t('Ganti tema', 'Toggle theme')}>
           {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
         </button>
         <UpdateChecker />

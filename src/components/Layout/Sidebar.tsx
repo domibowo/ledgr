@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import { useUIStore } from '../../store/ui.store'
+import { useTranslation } from '../../lib/i18n'
 import {
   LayoutDashboard,
   BookOpen,
@@ -35,7 +36,8 @@ const NAV = [
 ]
 
 export function Sidebar() {
-  const { sidebarCollapsed, toggleSidebar, language } = useUIStore()
+  const { sidebarCollapsed, toggleSidebar } = useUIStore()
+  const { t } = useTranslation()
 
   return (
     <aside
@@ -109,7 +111,7 @@ export function Sidebar() {
                 <Icon size={17} strokeWidth={isActive ? 2.2 : 1.8} />
                 {!sidebarCollapsed && (
                   <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {language === 'id' ? label : labelEn}
+                    {t(label, labelEn)}
                   </span>
                 )}
               </>

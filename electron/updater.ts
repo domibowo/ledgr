@@ -90,6 +90,7 @@ export function registerUpdateHandlers(win: BrowserWindow) {
   ipcMain.handle('update:install', () => autoUpdater.quitAndInstall())
   ipcMain.handle('update:open-release-page', (_e, url: string) => shell.openExternal(url))
   ipcMain.handle('app:get-version', () => app.getVersion())
+  ipcMain.handle('app:is-packaged', () => app.isPackaged)
 
   if (app.isPackaged) {
     // Delay so the renderer has mounted its 'update:status' listener before we fire.

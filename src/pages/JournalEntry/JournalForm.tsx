@@ -9,6 +9,7 @@ import { accountDb } from '../../lib/db'
 import { MOCK_ACCOUNTS as SEED_ACCOUNTS } from './data/mockAccounts'
 import { isElectron } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
+import { useTranslation } from '../../lib/i18n'
 
 type Props = {
   onSave: (entry: JournalEntry) => void
@@ -24,14 +25,15 @@ function emptyLine(): FormLine {
   return { id: makeId(), account_id: '', type: 'DEBIT', amount: '', description: '' }
 }
 
-const ENTRY_TYPES: { value: EntryType; label: string }[] = [
-  { value: 'MANUAL', label: 'Manual' },
-  { value: 'IMPORT', label: 'Import' },
-  { value: 'RECURRING', label: 'Berulang' },
-  { value: 'ADJUSTMENT', label: 'Penyesuaian' },
+const ENTRY_TYPES: { value: EntryType; id: string; en: string }[] = [
+  { value: 'MANUAL', id: 'Manual', en: 'Manual' },
+  { value: 'IMPORT', id: 'Import', en: 'Import' },
+  { value: 'RECURRING', id: 'Berulang', en: 'Recurring' },
+  { value: 'ADJUSTMENT', id: 'Penyesuaian', en: 'Adjustment' },
 ]
 
 export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
+  const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
   const [accounts, setAccounts] = useState<Account[]>(MOCK_ACCOUNTS)
 
@@ -136,7 +138,7 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>
-            Entri Jurnal Baru
+            {t('Entri Jurnal Baru', 'New Journal Entry')}
           </h2>
           <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
             {entryNumber}
@@ -156,38 +158,38 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
         }}
       >
         <div>
-          <label style={labelStyle}>Tanggal *</label>
+          <label style={labelStyle}>{t('Tanggal *', 'Date *')}</label>
           <input type="date" value={date} onChange={e => setDate(e.target.value)} style={inputStyle} />
         </div>
         <div>
-          <label style={labelStyle}>No. Jurnal</label>
+          <label style={labelStyle}>{t('No. Jurnal', 'Entry No.')}</label>
           <input type="text" value={entryNumber} readOnly style={{ ...inputStyle, color: 'var(--text-hint)', cursor: 'default' }} />
         </div>
         <div style={{ gridColumn: 'span 2' }}>
-          <label style={labelStyle}>Keterangan *</label>
+          <label style={labelStyle}>{t('Keterangan *', 'Description *')}</label>
           <input
             type="text"
             value={description}
             onChange={e => setDescription(e.target.value)}
-            placeholder="Deskripsi entri jurnal"
+            placeholder={t('Deskripsi entri jurnal', 'Journal entry description')}
             style={inputStyle}
           />
         </div>
         <div>
-          <label style={labelStyle}>Referensi</label>
+          <label style={labelStyle}>{t('Referensi', 'Reference')}</label>
           <input
             type="text"
             value={reference}
             onChange={e => setReference(e.target.value)}
-            placeholder="No. invoice / PO (opsional)"
+            placeholder={t('No. invoice / PO (opsional)', 'Invoice / PO number (optional)')}
             style={inputStyle}
           />
         </div>
         <div>
-          <label style={labelStyle}>Tipe Entri</label>
+          <label style={labelStyle}>{t('Tipe Entri', 'Entry Type')}</label>
           <select value={entryType} onChange={e => setEntryType(e.target.value as EntryType)} style={inputStyle}>
-            {ENTRY_TYPES.map(t => (
-              <option key={t.value} value={t.value}>{t.label}</option>
+            {ENTRY_TYPES.map(et => (
+              <option key={et.value} value={et.value}>{t(et.id, et.en)}</option>
             ))}
           </select>
         </div>
@@ -195,7 +197,7 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
 
       <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
         <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)' }}>
-          <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>Baris Jurnal</span>
+          <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>{t('Baris Jurnal', 'Journal Lines')}</span>
         </div>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
@@ -208,9 +210,9 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
             </colgroup>
             <thead>
               <tr style={{ background: 'var(--page-bg)', borderBottom: '1px solid var(--border)' }}>
-                {['Akun', 'Tipe', 'Jumlah', 'Keterangan Baris', ''].map(h => (
+                {([['Akun', 'Account'], ['Tipe', 'Type'], ['Jumlah', 'Amount'], ['Keterangan Baris', 'Line Description'], ['', '']] as [string, string][]).map(([id, en]) => (
                   <th
-                    key={h}
+                    key={id}
                     style={{
                       padding: '8px 10px',
                       textAlign: 'left',
@@ -221,7 +223,7 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
                       letterSpacing: '0.05em',
                     }}
                   >
-                    {h}
+                    {t(id, en)}
                   </th>
                 ))}
               </tr>
@@ -259,7 +261,7 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
             }}
           >
             <PlusCircle size={15} />
-            Tambah Baris
+            {t('Tambah Baris', 'Add Line')}
           </button>
         </div>
       </div>
@@ -279,19 +281,19 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
         <div style={{ display: 'flex', gap: 32 }}>
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>
-              Total Debit
+              {t('Total Debit', 'Total Debit')}
             </div>
             <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--income)' }}>{formatIDR(totalDebit)}</div>
           </div>
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>
-              Total Kredit
+              {t('Total Kredit', 'Total Credit')}
             </div>
             <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--expense)' }}>{formatIDR(totalCredit)}</div>
           </div>
           <div>
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>
-              Selisih
+              {t('Selisih', 'Difference')}
             </div>
             <div
               style={{
@@ -300,7 +302,7 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
                 color: balanced ? 'var(--income)' : diff !== 0 ? 'var(--expense)' : 'var(--text-hint)',
               }}
             >
-              {balanced ? '✓ Seimbang' : formatIDR(Math.abs(diff))}
+              {balanced ? t('✓ Seimbang', '✓ Balanced') : formatIDR(Math.abs(diff))}
             </div>
           </div>
         </div>
@@ -320,7 +322,7 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
               cursor: 'pointer',
             }}
           >
-            Batal
+            {t('Batal', 'Cancel')}
           </button>
           <button
             type="button"
@@ -338,7 +340,7 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
               transition: 'background 0.15s',
             }}
           >
-            Simpan
+            {t('Simpan', 'Save')}
           </button>
         </div>
       </div>

@@ -4,8 +4,9 @@ import { MOCK_ENTRIES } from './data/mockEntries'
 import { JournalList } from './JournalList'
 import { JournalForm } from './JournalForm'
 import { journalDb } from '../../lib/db'
-import { isElectron } from '../../lib/useDb'
+import { isElectron, isPackagedBuild } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
+import { useTranslation } from '../../lib/i18n'
 
 type View = 'list' | 'form'
 
@@ -21,6 +22,7 @@ function buildNextNumber(entries: JournalEntry[]): string {
 }
 
 export function JournalEntry() {
+  const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
   const [view,    setView]    = useState<View>('list')
   const [entries, setEntries] = useState<JournalEntry[]>([])
@@ -32,11 +34,13 @@ export function JournalEntry() {
       setLoading(false)
       return
     }
-    journalDb.list(activeCompanyId).then(rows => {
+    journalDb.list(activeCompanyId).then(async rows => {
       if (rows.length > 0) {
         setEntries(rows)
+      } else if (await isPackagedBuild()) {
+        setEntries([])
       } else {
-        // seed mock entries on first run
+        // seed mock entries on first run — dev builds only, never a real install
         const entriesToSeed = MOCK_ENTRIES.map(e => ({ ...e, company_id: activeCompanyId }))
         const linesToSeed = MOCK_ENTRIES.flatMap(e => (e.lines ?? []).map(l => ({
           id: l.id, entry_id: e.id, account_id: l.account_id,
@@ -50,7 +54,6 @@ export function JournalEntry() {
     })
   }
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(loadEntries, [activeCompanyId])
 
   async function handleSave(entry: JournalEntry) {
@@ -70,17 +73,20 @@ export function JournalEntry() {
       setView('list')
     } catch (err) {
       console.error('Failed to save journal entry:', err)
-      alert(`Gagal menyimpan entri jurnal: ${err instanceof Error ? err.message : String(err)}`)
+      alert(t(
+        `Gagal menyimpan entri jurnal: ${err instanceof Error ? err.message : String(err)}`,
+        `Failed to save journal entry: ${err instanceof Error ? err.message : String(err)}`
+      ))
     }
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 20px 0' }}>
-        Jurnal Umum
+        {t('Jurnal Umum', 'General Journal')}
       </h1>
       {loading ? (
-        <p style={{ color: 'var(--text-hint)', fontSize: 13 }}>Memuat data…</p>
+        <p style={{ color: 'var(--text-hint)', fontSize: 13 }}>{t('Memuat data…', 'Loading data…')}</p>
       ) : view === 'list' ? (
         <JournalList
           entries={entries}

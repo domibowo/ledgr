@@ -4,11 +4,13 @@ import { useCompanyStore } from '../../store/company.store'
 import { budgetDb, type BudgetGridRow, type BudgetVarianceRow } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
 import { formatIDR } from '../../utils/currency'
+import { useTranslation } from '../../lib/i18n'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 type Tab = 'input' | 'variance'
 
 export function Budget() {
+  const { t } = useTranslation()
   const { activeCompanyId, activeCompany } = useCompanyStore()
   const company = activeCompany()
   const [tab, setTab] = useState<Tab>('input')
@@ -16,29 +18,29 @@ export function Budget() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>Anggaran</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Anggaran', 'Budget')}</h1>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 20px 0' }}>
-        Rencanakan anggaran pendapatan &amp; beban, lalu bandingkan dengan realisasi{company ? ` — ${company.name}` : ''}
+        {t('Rencanakan anggaran pendapatan & beban, lalu bandingkan dengan realisasi', 'Plan your income & expense budget, then compare it against actuals')}{company ? ` — ${company.name}` : ''}
       </p>
 
       {!activeCompanyId ? (
-        <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>Pilih perusahaan terlebih dahulu.</p>
+        <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>{t('Pilih perusahaan terlebih dahulu.', 'Please select a company first.')}</p>
       ) : (
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
             <div style={{ display: 'flex', gap: 4, background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 8, padding: 4 }}>
-              {([{ key: 'input', label: 'Input Anggaran' }, { key: 'variance', label: 'Realisasi vs Anggaran' }] as { key: Tab; label: string }[]).map(t => (
+              {([{ key: 'input', id: 'Input Anggaran', en: 'Budget Input' }, { key: 'variance', id: 'Realisasi vs Anggaran', en: 'Actual vs Budget' }] as { key: Tab; id: string; en: string }[]).map(tb => (
                 <button
-                  key={t.key}
+                  key={tb.key}
                   type="button"
-                  onClick={() => setTab(t.key)}
+                  onClick={() => setTab(tb.key)}
                   style={{
                     padding: '6px 16px', borderRadius: 6, border: 'none', fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                    background: tab === t.key ? 'var(--brand)' : 'transparent',
-                    color: tab === t.key ? '#fff' : 'var(--text-secondary)',
+                    background: tab === tb.key ? 'var(--brand)' : 'transparent',
+                    color: tab === tb.key ? '#fff' : 'var(--text-secondary)',
                   }}
                 >
-                  {t.label}
+                  {t(tb.id, tb.en)}
                 </button>
               ))}
             </div>
@@ -57,6 +59,7 @@ export function Budget() {
 }
 
 function BudgetGrid({ companyId, year }: { companyId: string; year: number }) {
+  const { t } = useTranslation()
   const [rows, setRows] = useState<BudgetGridRow[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -93,8 +96,8 @@ function BudgetGrid({ companyId, year }: { companyId: string; year: number }) {
     textTransform: 'uppercase', background: 'var(--page-bg)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap',
   }
 
-  if (loading) return <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>Memuat…</p>
-  if (rows.length === 0) return <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>Belum ada akun Pendapatan/Beban di Daftar Akun.</p>
+  if (loading) return <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>{t('Memuat…', 'Loading…')}</p>
+  if (rows.length === 0) return <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>{t('Belum ada akun Pendapatan/Beban di Daftar Akun.', 'No Income/Expense accounts in the Chart of Accounts yet.')}</p>
 
   const income = rows.filter(r => r.type === 'INCOME')
   const expense = rows.filter(r => r.type === 'EXPENSE')
@@ -105,15 +108,17 @@ function BudgetGrid({ companyId, year }: { companyId: string; year: number }) {
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
-              <th style={{ ...thStyle, textAlign: 'left', position: 'sticky', left: 0, background: 'var(--page-bg)' }}>Akun</th>
+              <th style={{ ...thStyle, textAlign: 'left', position: 'sticky', left: 0, background: 'var(--page-bg)' }}>{t('Akun', 'Account')}</th>
               {MONTHS.map(m => <th key={m} style={{ ...thStyle, minWidth: 100 }}>{m}</th>)}
             </tr>
           </thead>
           <tbody>
-            {[{ label: 'PENDAPATAN', list: income }, { label: 'BEBAN', list: expense }].map(section => (
+            {[{ label: t('PENDAPATAN', 'INCOME'), list: income }, { label: t('BEBAN', 'EXPENSE'), list: expense }].map(section => (
               <Fragment key={section.label}>
                 <tr>
-                  <td colSpan={13} style={{ padding: '6px 10px', fontSize: 11, fontWeight: 700, color: 'var(--brand)', background: 'var(--brand-light)' }}>{section.label}</td>
+                  <td colSpan={13} style={{ padding: 0, fontSize: 11, fontWeight: 700, color: 'var(--brand)', background: 'var(--brand-light)' }}>
+                    <div style={{ position: 'sticky', left: 0, width: 'fit-content', padding: '6px 10px' }}>{section.label}</div>
+                  </td>
                 </tr>
                 {section.list.map(r => (
                   <tr key={r.account_id} style={{ borderBottom: '1px solid var(--border)' }}>
@@ -147,7 +152,7 @@ function BudgetGrid({ companyId, year }: { companyId: string; year: number }) {
           disabled={saving}
           style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 18px', borderRadius: 8, border: 'none', background: saved ? 'var(--income)' : 'var(--brand)', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', opacity: saving ? 0.7 : 1 }}
         >
-          <Save size={14} /> {saving ? 'Menyimpan…' : saved ? 'Tersimpan ✓' : 'Simpan Anggaran'}
+          <Save size={14} /> {saving ? t('Menyimpan…', 'Saving…') : saved ? t('Tersimpan ✓', 'Saved ✓') : t('Simpan Anggaran', 'Save Budget')}
         </button>
       </div>
     </div>
@@ -155,6 +160,7 @@ function BudgetGrid({ companyId, year }: { companyId: string; year: number }) {
 }
 
 function VarianceReport({ companyId, year }: { companyId: string; year: number }) {
+  const { t } = useTranslation()
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   const [rows, setRows] = useState<BudgetVarianceRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -204,23 +210,23 @@ function VarianceReport({ companyId, year }: { companyId: string; year: number }
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
-              <th style={{ ...thStyle, textAlign: 'left' }}>Akun</th>
-              <th style={thStyle}>Anggaran</th>
-              <th style={thStyle}>Realisasi</th>
-              <th style={thStyle}>Selisih</th>
-              <th style={thStyle}>% Capaian</th>
+              <th style={{ ...thStyle, textAlign: 'left' }}>{t('Akun', 'Account')}</th>
+              <th style={thStyle}>{t('Anggaran', 'Budget')}</th>
+              <th style={thStyle}>{t('Realisasi', 'Actual')}</th>
+              <th style={thStyle}>{t('Selisih', 'Variance')}</th>
+              <th style={thStyle}>{t('% Capaian', '% Achieved')}</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={5} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40 }}>Memuat…</td></tr>
+              <tr><td colSpan={5} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40 }}>{t('Memuat…', 'Loading…')}</td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={5} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40 }}>Belum ada data.</td></tr>
+              <tr><td colSpan={5} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40 }}>{t('Belum ada data.', 'No data yet.')}</td></tr>
             ) : (
               <>
-                <tr><td colSpan={5} style={{ padding: '6px 14px', fontSize: 11, fontWeight: 700, color: 'var(--brand)', background: 'var(--brand-light)' }}>PENDAPATAN</td></tr>
+                <tr><td colSpan={5} style={{ padding: '6px 14px', fontSize: 11, fontWeight: 700, color: 'var(--brand)', background: 'var(--brand-light)' }}>{t('PENDAPATAN', 'INCOME')}</td></tr>
                 {income.map(renderRow)}
-                <tr><td colSpan={5} style={{ padding: '6px 14px', fontSize: 11, fontWeight: 700, color: 'var(--brand)', background: 'var(--brand-light)' }}>BEBAN</td></tr>
+                <tr><td colSpan={5} style={{ padding: '6px 14px', fontSize: 11, fontWeight: 700, color: 'var(--brand)', background: 'var(--brand-light)' }}>{t('BEBAN', 'EXPENSE')}</td></tr>
                 {expense.map(renderRow)}
               </>
             )}

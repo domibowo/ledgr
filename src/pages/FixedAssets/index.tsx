@@ -6,11 +6,13 @@ import { accountDb } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
 import { formatIDR } from '../../utils/currency'
 import { formatDate } from '../../utils/date'
+import { useTranslation } from '../../lib/i18n'
 import type { Account } from '../../types/account.types'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
 export function FixedAssets() {
+  const { t } = useTranslation()
   const { activeCompanyId, activeCompany } = useCompanyStore()
   const company = activeCompany()
   const [assets, setAssets] = useState<FixedAsset[]>([])
@@ -43,7 +45,7 @@ export function FixedAssets() {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Hapus aset ini?')) return
+    if (!confirm(t('Hapus aset ini?', 'Delete this asset?'))) return
     setBusyId(id)
     try {
       await fixedAssetDb.delete(id)
@@ -82,19 +84,19 @@ export function FixedAssets() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>Aset Tetap</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Aset Tetap', 'Fixed Assets')}</h1>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 20px 0' }}>
-        Daftar aset dan penyusutan garis lurus otomatis{company ? ` — ${company.name}` : ''}
+        {t('Daftar aset dan penyusutan garis lurus otomatis', 'Asset list with automatic straight-line depreciation')}{company ? ` — ${company.name}` : ''}
       </p>
 
       {!activeCompanyId ? (
-        <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>Pilih perusahaan terlebih dahulu.</p>
+        <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>{t('Pilih perusahaan terlebih dahulu.', 'Please select a company first.')}</p>
       ) : (
         <>
           {/* Depreciation generator bar */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, padding: 14, marginBottom: 16, flexWrap: 'wrap' }}>
             <Zap size={16} color="var(--brand)" />
-            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Buat Jurnal Penyusutan:</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{t('Buat Jurnal Penyusutan:', 'Generate Depreciation Journal:')}</span>
             <select value={depMonth} onChange={e => setDepMonth(parseInt(e.target.value))} style={{ padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--card-bg)', color: 'var(--text-primary)', fontSize: 13 }}>
               {MONTHS.map((m, i) => <option key={i + 1} value={i + 1}>{m}</option>)}
             </select>
@@ -107,22 +109,22 @@ export function FixedAssets() {
               disabled={generating || assets.length === 0}
               style={{ padding: '7px 16px', borderRadius: 8, border: 'none', background: 'var(--brand)', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', opacity: generating ? 0.7 : 1 }}
             >
-              {generating ? 'Membuat…' : 'Buat Jurnal'}
+              {generating ? t('Membuat…', 'Generating…') : t('Buat Jurnal', 'Generate Journal')}
             </button>
             <button
               type="button"
               onClick={() => setFormOpen(true)}
               style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: 'transparent', border: '1px solid var(--brand)', color: 'var(--brand)', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
             >
-              <PlusCircle size={15} /> Tambah Aset
+              <PlusCircle size={15} /> {t('Tambah Aset', 'Add Asset')}
             </button>
           </div>
 
           {genResult && (
             <div style={{ background: 'var(--income-bg)', border: '1px solid var(--income)', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 12 }}>
-              {genResult.generated.length > 0 && <div style={{ color: 'var(--income)', fontWeight: 600 }}>✓ {genResult.generated.length} jurnal dibuat: {genResult.generated.join(', ')}</div>}
-              {genResult.skipped.length > 0 && <div style={{ color: 'var(--text-hint)', marginTop: 4 }}>Dilewati: {genResult.skipped.join(', ')}</div>}
-              {genResult.generated.length === 0 && genResult.skipped.length === 0 && <div style={{ color: 'var(--text-hint)' }}>Tidak ada aset aktif untuk diproses.</div>}
+              {genResult.generated.length > 0 && <div style={{ color: 'var(--income)', fontWeight: 600 }}>✓ {t(`${genResult.generated.length} jurnal dibuat`, `${genResult.generated.length} journal(s) generated`)}: {genResult.generated.join(', ')}</div>}
+              {genResult.skipped.length > 0 && <div style={{ color: 'var(--text-hint)', marginTop: 4 }}>{t('Dilewati', 'Skipped')}: {genResult.skipped.join(', ')}</div>}
+              {genResult.generated.length === 0 && genResult.skipped.length === 0 && <div style={{ color: 'var(--text-hint)' }}>{t('Tidak ada aset aktif untuk diproses.', 'No active assets to process.')}</div>}
             </div>
           )}
 
@@ -130,20 +132,20 @@ export function FixedAssets() {
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  <th style={thStyle}>Nama Aset</th>
-                  <th style={thStyle}>Tgl Perolehan</th>
-                  <th style={{ ...thStyle, textAlign: 'right' }}>Harga Perolehan</th>
-                  <th style={{ ...thStyle, textAlign: 'right' }}>Akum. Penyusutan</th>
-                  <th style={{ ...thStyle, textAlign: 'right' }}>Nilai Buku</th>
-                  <th style={thStyle}>Status</th>
-                  <th style={{ ...thStyle, textAlign: 'center' }}>Aksi</th>
+                  <th style={thStyle}>{t('Nama Aset', 'Asset Name')}</th>
+                  <th style={thStyle}>{t('Tgl Perolehan', 'Acquisition Date')}</th>
+                  <th style={{ ...thStyle, textAlign: 'right' }}>{t('Harga Perolehan', 'Acquisition Cost')}</th>
+                  <th style={{ ...thStyle, textAlign: 'right' }}>{t('Akum. Penyusutan', 'Accum. Depreciation')}</th>
+                  <th style={{ ...thStyle, textAlign: 'right' }}>{t('Nilai Buku', 'Book Value')}</th>
+                  <th style={thStyle}>{t('Status', 'Status')}</th>
+                  <th style={{ ...thStyle, textAlign: 'center' }}>{t('Aksi', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
-                  <tr><td colSpan={7} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40 }}>Memuat…</td></tr>
+                  <tr><td colSpan={7} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40 }}>{t('Memuat…', 'Loading…')}</td></tr>
                 ) : assets.length === 0 ? (
-                  <tr><td colSpan={7} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40 }}>Belum ada aset terdaftar.</td></tr>
+                  <tr><td colSpan={7} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40 }}>{t('Belum ada aset terdaftar.', 'No assets registered yet.')}</td></tr>
                 ) : (
                   assets.map(a => (
                     <tr key={a.id} style={{ borderBottom: '1px solid var(--border)', opacity: a.is_active ? 1 : 0.5 }}>
@@ -157,19 +159,19 @@ export function FixedAssets() {
                       <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 600 }}>{formatIDR(a.bookValue)}</td>
                       <td style={tdStyle}>
                         {a.fullyDepreciated ? (
-                          <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 700, background: 'var(--border)', color: 'var(--text-secondary)' }}>Lunas Susut</span>
+                          <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 700, background: 'var(--border)', color: 'var(--text-secondary)' }}>{t('Lunas Susut', 'Fully Depreciated')}</span>
                         ) : a.is_active ? (
-                          <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 700, background: 'var(--income-bg)', color: 'var(--income)' }}>Aktif</span>
+                          <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 700, background: 'var(--income-bg)', color: 'var(--income)' }}>{t('Aktif', 'Active')}</span>
                         ) : (
-                          <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 700, background: 'var(--pending-bg)', color: 'var(--pending)' }}>Nonaktif</span>
+                          <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 700, background: 'var(--pending-bg)', color: 'var(--pending)' }}>{t('Nonaktif', 'Inactive')}</span>
                         )}
                       </td>
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
                         <div style={{ display: 'inline-flex', gap: 4 }}>
-                          <button type="button" onClick={() => handleToggle(a.id, a.is_active)} disabled={busyId === a.id} title={a.is_active ? 'Nonaktifkan' : 'Aktifkan'} style={iconBtnStyle}>
+                          <button type="button" onClick={() => handleToggle(a.id, a.is_active)} disabled={busyId === a.id} title={a.is_active ? t('Nonaktifkan', 'Deactivate') : t('Aktifkan', 'Activate')} style={iconBtnStyle}>
                             <Power size={13} />
                           </button>
-                          <button type="button" onClick={() => handleDelete(a.id)} disabled={busyId === a.id} title="Hapus" style={iconBtnStyle}>
+                          <button type="button" onClick={() => handleDelete(a.id)} disabled={busyId === a.id} title={t('Hapus', 'Delete')} style={iconBtnStyle}>
                             <Trash2 size={13} />
                           </button>
                         </div>
@@ -198,6 +200,7 @@ export function FixedAssets() {
 function AssetFormModal({ companyId, accounts, onClose, onSaved }: {
   companyId: string; accounts: Account[]; onClose: () => void; onSaved: () => void
 }) {
+  const { t } = useTranslation()
   const [name, setName] = useState('')
   const [category, setCategory] = useState('')
   const [assetAccountId, setAssetAccountId] = useState('')
@@ -245,56 +248,56 @@ function AssetFormModal({ companyId, accounts, onClose, onSaved }: {
     <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
       <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 12, width: 480, maxHeight: '85vh', overflowY: 'auto', padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>Tambah Aset Tetap</h2>
+          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>{t('Tambah Aset Tetap', 'Add Fixed Asset')}</h2>
           <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', padding: 4 }}><X size={18} /></button>
         </div>
 
         <div>
-          <label style={labelStyle}>Nama Aset *</label>
-          <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Mobil Operasional" style={inputStyle} />
+          <label style={labelStyle}>{t('Nama Aset *', 'Asset Name *')}</label>
+          <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder={t('Mobil Operasional', 'Operational Vehicle')} style={inputStyle} />
         </div>
         <div>
-          <label style={labelStyle}>Kategori</label>
-          <input type="text" value={category} onChange={e => setCategory(e.target.value)} placeholder="Kendaraan (opsional)" style={inputStyle} />
+          <label style={labelStyle}>{t('Kategori', 'Category')}</label>
+          <input type="text" value={category} onChange={e => setCategory(e.target.value)} placeholder={t('Kendaraan (opsional)', 'Vehicle (optional)')} style={inputStyle} />
         </div>
         <div>
-          <label style={labelStyle}>Akun Aset *</label>
+          <label style={labelStyle}>{t('Akun Aset *', 'Asset Account *')}</label>
           <select value={assetAccountId} onChange={e => setAssetAccountId(e.target.value)} style={inputStyle}>
-            <option value="">Pilih akun...</option>
+            <option value="">{t('Pilih akun...', 'Select account...')}</option>
             {assetAccounts.map(a => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
           </select>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>
-            <label style={labelStyle}>Akun Beban Penyusutan *</label>
+            <label style={labelStyle}>{t('Akun Beban Penyusutan *', 'Depreciation Expense Account *')}</label>
             <select value={deprAccountId} onChange={e => setDeprAccountId(e.target.value)} style={inputStyle}>
-              <option value="">Pilih akun...</option>
+              <option value="">{t('Pilih akun...', 'Select account...')}</option>
               {expenseAccounts.map(a => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
             </select>
           </div>
           <div>
-            <label style={labelStyle}>Akun Akum. Penyusutan *</label>
+            <label style={labelStyle}>{t('Akun Akum. Penyusutan *', 'Accum. Depreciation Account *')}</label>
             <select value={accumAccountId} onChange={e => setAccumAccountId(e.target.value)} style={inputStyle}>
-              <option value="">Pilih akun...</option>
+              <option value="">{t('Pilih akun...', 'Select account...')}</option>
               {assetAccounts.map(a => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
             </select>
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>
-            <label style={labelStyle}>Tanggal Perolehan *</label>
+            <label style={labelStyle}>{t('Tanggal Perolehan *', 'Acquisition Date *')}</label>
             <input type="date" value={acquisitionDate} onChange={e => setAcquisitionDate(e.target.value)} style={inputStyle} />
           </div>
           <div>
-            <label style={labelStyle}>Umur Ekonomis (bulan) *</label>
+            <label style={labelStyle}>{t('Umur Ekonomis (bulan) *', 'Useful Life (months) *')}</label>
             <input type="number" value={usefulLife} onChange={e => setUsefulLife(e.target.value)} style={inputStyle} />
           </div>
           <div>
-            <label style={labelStyle}>Harga Perolehan (Rp) *</label>
+            <label style={labelStyle}>{t('Harga Perolehan (Rp) *', 'Acquisition Cost (Rp) *')}</label>
             <input type="number" value={cost} onChange={e => setCost(e.target.value)} style={inputStyle} />
           </div>
           <div>
-            <label style={labelStyle}>Nilai Residu (Rp)</label>
+            <label style={labelStyle}>{t('Nilai Residu (Rp)', 'Salvage Value (Rp)')}</label>
             <input type="number" value={salvage} onChange={e => setSalvage(e.target.value)} style={inputStyle} />
           </div>
         </div>
@@ -302,9 +305,9 @@ function AssetFormModal({ companyId, accounts, onClose, onSaved }: {
         {error && <div style={{ fontSize: 12, color: 'var(--expense)', padding: '8px 10px', background: 'var(--expense-bg)', borderRadius: 6 }}>{error}</div>}
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button type="button" onClick={onClose} style={{ padding: '8px 20px', border: '1px solid var(--border)', borderRadius: 7, background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
+          <button type="button" onClick={onClose} style={{ padding: '8px 20px', border: '1px solid var(--border)', borderRadius: 7, background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>{t('Batal', 'Cancel')}</button>
           <button type="button" onClick={handleSave} disabled={!canSave || saving} style={{ padding: '8px 20px', border: 'none', borderRadius: 7, background: canSave ? 'var(--brand)' : 'var(--border)', color: canSave ? '#fff' : 'var(--text-hint)', fontSize: 13, fontWeight: 600, cursor: canSave ? 'pointer' : 'not-allowed' }}>
-            {saving ? 'Menyimpan…' : 'Simpan'}
+            {saving ? t('Menyimpan…', 'Saving…') : t('Simpan', 'Save')}
           </button>
         </div>
       </div>

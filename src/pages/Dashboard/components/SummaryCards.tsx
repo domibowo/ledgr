@@ -1,5 +1,6 @@
 import { TrendingUp, TrendingDown, Receipt, Wallet } from 'lucide-react'
 import { formatIDR } from '../../../utils/currency'
+import { useTranslation } from '../../../lib/i18n'
 
 interface Props {
   income: number
@@ -23,6 +24,7 @@ interface CardProps {
 }
 
 function StatCard({ label, value, format = 'currency', icon, color, bg, trend }: CardProps) {
+  const { t } = useTranslation()
   return (
     <div style={{
       background: 'var(--card-bg)',
@@ -53,7 +55,7 @@ function StatCard({ label, value, format = 'currency', icon, color, bg, trend }:
       </div>
       {trend !== undefined && trend !== null && (
         <div style={{ fontSize: 12, color: trend >= 0 ? 'var(--income)' : 'var(--expense)', fontWeight: 500 }}>
-          {trend >= 0 ? '↑' : '↓'} {Math.abs(trend)}% vs periode lalu
+          {trend >= 0 ? '↑' : '↓'} {Math.abs(trend)}% {t('vs periode lalu', 'vs last period')}
         </div>
       )}
     </div>
@@ -61,10 +63,11 @@ function StatCard({ label, value, format = 'currency', icon, color, bg, trend }:
 }
 
 export function SummaryCards({ income, expense, transactionCount, netProfit, incomeTrend, expenseTrend, netProfitTrend, transactionTrend }: Props) {
+  const { t } = useTranslation()
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
       <StatCard
-        label="Total Pendapatan"
+        label={t('Total Pendapatan', 'Total Income')}
         value={income}
         icon={<TrendingUp size={20} />}
         color="var(--income)"
@@ -72,7 +75,7 @@ export function SummaryCards({ income, expense, transactionCount, netProfit, inc
         trend={incomeTrend}
       />
       <StatCard
-        label="Total Pengeluaran"
+        label={t('Total Pengeluaran', 'Total Expense')}
         value={expense}
         icon={<TrendingDown size={20} />}
         color="var(--expense)"
@@ -80,7 +83,7 @@ export function SummaryCards({ income, expense, transactionCount, netProfit, inc
         trend={expenseTrend}
       />
       <StatCard
-        label="Jumlah Transaksi"
+        label={t('Jumlah Transaksi', 'Transaction Count')}
         value={transactionCount}
         format="number"
         icon={<Receipt size={20} />}
@@ -89,7 +92,7 @@ export function SummaryCards({ income, expense, transactionCount, netProfit, inc
         trend={transactionTrend}
       />
       <StatCard
-        label="Laba Bersih"
+        label={t('Laba Bersih', 'Net Profit')}
         value={netProfit}
         icon={<Wallet size={20} />}
         color={netProfit >= 0 ? 'var(--income)' : 'var(--expense)'}

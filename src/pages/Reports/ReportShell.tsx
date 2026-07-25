@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Download } from 'lucide-react'
+import { useTranslation } from '../../lib/i18n'
 
 type Props = {
   title: string
@@ -55,10 +56,11 @@ export const grandTotalStyle: React.CSSProperties = {
 
 export function ReportShell({ title, period, children, onExport }: Props) {
   const [exporting, setExporting] = useState(false)
+  const { t } = useTranslation()
 
   async function handleClick() {
     if (!onExport) {
-      alert('Ekspor tidak tersedia — pilih perusahaan aktif terlebih dahulu.')
+      alert(t('Ekspor tidak tersedia — pilih perusahaan aktif terlebih dahulu.', 'Export not available — select an active company first.'))
       return
     }
     setExporting(true)
@@ -66,7 +68,7 @@ export function ReportShell({ title, period, children, onExport }: Props) {
       const result = await onExport()
       if (!result.ok) return // user canceled the save dialog
     } catch (err) {
-      alert(`Gagal mengekspor laporan: ${err instanceof Error ? err.message : String(err)}`)
+      alert(`${t('Gagal mengekspor laporan', 'Failed to export report')}: ${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setExporting(false)
     }
@@ -86,7 +88,7 @@ export function ReportShell({ title, period, children, onExport }: Props) {
           style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', border: '1px solid var(--border)', borderRadius: 7, background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 12, fontWeight: 600, cursor: exporting ? 'wait' : 'pointer', opacity: exporting ? 0.7 : 1 }}
         >
           <Download size={13} />
-          {exporting ? 'Mengekspor…' : 'Export Excel'}
+          {exporting ? t('Mengekspor…', 'Exporting…') : t('Export Excel', 'Export Excel')}
         </button>
       </div>
       {children}

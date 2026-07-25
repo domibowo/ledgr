@@ -3,6 +3,7 @@ import { X, MousePointerClick, ArrowRight } from 'lucide-react'
 import type { ImportMode, RawRow, MappedRow } from './index'
 import type { FieldConfidence } from './heuristics'
 import { mapRawRowsToMappedRows, toStr } from './mapRows'
+import { useTranslation } from '../../lib/i18n'
 
 // 'sourceFile' is an internal bookkeeping field set during batch assembly, not
 // something a user maps to a spreadsheet column.
@@ -18,17 +19,17 @@ type Props = {
   onConfirm:          (rows: MappedRow[], mapping: Record<JournalField, string>, jumlahCol: string) => void
 }
 
-type FieldDef = { key: JournalField; label: string; required: boolean; hint: string }
+type FieldDef = { key: JournalField; id: string; en: string; required: boolean; hintId: string; hintEn: string }
 
 const JOURNAL_FIELDS: FieldDef[] = [
-  { key: 'date',         label: 'Tanggal',    required: true,  hint: 'Tanggal transaksi (dd/mm/yyyy)'   },
-  { key: 'entry_number', label: 'No. Jurnal', required: false, hint: 'Nomor atau kode jurnal'            },
-  { key: 'description',  label: 'Keterangan', required: true,  hint: 'Narasi / deskripsi transaksi'     },
-  { key: 'account_code', label: 'Kode Akun',  required: false, hint: 'Kode perkiraan (mis. 1-1100)'     },
-  { key: 'account_name', label: 'Nama Akun',  required: true,  hint: 'Nama akun / perkiraan'            },
-  { key: 'debit',        label: 'Debit',      required: true,  hint: 'Jumlah debit (angka)'             },
-  { key: 'credit',       label: 'Kredit',     required: true,  hint: 'Jumlah kredit (angka)'            },
-  { key: 'reference',    label: 'Referensi',  required: false, hint: 'No. faktur / bukti / referensi'   },
+  { key: 'date',         id: 'Tanggal',    en: 'Date',        required: true,  hintId: 'Tanggal transaksi (dd/mm/yyyy)', hintEn: 'Transaction date (dd/mm/yyyy)' },
+  { key: 'entry_number', id: 'No. Jurnal', en: 'Entry No.',   required: false, hintId: 'Nomor atau kode jurnal',         hintEn: 'Journal entry number or code' },
+  { key: 'description',  id: 'Keterangan', en: 'Description', required: true,  hintId: 'Narasi / deskripsi transaksi',   hintEn: 'Transaction narrative / description' },
+  { key: 'account_code', id: 'Kode Akun',  en: 'Account Code',required: false, hintId: 'Kode perkiraan (mis. 1-1100)',   hintEn: 'Account code (e.g. 1-1100)' },
+  { key: 'account_name', id: 'Nama Akun',  en: 'Account Name',required: true,  hintId: 'Nama akun / perkiraan',          hintEn: 'Account name' },
+  { key: 'debit',        id: 'Debit',      en: 'Debit',       required: true,  hintId: 'Jumlah debit (angka)',           hintEn: 'Debit amount (number)' },
+  { key: 'credit',       id: 'Kredit',     en: 'Credit',      required: true,  hintId: 'Jumlah kredit (angka)',          hintEn: 'Credit amount (number)' },
+  { key: 'reference',    id: 'Referensi',  en: 'Reference',   required: false, hintId: 'No. faktur / bukti / referensi', hintEn: 'Invoice / receipt / reference no.' },
 ]
 
 function sampleValues(header: string, rawRows: RawRow[]): string[] {
@@ -39,10 +40,14 @@ function sampleValues(header: string, rawRows: RawRow[]): string[] {
 }
 
 export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confidence, suggestedJumlahCol, onConfirm }: Props) {
+  const { t } = useTranslation()
   const [mapping, setMapping]       = useState<Record<JournalField, string>>(initialMapping)
   const [jumlahCol, setJumlahCol]   = useState<string>(suggestedJumlahCol ?? '')
   const [selectedCol, setSelectedCol] = useState<string | null>(null)
-  const [errors, setErrors]         = useState<string[]>([])
+  // Each error carries its translated display message plus the field key it
+  // applies to, so the UI can highlight the right slot without doing
+  // language-dependent substring matching on the (now-translated) message.
+  const [errors, setErrors]         = useState<{ key: JournalField | '_jumlah'; message: string }[]>([])
 
   // Which field is each header currently mapped to? (includes virtual jumlah slot)
   const headerToField = Object.fromEntries(
@@ -94,14 +99,14 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
   // debit+credit are satisfied if either both are mapped, or a jumlah column is set
   const amountsSatisfied = (!!mapping.debit && !!mapping.credit) || !!jumlahCol
 
-  function validate(): string[] {
-    const errs: string[] = []
+  function validate(): { key: JournalField | '_jumlah'; message: string }[] {
+    const errs: { key: JournalField | '_jumlah'; message: string }[] = []
     for (const f of JOURNAL_FIELDS) {
       if (!f.required) continue
       if (f.key === 'debit' || f.key === 'credit') continue  // handled by amountsSatisfied
-      if (!mapping[f.key]) errs.push(`"${f.label}" wajib dipetakan`)
+      if (!mapping[f.key]) errs.push({ key: f.key, message: t(`"${f.id}" wajib dipetakan`, `"${f.en}" must be mapped`) })
     }
-    if (!amountsSatisfied) errs.push('"Debit & Kredit" atau "Jumlah (±)" wajib dipetakan')
+    if (!amountsSatisfied) errs.push({ key: '_jumlah', message: t('"Debit & Kredit" atau "Jumlah (±)" wajib dipetakan', '"Debit & Credit" or "Amount (±)" must be mapped') })
     return errs
   }
 
@@ -128,8 +133,8 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
           <div style={{ height: '100%', width: `${(mappedCount / totalSlots) * 100}%`, background: allRequiredOk ? 'var(--income)' : 'var(--brand)', borderRadius: 99, transition: 'width 0.2s' }} />
         </div>
         <span style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 600, whiteSpace: 'nowrap' }}>
-          {mappedCount}/{totalSlots} kolom dipetakan
-          {allRequiredOk && <span style={{ color: 'var(--income)', marginLeft: 6 }}>✓ Wajib lengkap</span>}
+          {t(`${mappedCount}/${totalSlots} kolom dipetakan`, `${mappedCount}/${totalSlots} columns mapped`)}
+          {allRequiredOk && <span style={{ color: 'var(--income)', marginLeft: 6 }}>✓ {t('Wajib lengkap', 'Required fields complete')}</span>}
         </span>
       </div>
 
@@ -138,7 +143,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', background: 'var(--brand-light)', border: '1px solid var(--brand)', borderRadius: 8 }}>
           <MousePointerClick size={14} color="var(--brand)" />
           <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--brand)' }}>
-            Kolom <strong>"{selectedCol}"</strong> dipilih — klik field tujuan di kanan untuk memetakan
+            {t('Kolom', 'Column')} <strong>"{selectedCol}"</strong> {t('dipilih — klik field tujuan di kanan untuk memetakan', 'selected — click the target field on the right to map it')}
           </span>
           <button type="button" onClick={() => setSelectedCol(null)} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--brand)', display: 'flex', alignItems: 'center' }}>
             <X size={14} />
@@ -148,7 +153,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', background: 'var(--page-bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
           <MousePointerClick size={14} color="var(--text-hint)" />
           <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            Klik kolom dari file di kiri, lalu klik field tujuan di kanan untuk memetakan.
+            {t('Klik kolom dari file di kiri, lalu klik field tujuan di kanan untuk memetakan.', 'Click a column from the file on the left, then click the target field on the right to map it.')}
           </span>
         </div>
       )}
@@ -159,7 +164,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
         {/* LEFT — source columns */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Kolom dari File ({headers.length})
+            {t(`Kolom dari File (${headers.length})`, `Columns from File (${headers.length})`)}
           </p>
           {headers.map(h => {
             const isSelected  = selectedCol === h
@@ -190,7 +195,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
                   </span>
                   {mappedField && (
                     <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 6, background: 'var(--income)', color: '#fff' }}>
-                      → {isJumlah ? 'Jumlah (±)' : (fieldDef?.label ?? mappedField)}
+                      → {isJumlah ? t('Jumlah (±)', 'Amount (±)') : (fieldDef ? t(fieldDef.id, fieldDef.en) : mappedField)}
                     </span>
                   )}
                 </div>
@@ -216,13 +221,13 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
         {/* RIGHT — target fields */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <p style={{ margin: 0, fontSize: 11, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Field Ledgr
+            {t('Field Ledgr', 'Ledgr Fields')}
           </p>
           {JOURNAL_FIELDS.map(f => {
             const mapped  = mapping[f.key]
             const conf    = confidence[f.key]
             const isEmpty = !mapped
-            const isError = errors.some(e => e.includes(f.label))
+            const isError = errors.some(e => e.key === f.key)
             const canAssign = !!selectedCol
 
             // Debit/credit are "satisfied" if jumlah col is set
@@ -254,7 +259,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', flex: 1 }}>
-                    {f.label}
+                    {t(f.id, f.en)}
                     {f.required && !satisfiedByJumlah && <span style={{ color: 'var(--expense)', marginLeft: 2 }}>*</span>}
                   </span>
                   {/* Confidence badge only when unmapped */}
@@ -264,14 +269,14 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
                       color: conf === 'auto' ? 'var(--income)' : 'var(--pending)',
                       background: conf === 'auto' ? 'var(--income-bg)' : 'var(--pending-bg)',
                     }}>
-                      {conf === 'auto' ? 'Auto' : 'Parsial'}
+                      {conf === 'auto' ? t('Auto', 'Auto') : t('Parsial', 'Partial')}
                     </span>
                   )}
                 </div>
 
                 {satisfiedByJumlah && !mapped ? (
                   <span style={{ fontSize: 11, color: 'var(--income)', fontStyle: 'italic' }}>
-                    Dihitung dari kolom Jumlah (±)
+                    {t('Dihitung dari kolom Jumlah (±)', 'Calculated from the Amount (±) column')}
                   </span>
                 ) : mapped ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -281,7 +286,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
                     <button
                       type="button"
                       onClick={e => unassignField(f.key, e)}
-                      title="Hapus pemetaan"
+                      title={t('Hapus pemetaan', 'Remove mapping')}
                       style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', display: 'flex', alignItems: 'center', padding: 2, borderRadius: 4 }}
                     >
                       <X size={12} />
@@ -289,7 +294,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
                   </div>
                 ) : (
                   <span style={{ fontSize: 11, color: canAssign ? 'var(--brand)' : 'var(--text-hint)', fontStyle: canAssign ? 'normal' : 'italic' }}>
-                    {canAssign ? `Klik untuk petakan "${selectedCol}"` : f.hint}
+                    {canAssign ? t(`Klik untuk petakan "${selectedCol}"`, `Click to map "${selectedCol}"`) : t(f.hintId, f.hintEn)}
                   </span>
                 )}
               </div>
@@ -298,8 +303,9 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
 
           {/* Jumlah (±) virtual slot — alternative to separate debit/credit columns */}
           {(() => {
+            const jumlahLabel = t('Jumlah (±)', 'Amount (±)')
             const canAssign  = !!selectedCol
-            const isError    = errors.some(e => e.includes('Jumlah'))
+            const isError    = errors.some(e => e.key === '_jumlah')
             const hasDirect  = !!mapping.debit && !!mapping.credit
             let borderColor  = 'var(--border)'
             let bg           = 'var(--card-bg)'
@@ -321,12 +327,12 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', flex: 1 }}>
-                    Jumlah (±)
+                    {jumlahLabel}
                     {!hasDirect && <span style={{ color: 'var(--expense)', marginLeft: 2 }}>*</span>}
                   </span>
                   {suggestedJumlahCol && !jumlahCol && (
                     <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 6px', borderRadius: 6, color: 'var(--pending)', background: 'var(--pending-bg)' }}>
-                      Saran
+                      {t('Saran', 'Suggested')}
                     </span>
                   )}
                 </div>
@@ -336,7 +342,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
                     <button
                       type="button"
                       onClick={e => unassignField('_jumlah', e)}
-                      title="Hapus pemetaan"
+                      title={t('Hapus pemetaan', 'Remove mapping')}
                       style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', display: 'flex', alignItems: 'center', padding: 2, borderRadius: 4 }}
                     >
                       <X size={12} />
@@ -344,11 +350,11 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
                   </div>
                 ) : hasDirect ? (
                   <span style={{ fontSize: 11, color: 'var(--text-hint)', fontStyle: 'italic' }}>
-                    Tidak diperlukan (Debit & Kredit sudah dipetakan)
+                    {t('Tidak diperlukan (Debit & Kredit sudah dipetakan)', 'Not needed (Debit & Credit already mapped)')}
                   </span>
                 ) : (
                   <span style={{ fontSize: 11, color: canAssign ? 'var(--brand)' : 'var(--text-hint)', fontStyle: canAssign ? 'normal' : 'italic' }}>
-                    {canAssign ? `Klik untuk petakan "${selectedCol}"` : 'Kolom jumlah bertanda ±  (positif=debit, negatif=kredit) — alternatif kolom Debit/Kredit terpisah'}
+                    {canAssign ? t(`Klik untuk petakan "${selectedCol}"`, `Click to map "${selectedCol}"`) : t('Kolom jumlah bertanda ±  (positif=debit, negatif=kredit) — alternatif kolom Debit/Kredit terpisah', 'A signed amount column ± (positive=debit, negative=credit) — an alternative to separate Debit/Credit columns')}
                   </span>
                 )}
               </div>
@@ -361,7 +367,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
       {mappedCount > 0 && (
         <div>
           <p style={{ margin: '0 0 8px', fontSize: 11, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Preview hasil pemetaan (3 baris)
+            {t('Preview hasil pemetaan (3 baris)', 'Mapping result preview (3 rows)')}
           </p>
           <div style={{ overflowX: 'auto', borderRadius: 8, border: '1px solid var(--border)' }}>
             <table style={{ borderCollapse: 'collapse', fontSize: 11, width: '100%' }}>
@@ -369,7 +375,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
                 <tr style={{ background: 'var(--page-bg)' }}>
                   {JOURNAL_FIELDS.filter(f => mapping[f.key]).map(f => (
                     <th key={f.key} style={{ padding: '6px 10px', textAlign: 'left', fontWeight: 700, color: 'var(--text-hint)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }}>
-                      {f.label}
+                      {t(f.id, f.en)}
                     </th>
                   ))}
                 </tr>
@@ -393,7 +399,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
       {errors.length > 0 && (
         <div style={{ padding: '10px 14px', background: 'var(--expense-bg)', border: '1px solid var(--expense)', borderRadius: 8 }}>
           {errors.map((e, i) => (
-            <p key={i} style={{ margin: 0, fontSize: 12, color: 'var(--expense)', fontWeight: 600 }}>{e}</p>
+            <p key={i} style={{ margin: 0, fontSize: 12, color: 'var(--expense)', fontWeight: 600 }}>{e.message}</p>
           ))}
         </div>
       )}
@@ -410,7 +416,7 @@ export function ColumnMapper({ headers, rawRows, mapping: initialMapping, confid
             cursor: allRequiredOk ? 'pointer' : 'not-allowed',
           }}
         >
-          Lanjut ke Preview →
+          {t('Lanjut ke Preview →', 'Continue to Preview →')}
         </button>
       </div>
     </div>

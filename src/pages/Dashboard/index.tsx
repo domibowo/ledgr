@@ -4,15 +4,16 @@ import { IncomeExpenseChart } from './components/IncomeExpenseChart'
 import { RecentTransactions } from './components/RecentTransactions'
 import { useCompanyStore } from '../../store/company.store'
 import { useQuery, isElectron } from '../../lib/useDb'
+import { useTranslation } from '../../lib/i18n'
 import { dashboardDb } from '../../lib/db'
 import { MOCK_DASHBOARD_SUMMARY, MOCK_DASHBOARD_CHART, MOCK_DASHBOARD_RECENT } from './data/mockDashboardData'
 
 export type DateRange = 'month' | 'quarter' | 'year'
 
-const RANGES: { label: string; value: DateRange }[] = [
-  { label: 'Bulan Ini', value: 'month' },
-  { label: 'Kuartal Ini', value: 'quarter' },
-  { label: 'Tahun Ini', value: 'year' },
+const RANGES: { id: string; en: string; value: DateRange }[] = [
+  { id: 'Bulan Ini', en: 'This Month', value: 'month' },
+  { id: 'Kuartal Ini', en: 'This Quarter', value: 'quarter' },
+  { id: 'Tahun Ini', en: 'This Year', value: 'year' },
 ]
 
 const ZERO_SUMMARY = {
@@ -22,6 +23,7 @@ const ZERO_SUMMARY = {
 
 export function Dashboard() {
   const [range, setRange] = useState<DateRange>('month')
+  const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
   const connected = isElectron && !!activeCompanyId
 
@@ -42,9 +44,9 @@ export function Dashboard() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Dashboard</h1>
+          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>{t('Dashboard', 'Dashboard')}</h1>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>
-            Ringkasan keuangan perusahaan Anda
+            {t('Ringkasan keuangan perusahaan Anda', 'Your company financial summary')}
           </p>
         </div>
         <div style={{
@@ -63,7 +65,7 @@ export function Dashboard() {
                 transition: 'all 0.15s',
               }}
             >
-              {r.label}
+              {t(r.id, r.en)}
             </button>
           ))}
         </div>
@@ -75,8 +77,8 @@ export function Dashboard() {
           padding: '10px 14px', fontSize: 12.5, color: 'var(--pending)',
         }}>
           {isElectron
-            ? 'Belum ada perusahaan aktif — data contoh ditampilkan. Pilih perusahaan untuk melihat data sebenarnya.'
-            : 'Data contoh — jalankan aplikasi di Electron untuk melihat data sebenarnya.'}
+            ? t('Belum ada perusahaan aktif — data contoh ditampilkan. Pilih perusahaan untuk melihat data sebenarnya.', 'No active company yet — sample data is shown. Select a company to see real data.')
+            : t('Data contoh — jalankan aplikasi di Electron untuk melihat data sebenarnya.', 'Sample data — run the app in Electron to see real data.')}
         </div>
       )}
 
@@ -89,17 +91,17 @@ export function Dashboard() {
           borderRadius: 12, padding: '20px 24px',
         }}>
           <h2 style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 16 }}>
-            Aksi Cepat
+            {t('Aksi Cepat', 'Quick Actions')}
           </h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {[
-              { label: 'Buat Jurnal Baru', to: '/journal', color: 'var(--brand)' },
-              { label: 'Lihat Laporan L/R', to: '/reports', color: 'var(--brand-mid)' },
-              { label: 'Import dari Excel', to: '/import', color: 'var(--pending)' },
-              { label: 'Kelola Perusahaan', to: '/companies', color: 'var(--income)' },
+              { id: 'Buat Jurnal Baru', en: 'New Journal Entry', to: '/journal', color: 'var(--brand)' },
+              { id: 'Lihat Laporan L/R', en: 'View P/L Report', to: '/reports', color: 'var(--brand-mid)' },
+              { id: 'Import dari Excel', en: 'Import from Excel', to: '/import', color: 'var(--pending)' },
+              { id: 'Kelola Perusahaan', en: 'Manage Companies', to: '/companies', color: 'var(--income)' },
             ].map((a) => (
               <a
-                key={a.label}
+                key={a.id}
                 href={a.to}
                 style={{
                   display: 'block', padding: '10px 14px', borderRadius: 8,
@@ -109,7 +111,7 @@ export function Dashboard() {
                   textDecoration: 'none', transition: 'all 0.15s',
                 }}
               >
-                {a.label} →
+                {t(a.id, a.en)} →
               </a>
             ))}
           </div>

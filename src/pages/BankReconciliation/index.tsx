@@ -6,6 +6,7 @@ import { bankReconDb, type CashAccount, type BankReconSummary } from '../../lib/
 import { isElectron } from '../../lib/useDb'
 import { formatIDR } from '../../utils/currency'
 import { formatDate } from '../../utils/date'
+import { useTranslation } from '../../lib/i18n'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
@@ -43,6 +44,7 @@ function toAmount(v: unknown): number {
 }
 
 export function BankReconciliation() {
+  const { t } = useTranslation()
   const { activeCompanyId, activeCompany } = useCompanyStore()
   const company = activeCompany()
   const [cashAccounts, setCashAccounts] = useState<CashAccount[]>([])
@@ -85,7 +87,7 @@ export function BankReconciliation() {
         const wb = XLSX.read(data, { type: 'array' })
         const ws = wb.Sheets[wb.SheetNames[0]]
         const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1 })
-        if (rows.length < 2) { setMessage('File kosong atau tidak terbaca.'); return }
+        if (rows.length < 2) { setMessage(t('File kosong atau tidak terbaca.', 'File is empty or unreadable.')); return }
 
         const headers = (rows[0] as unknown[]).map(h => String(h ?? ''))
         const dateCol = findCol(headers, ['tanggal', 'date', 'tgl'])
@@ -100,11 +102,11 @@ export function BankReconciliation() {
           .filter(r => r[dCol] !== undefined && r[dCol] !== '')
           .map(r => ({ date: toDateStr(r[dCol]), description: String(r[eCol] ?? ''), amount: toAmount(r[aCol]) }))
 
-        if (lines.length === 0) { setMessage('Tidak ada baris data yang bisa dibaca.'); return }
+        if (lines.length === 0) { setMessage(t('Tidak ada baris data yang bisa dibaca.', 'No readable data rows found.')); return }
 
         setBusy(true)
         await bankReconDb.importStatement(activeCompanyId, accountId, lines)
-        setMessage(`${lines.length} baris rekening koran berhasil diimpor.`)
+        setMessage(t(`${lines.length} baris rekening koran berhasil diimpor.`, `${lines.length} bank statement rows imported successfully.`))
         loadSummary()
       } catch (err) {
         setMessage(err instanceof Error ? err.message : String(err))
@@ -121,7 +123,7 @@ export function BankReconciliation() {
     setBusy(true)
     try {
       const res = await bankReconDb.autoMatch(activeCompanyId, accountId)
-      setMessage(`${res.matchedCount} baris berhasil dicocokkan otomatis.`)
+      setMessage(t(`${res.matchedCount} baris berhasil dicocokkan otomatis.`, `${res.matchedCount} rows matched automatically.`))
       loadSummary()
     } finally {
       setBusy(false)
@@ -143,7 +145,7 @@ export function BankReconciliation() {
 
   async function handleClear() {
     if (!activeCompanyId || !accountId) return
-    if (!confirm('Hapus semua data rekening koran yang sudah diimpor untuk akun ini?')) return
+    if (!confirm(t('Hapus semua data rekening koran yang sudah diimpor untuk akun ini?', 'Delete all imported bank statement data for this account?'))) return
     setBusy(true)
     try {
       await bankReconDb.clear(activeCompanyId, accountId)
@@ -161,16 +163,16 @@ export function BankReconciliation() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>Rekonsiliasi Bank</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Rekonsiliasi Bank', 'Bank Reconciliation')}</h1>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 20px 0' }}>
-        Cocokkan mutasi rekening koran dengan catatan Kas/Bank di jurnal{company ? ` — ${company.name}` : ''}
+        {t('Cocokkan mutasi rekening koran dengan catatan Kas/Bank di jurnal', 'Match bank statement transactions with Cash/Bank records in the journal')}{company ? ` — ${company.name}` : ''}
       </p>
 
       {!activeCompanyId ? (
-        <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>Pilih perusahaan terlebih dahulu.</p>
+        <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>{t('Pilih perusahaan terlebih dahulu.', 'Please select a company first.')}</p>
       ) : cashAccounts.length === 0 ? (
         <div style={{ padding: '10px 14px', background: 'var(--pending-bg)', border: '1px solid var(--pending)', borderRadius: 8, fontSize: 12.5, color: 'var(--pending)' }}>
-          ⚠ Belum ada akun yang ditandai Kas &amp; Bank — atur di Daftar Akun (Buku Besar → Daftar Akun → Edit Akun → Klasifikasi Khusus) agar rekonsiliasi bisa dipakai.
+          ⚠ {t('Belum ada akun yang ditandai Kas & Bank — atur di Daftar Akun (Buku Besar → Daftar Akun → Edit Akun → Klasifikasi Khusus) agar rekonsiliasi bisa dipakai.', 'No account is marked as Cash & Bank yet — set it in Chart of Accounts (General Ledger → Chart of Accounts → Edit Account → Special Classification) so reconciliation can be used.')}
         </div>
       ) : (
         <>
@@ -186,16 +188,16 @@ export function BankReconciliation() {
             </select>
 
             <button type="button" onClick={() => inputRef.current?.click()} disabled={busy} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
-              <Upload size={13} /> Import Rekening Koran
+              <Upload size={13} /> {t('Import Rekening Koran', 'Import Bank Statement')}
             </button>
             <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" style={{ display: 'none' }} onChange={onFileInput} />
 
             <button type="button" onClick={handleAutoMatch} disabled={busy} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: 'none', background: 'var(--brand)', color: '#fff', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
-              <RefreshCw size={13} /> Cocokkan Otomatis
+              <RefreshCw size={13} /> {t('Cocokkan Otomatis', 'Auto Match')}
             </button>
 
             <button type="button" onClick={handleClear} disabled={busy} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', borderRadius: 8, border: '1px solid var(--expense)', background: 'transparent', color: 'var(--expense)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
-              <Trash2 size={13} /> Hapus Data Rekening
+              <Trash2 size={13} /> {t('Hapus Data Rekening', 'Clear Statement Data')}
             </button>
           </div>
 
@@ -206,25 +208,25 @@ export function BankReconciliation() {
           )}
 
           {loading || !summary ? (
-            <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>Memuat…</p>
+            <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>{t('Memuat…', 'Loading…')}</p>
           ) : (
             <>
               <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
                 <div style={{ padding: '10px 16px', background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
-                  <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase' }}>Cocok</div>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase' }}>{t('Cocok', 'Matched')}</div>
                   <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--income)' }}>{summary.matched} / {summary.totalStatement}</div>
                 </div>
                 <div style={{ padding: '10px 16px', background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
-                  <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase' }}>Belum Cocok (Bank)</div>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase' }}>{t('Belum Cocok (Bank)', 'Unmatched (Bank)')}</div>
                   <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--pending)' }}>{summary.unmatchedStatement.length}</div>
                 </div>
                 <div style={{ padding: '10px 16px', background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
-                  <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase' }}>Belum Cocok (Jurnal)</div>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase' }}>{t('Belum Cocok (Jurnal)', 'Unmatched (Journal)')}</div>
                   <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--pending)' }}>{summary.unmatchedJournal.length}</div>
                 </div>
                 {selectedStatement && selectedJournal && (
                   <button type="button" onClick={handleManualMatch} disabled={busy} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, padding: '10px 18px', borderRadius: 8, border: 'none', background: 'var(--income)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
-                    <Link2 size={14} /> Cocokkan Pilihan
+                    <Link2 size={14} /> {t('Cocokkan Pilihan', 'Match Selection')}
                   </button>
                 )}
               </div>
@@ -232,13 +234,13 @@ export function BankReconciliation() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
                 <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
                   <div style={{ padding: '10px 14px', background: 'var(--page-bg)', borderBottom: '1px solid var(--border)', fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
-                    Belum Cocok — Rekening Koran
+                    {t('Belum Cocok — Rekening Koran', 'Unmatched — Bank Statement')}
                   </div>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <thead><tr><th style={thStyle}>Tgl</th><th style={thStyle}>Keterangan</th><th style={{ ...thStyle, textAlign: 'right' }}>Jumlah</th></tr></thead>
+                    <thead><tr><th style={thStyle}>{t('Tgl', 'Date')}</th><th style={thStyle}>{t('Keterangan', 'Description')}</th><th style={{ ...thStyle, textAlign: 'right' }}>{t('Jumlah', 'Amount')}</th></tr></thead>
                     <tbody>
                       {summary.unmatchedStatement.length === 0 ? (
-                        <tr><td colSpan={3} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 24 }}>Semua sudah cocok.</td></tr>
+                        <tr><td colSpan={3} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 24 }}>{t('Semua sudah cocok.', 'Everything is matched.')}</td></tr>
                       ) : summary.unmatchedStatement.map(s => (
                         <tr
                           key={s.id}
@@ -258,13 +260,13 @@ export function BankReconciliation() {
 
                 <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
                   <div style={{ padding: '10px 14px', background: 'var(--page-bg)', borderBottom: '1px solid var(--border)', fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
-                    Belum Cocok — Jurnal
+                    {t('Belum Cocok — Jurnal', 'Unmatched — Journal')}
                   </div>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <thead><tr><th style={thStyle}>Tgl</th><th style={thStyle}>Keterangan</th><th style={{ ...thStyle, textAlign: 'right' }}>Jumlah</th></tr></thead>
+                    <thead><tr><th style={thStyle}>{t('Tgl', 'Date')}</th><th style={thStyle}>{t('Keterangan', 'Description')}</th><th style={{ ...thStyle, textAlign: 'right' }}>{t('Jumlah', 'Amount')}</th></tr></thead>
                     <tbody>
                       {summary.unmatchedJournal.length === 0 ? (
-                        <tr><td colSpan={3} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 24 }}>Semua sudah cocok.</td></tr>
+                        <tr><td colSpan={3} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 24 }}>{t('Semua sudah cocok.', 'Everything is matched.')}</td></tr>
                       ) : summary.unmatchedJournal.map(j => (
                         <tr
                           key={j.id}

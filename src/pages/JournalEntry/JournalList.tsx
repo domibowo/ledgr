@@ -5,6 +5,7 @@ import { formatIDR } from '../../utils/currency'
 import { formatDate, formatDateTime } from '../../utils/date'
 import { journalDb, attachmentDb, type AuditAction, type AuditLogEntry, type Attachment } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
+import { useTranslation } from '../../lib/i18n'
 
 type Props = {
   entries: JournalEntry[]
@@ -14,8 +15,12 @@ type Props = {
   companyId?: string
 }
 
-const ACTION_LABEL: Record<AuditAction, string> = {
-  CREATE: 'Dibuat', UPDATE: 'Diubah', DELETE: 'Dihapus', POST: 'Diposting', UNPOST: 'Posting dibatalkan',
+const ACTION_LABEL: Record<AuditAction, { id: string; en: string }> = {
+  CREATE: { id: 'Dibuat', en: 'Created' },
+  UPDATE: { id: 'Diubah', en: 'Updated' },
+  DELETE: { id: 'Dihapus', en: 'Deleted' },
+  POST: { id: 'Diposting', en: 'Posted' },
+  UNPOST: { id: 'Posting dibatalkan', en: 'Posting undone' },
 }
 
 const ACTION_COLOR: Record<AuditAction, string> = {
@@ -29,36 +34,37 @@ function parseSnapshot(json: string | null): EntrySnapshot | null {
   try { return JSON.parse(json) } catch { return null }
 }
 
-function describeChange(log: AuditLogEntry): string[] {
+function describeChange(log: AuditLogEntry, t: (id: string, en: string) => string): string[] {
   if (log.action !== 'UPDATE') return []
   const before = parseSnapshot(log.snapshot_before)?.entry
   const after = parseSnapshot(log.snapshot_after)?.entry
   if (!before || !after) return []
   const notes: string[] = []
-  const fields: { key: string; label: string }[] = [
-    { key: 'date', label: 'Tanggal' },
-    { key: 'description', label: 'Keterangan' },
-    { key: 'reference', label: 'Referensi' },
+  const fields: { key: string; id: string; en: string }[] = [
+    { key: 'date', id: 'Tanggal', en: 'Date' },
+    { key: 'description', id: 'Keterangan', en: 'Description' },
+    { key: 'reference', id: 'Referensi', en: 'Reference' },
   ]
   for (const f of fields) {
     if (before[f.key] !== after[f.key]) {
-      notes.push(`${f.label}: "${before[f.key] ?? '-'}" → "${after[f.key] ?? '-'}"`)
+      notes.push(`${t(f.id, f.en)}: "${before[f.key] ?? '-'}" → "${after[f.key] ?? '-'}"`)
     }
   }
   const beforeLines = parseSnapshot(log.snapshot_before)?.lines?.length ?? 0
   const afterLines = parseSnapshot(log.snapshot_after)?.lines?.length ?? 0
-  if (beforeLines !== afterLines) notes.push(`Jumlah baris: ${beforeLines} → ${afterLines}`)
+  if (beforeLines !== afterLines) notes.push(`${t('Jumlah baris', 'Line count')}: ${beforeLines} → ${afterLines}`)
   return notes
 }
 
-const ENTRY_TYPE_LABEL: Record<EntryType, string> = {
-  MANUAL: 'Manual',
-  IMPORT: 'Import',
-  RECURRING: 'Berulang',
-  ADJUSTMENT: 'Penyesuaian',
+const ENTRY_TYPE_LABEL: Record<EntryType, { id: string; en: string }> = {
+  MANUAL: { id: 'Manual', en: 'Manual' },
+  IMPORT: { id: 'Import', en: 'Import' },
+  RECURRING: { id: 'Berulang', en: 'Recurring' },
+  ADJUSTMENT: { id: 'Penyesuaian', en: 'Adjustment' },
 }
 
 function EntryTypeBadge({ type }: { type: EntryType }) {
+  const { t } = useTranslation()
   const styles: Record<EntryType, React.CSSProperties> = {
     MANUAL: { background: 'var(--brand-light)', color: 'var(--brand)' },
     IMPORT: { background: 'var(--pending-bg)', color: 'var(--pending)' },
@@ -76,12 +82,13 @@ function EntryTypeBadge({ type }: { type: EntryType }) {
         letterSpacing: '0.03em',
       }}
     >
-      {ENTRY_TYPE_LABEL[type]}
+      {t(ENTRY_TYPE_LABEL[type].id, ENTRY_TYPE_LABEL[type].en)}
     </span>
   )
 }
 
 function StatusBadge({ isPosted }: { isPosted: number }) {
+  const { t } = useTranslation()
   return (
     <span
       style={{
@@ -93,12 +100,13 @@ function StatusBadge({ isPosted }: { isPosted: number }) {
         color: isPosted ? 'var(--income)' : 'var(--text-secondary)',
       }}
     >
-      {isPosted ? 'Diposting' : 'Draft'}
+      {isPosted ? t('Diposting', 'Posted') : t('Draft', 'Draft')}
     </span>
   )
 }
 
 function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId?: string }) {
+  const { t } = useTranslation()
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -115,7 +123,7 @@ function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId
     setBusy(true)
     try {
       const res = await attachmentDb.add(entryId, companyId)
-      if (res.rejected && res.rejected.length > 0) alert(`Beberapa file dilewati:\n${res.rejected.join('\n')}`)
+      if (res.rejected && res.rejected.length > 0) alert(t(`Beberapa file dilewati:\n${res.rejected.join('\n')}`, `Some files were skipped:\n${res.rejected.join('\n')}`))
       if (res.ok) load()
     } catch (err) {
       alert(err instanceof Error ? err.message : String(err))
@@ -125,7 +133,7 @@ function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId
   }
 
   async function handleRemove(id: string) {
-    if (!confirm('Hapus lampiran ini?')) return
+    if (!confirm(t('Hapus lampiran ini?', 'Delete this attachment?'))) return
     await attachmentDb.remove(id)
     load()
   }
@@ -136,7 +144,7 @@ function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId
     <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
         <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          Lampiran Bukti {attachments.length > 0 ? `(${attachments.length})` : ''}
+          {t('Lampiran Bukti', 'Supporting Attachments')} {attachments.length > 0 ? `(${attachments.length})` : ''}
         </span>
         <button
           type="button"
@@ -148,13 +156,13 @@ function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId
             color: 'var(--brand)', fontSize: 11, fontWeight: 600, cursor: busy ? 'wait' : 'pointer',
           }}
         >
-          <Paperclip size={11} /> {busy ? 'Menambahkan…' : 'Tambah Lampiran'}
+          <Paperclip size={11} /> {busy ? t('Menambahkan…', 'Adding…') : t('Tambah Lampiran', 'Add Attachment')}
         </button>
       </div>
       {loading ? (
-        <p style={{ fontSize: 11, color: 'var(--text-hint)', margin: 0 }}>Memuat…</p>
+        <p style={{ fontSize: 11, color: 'var(--text-hint)', margin: 0 }}>{t('Memuat…', 'Loading…')}</p>
       ) : attachments.length === 0 ? (
-        <p style={{ fontSize: 11, color: 'var(--text-hint)', margin: 0 }}>Belum ada lampiran (foto struk, faktur, atau PDF).</p>
+        <p style={{ fontSize: 11, color: 'var(--text-hint)', margin: 0 }}>{t('Belum ada lampiran (foto struk, faktur, atau PDF).', 'No attachments yet (receipt photo, invoice, or PDF).')}</p>
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {attachments.map(a => (
@@ -163,7 +171,7 @@ function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId
               <button
                 type="button"
                 onClick={() => attachmentDb.open(a.id)}
-                title="Buka file"
+                title={t('Buka file', 'Open file')}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 11, fontWeight: 600, color: 'var(--brand)', padding: 0 }}
               >
                 {a.file_name}
@@ -172,7 +180,7 @@ function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId
               <button
                 type="button"
                 onClick={() => handleRemove(a.id)}
-                title="Hapus lampiran"
+                title={t('Hapus lampiran', 'Remove attachment')}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', display: 'flex', padding: 0 }}
               >
                 <X size={11} />
@@ -186,6 +194,7 @@ function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId
 }
 
 export function JournalList({ entries, onNew, onView, onChanged, companyId }: Props) {
+  const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [loadedLines, setLoadedLines] = useState<Record<string, JournalEntry>>({})
@@ -218,7 +227,10 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
   }
 
   async function handleUnpost(entry: JournalEntry) {
-    if (!confirm(`Batalkan posting entri ${entry.entry_number}? Entri akan kembali berstatus draft dan bisa diubah lagi.`)) return
+    if (!confirm(t(
+      `Batalkan posting entri ${entry.entry_number}? Entri akan kembali berstatus draft dan bisa diubah lagi.`,
+      `Unpost entry ${entry.entry_number}? The entry will return to draft status and can be edited again.`
+    ))) return
     setPostingId(entry.id)
     try {
       await journalDb.unpost(entry.id)
@@ -297,10 +309,10 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>
-            Entri Jurnal
+            {t('Entri Jurnal', 'Journal Entries')}
           </h2>
           <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-            {entries.length} entri ditemukan
+            {entries.length} {t('entri ditemukan', 'entries found')}
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -324,7 +336,7 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
               }}
             >
               <Download size={15} />
-              {exporting ? 'Mengekspor…' : 'Ekspor Excel'}
+              {exporting ? t('Mengekspor…', 'Exporting…') : t('Ekspor Excel', 'Export Excel')}
             </button>
           )}
           <button
@@ -345,7 +357,7 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
             }}
           >
             <PlusCircle size={15} />
-            Jurnal Baru
+            {t('Jurnal Baru', 'New Journal Entry')}
           </button>
         </div>
       </div>
@@ -366,7 +378,7 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
           type="text"
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Cari berdasarkan keterangan, no. jurnal, atau referensi…"
+          placeholder={t('Cari berdasarkan keterangan, no. jurnal, atau referensi…', 'Search by description, entry no., or reference…')}
           style={{
             flex: 1,
             border: 'none',
@@ -384,20 +396,20 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
             <thead>
               <tr>
                 <th style={{ ...thStyle, width: 32 }} />
-                <th style={thStyle}>No. Jurnal</th>
-                <th style={thStyle}>Tanggal</th>
-                <th style={thStyle}>Keterangan</th>
-                <th style={thStyle}>Tipe</th>
-                <th style={thStyle}>Status</th>
-                <th style={{ ...thStyle, textAlign: 'right' }}>Total Debit</th>
-                <th style={{ ...thStyle, textAlign: 'center' }}>Aksi</th>
+                <th style={thStyle}>{t('No. Jurnal', 'Entry No.')}</th>
+                <th style={thStyle}>{t('Tanggal', 'Date')}</th>
+                <th style={thStyle}>{t('Keterangan', 'Description')}</th>
+                <th style={thStyle}>{t('Tipe', 'Type')}</th>
+                <th style={thStyle}>{t('Status', 'Status')}</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>{t('Total Debit', 'Total Debit')}</th>
+                <th style={{ ...thStyle, textAlign: 'center' }}>{t('Aksi', 'Actions')}</th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={8} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40 }}>
-                    Tidak ada entri ditemukan
+                    {t('Tidak ada entri ditemukan', 'No entries found')}
                   </td>
                 </tr>
               )}
@@ -443,7 +455,7 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
                         <button
                           type="button"
                           onClick={e => { e.stopPropagation(); toggleExpand(entry.id); onView(entry) }}
-                          title="Lihat detail"
+                          title={t('Lihat detail', 'View details')}
                           style={iconBtnStyle}
                         >
                           <Eye size={13} />
@@ -453,7 +465,7 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
                             type="button"
                             onClick={e => { e.stopPropagation(); handleUnpost(entry) }}
                             disabled={postingId === entry.id}
-                            title="Batalkan posting agar bisa diubah"
+                            title={t('Batalkan posting agar bisa diubah', 'Unpost to allow editing')}
                             style={{ ...iconBtnStyle, color: 'var(--pending)', borderColor: 'var(--pending)' }}
                           >
                             <Unlock size={13} />
@@ -463,7 +475,7 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
                             type="button"
                             onClick={e => { e.stopPropagation(); handlePost(entry) }}
                             disabled={postingId === entry.id}
-                            title="Posting — kunci entri agar tidak bisa diubah/dihapus"
+                            title={t('Posting — kunci entri agar tidak bisa diubah/dihapus', 'Post — lock the entry so it cannot be edited/deleted')}
                             style={{ ...iconBtnStyle, color: 'var(--income)', borderColor: 'var(--income)' }}
                           >
                             <Lock size={13} />
@@ -472,7 +484,7 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
                         <button
                           type="button"
                           onClick={e => { e.stopPropagation(); openHistory(entry) }}
-                          title="Riwayat perubahan"
+                          title={t('Riwayat perubahan', 'Change history')}
                           style={iconBtnStyle}
                         >
                           <History size={13} />
@@ -487,12 +499,12 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
                           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                             <thead>
                               <tr>
-                                {['Akun', 'Debit', 'Kredit'].map(h => (
+                                {([['Akun', 'Account'], ['Debit', 'Debit'], ['Kredit', 'Credit']] as [string, string][]).map(([id, en]) => (
                                   <th
-                                    key={h}
+                                    key={id}
                                     style={{
                                       padding: '6px 10px',
-                                      textAlign: h !== 'Akun' ? 'right' : 'left',
+                                      textAlign: id !== 'Akun' ? 'right' : 'left',
                                       fontSize: 11,
                                       fontWeight: 700,
                                       color: 'var(--text-hint)',
@@ -501,7 +513,7 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
                                       borderBottom: '1px solid var(--border)',
                                     }}
                                   >
-                                    {h}
+                                    {t(id, en)}
                                   </th>
                                 ))}
                               </tr>
@@ -530,7 +542,7 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
                             <tfoot>
                               <tr style={{ borderTop: '1px solid var(--border)' }}>
                                 <td style={{ padding: '6px 10px', fontSize: 11, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase' }}>
-                                  Total
+                                  {t('Total', 'Total')}
                                 </td>
                                 <td style={{ padding: '6px 10px', fontSize: 12, fontWeight: 700, textAlign: 'right', color: 'var(--income)' }}>
                                   {formatIDR(entry.total_debit ?? 0)}
@@ -563,7 +575,7 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
             onClick={e => e.stopPropagation()}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>Riwayat Perubahan</h2>
+              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--text-primary)' }}>{t('Riwayat Perubahan', 'Change History')}</h2>
               <button type="button" onClick={() => setHistoryEntry(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', padding: 4 }}>
                 <X size={16} />
               </button>
@@ -574,17 +586,17 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
 
             <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
               {historyLoading ? (
-                <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>Memuat…</p>
+                <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>{t('Memuat…', 'Loading…')}</p>
               ) : historyLog.length === 0 ? (
-                <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>Belum ada riwayat.</p>
+                <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>{t('Belum ada riwayat.', 'No history yet.')}</p>
               ) : (
                 historyLog.map(log => {
-                  const notes = describeChange(log)
+                  const notes = describeChange(log, t)
                   return (
                     <div key={log.id} style={{ borderLeft: `3px solid ${ACTION_COLOR[log.action]}`, paddingLeft: 12, paddingBottom: 2 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
                         <span style={{ fontSize: 13, fontWeight: 700, color: ACTION_COLOR[log.action] }}>
-                          {ACTION_LABEL[log.action]}
+                          {t(ACTION_LABEL[log.action].id, ACTION_LABEL[log.action].en)}
                         </span>
                         <span style={{ fontSize: 11, color: 'var(--text-hint)', whiteSpace: 'nowrap' }}>
                           {formatDateTime(log.created_at)}

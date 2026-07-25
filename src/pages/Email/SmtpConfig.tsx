@@ -3,6 +3,7 @@ import { CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, Settings2, Wifi }
 import { useEmailStore, PROVIDER_PRESETS } from './emailStore'
 import { emailDb, type EmailProvider } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
+import { useTranslation } from '../../lib/i18n'
 
 const PROVIDERS: { key: EmailProvider; label: string; logo: string }[] = [
   { key: 'gmail',   label: 'Gmail',   logo: 'G' },
@@ -12,6 +13,7 @@ const PROVIDERS: { key: EmailProvider; label: string; logo: string }[] = [
 ]
 
 export function SmtpConfigPanel() {
+  const { t } = useTranslation()
   const { refresh } = useEmailStore()
 
   const [provider,      setProviderState] = useState<EmailProvider>('gmail')
@@ -62,10 +64,10 @@ export function SmtpConfigPanel() {
 
   function validate(): string[] {
     const errs: string[] = []
-    if (!host)      errs.push('Host SMTP wajib diisi')
-    if (!user)      errs.push('Username / email wajib diisi')
-    if (!password && !hasStoredPwd) errs.push('Password / App Password wajib diisi')
-    if (!fromEmail) errs.push('Email pengirim wajib diisi')
+    if (!host)      errs.push(t('Host SMTP wajib diisi', 'SMTP Host is required'))
+    if (!user)      errs.push(t('Username / email wajib diisi', 'Username / email is required'))
+    if (!password && !hasStoredPwd) errs.push(t('Password / App Password wajib diisi', 'Password / App Password is required'))
+    if (!fromEmail) errs.push(t('Email pengirim wajib diisi', 'Sender email is required'))
     return errs
   }
 
@@ -103,7 +105,7 @@ export function SmtpConfigPanel() {
         setTestStatus('ok')
       } else {
         setTestStatus('fail')
-        setTestError(result.error ?? 'Koneksi gagal')
+        setTestError(result.error ?? t('Koneksi gagal', 'Connection failed'))
       }
     } catch (err) {
       setTestStatus('fail')
@@ -135,19 +137,19 @@ export function SmtpConfigPanel() {
       {!isElectron && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', background: 'var(--expense-bg)', border: '1px solid var(--expense)', borderRadius: 8, marginBottom: 20 }}>
           <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--expense)' }}>
-            Konfigurasi SMTP hanya tersedia saat aplikasi berjalan di Electron.
+            {t('Konfigurasi SMTP hanya tersedia saat aplikasi berjalan di Electron.', 'SMTP configuration is only available when the app is running in Electron.')}
           </span>
         </div>
       )}
 
       <p style={{ margin: '0 0 20px', fontSize: 13, color: 'var(--text-secondary)' }}>
-        Konfigurasi SMTP untuk mengirim laporan via email. Gunakan App Password jika akun Anda mengaktifkan 2FA.
-        Password disimpan terenkripsi (OS keychain) — tidak pernah dalam bentuk teks biasa.
+        {t('Konfigurasi SMTP untuk mengirim laporan via email. Gunakan App Password jika akun Anda mengaktifkan 2FA.', 'Configure SMTP to send reports via email. Use an App Password if your account has 2FA enabled.')}
+        {' '}{t('Password disimpan terenkripsi (OS keychain) — tidak pernah dalam bentuk teks biasa.', 'The password is stored encrypted (OS keychain) — never in plain text.')}
       </p>
 
       {/* Provider selector */}
       <div style={{ marginBottom: 24 }}>
-        <span style={labelStyle}>Provider Email</span>
+        <span style={labelStyle}>{t('Provider Email', 'Email Provider')}</span>
         <div style={{ display: 'flex', gap: 8 }}>
           {PROVIDERS.map(p => (
             <button
@@ -173,19 +175,19 @@ export function SmtpConfigPanel() {
       {/* Primary fields — what most users actually need to fill in */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px 20px', marginBottom: 16 }}>
         <div style={fieldStyle}>
-          <label style={labelStyle}>Username / Email Akun <span style={{ color: 'var(--expense)' }}>*</span></label>
+          <label style={labelStyle}>{t('Username / Email Akun', 'Username / Account Email')} <span style={{ color: 'var(--expense)' }}>*</span></label>
           <input style={inputStyle} type="email" value={user} onChange={e => setUser(e.target.value)} placeholder="nama@gmail.com" autoComplete="off" />
         </div>
 
         <div style={fieldStyle}>
-          <label style={labelStyle}>Password / App Password {!hasStoredPwd && <span style={{ color: 'var(--expense)' }}>*</span>}</label>
+          <label style={labelStyle}>{t('Password / App Password', 'Password / App Password')} {!hasStoredPwd && <span style={{ color: 'var(--expense)' }}>*</span>}</label>
           <div style={{ position: 'relative' }}>
             <input
               style={{ ...inputStyle, paddingRight: 36 }}
               type={showPwd ? 'text' : 'password'}
               value={password}
               onChange={e => setPassword(e.target.value)}
-              placeholder={hasStoredPwd ? 'Sudah tersimpan — kosongkan untuk tetap pakai ini' : 'App Password 16 karakter'}
+              placeholder={hasStoredPwd ? t('Sudah tersimpan — kosongkan untuk tetap pakai ini', 'Already saved — leave blank to keep using this') : t('App Password 16 karakter', '16-character App Password')}
               autoComplete="new-password"
             />
             <button
@@ -199,12 +201,12 @@ export function SmtpConfigPanel() {
         </div>
 
         <div style={fieldStyle}>
-          <label style={labelStyle}>Nama Pengirim</label>
+          <label style={labelStyle}>{t('Nama Pengirim', 'Sender Name')}</label>
           <input style={inputStyle} value={fromName} onChange={e => setFromName(e.target.value)} placeholder="PT Maju Bersama" />
         </div>
 
         <div style={fieldStyle}>
-          <label style={labelStyle}>Email Pengirim <span style={{ color: 'var(--expense)' }}>*</span></label>
+          <label style={labelStyle}>{t('Email Pengirim', 'Sender Email')} <span style={{ color: 'var(--expense)' }}>*</span></label>
           <input style={inputStyle} type="email" value={fromEmail} onChange={e => setFromEmail(e.target.value)} placeholder="laporan@perusahaan.com" />
         </div>
       </div>
@@ -222,16 +224,16 @@ export function SmtpConfigPanel() {
         >
           {advancedOpen ? <ChevronDown size={14} color="var(--text-hint)" /> : <ChevronRight size={14} color="var(--text-hint)" />}
           <Settings2 size={13} color="var(--text-hint)" />
-          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>Pengaturan Teknis SMTP</span>
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>{t('Pengaturan Teknis SMTP', 'SMTP Technical Settings')}</span>
           <span style={{ fontSize: 11, color: 'var(--text-hint)' }}>
-            {provider === 'custom' ? '— wajib diisi untuk SMTP kustom' : '(host, port, SSL — otomatis dari provider)'}
+            {provider === 'custom' ? t('— wajib diisi untuk SMTP kustom', '— required for custom SMTP') : t('(host, port, SSL — otomatis dari provider)', '(host, port, SSL — automatic from provider)')}
           </span>
         </button>
 
         {advancedOpen && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px 20px', padding: 16, borderTop: '1px solid var(--border)' }}>
             <div style={{ ...fieldStyle, gridColumn: '1 / -1' }}>
-              <label style={labelStyle}>Host SMTP</label>
+              <label style={labelStyle}>{t('Host SMTP', 'SMTP Host')}</label>
               <input style={inputStyle} value={host} onChange={e => setHost(e.target.value)} placeholder="smtp.gmail.com" readOnly={provider !== 'custom'} />
             </div>
 
@@ -250,7 +252,7 @@ export function SmtpConfigPanel() {
                   disabled={provider !== 'custom'}
                   style={{ width: 15, height: 15, cursor: provider === 'custom' ? 'pointer' : 'default' }}
                 />
-                <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Gunakan SSL/TLS (port 465)</span>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{t('Gunakan SSL/TLS (port 465)', 'Use SSL/TLS (port 465)')}</span>
               </label>
             </div>
           </div>
@@ -260,9 +262,9 @@ export function SmtpConfigPanel() {
       {/* Gmail hint */}
       {provider === 'gmail' && (
         <div style={{ padding: '10px 14px', background: 'var(--brand-light)', border: '1px solid var(--brand)', borderRadius: 8, marginBottom: 20, fontSize: 12, color: 'var(--brand)' }}>
-          <strong>Tips Gmail:</strong> Aktifkan 2-Step Verification, lalu buat App Password di{' '}
+          <strong>{t('Tips Gmail:', 'Gmail Tip:')}</strong> {t('Aktifkan 2-Step Verification, lalu buat App Password di', 'Enable 2-Step Verification, then create an App Password at')}{' '}
           <span style={{ fontFamily: 'monospace' }}>myaccount.google.com → Security → App passwords</span>.
-          Gunakan App Password (16 karakter) sebagai password di atas.
+          {' '}{t('Gunakan App Password (16 karakter) sebagai password di atas.', 'Use the App Password (16 characters) as the password above.')}
         </div>
       )}
 
@@ -285,16 +287,16 @@ export function SmtpConfigPanel() {
           }}
         >
           <Wifi size={13} />
-          {testStatus === 'testing' ? 'Menguji…' : 'Test Koneksi'}
+          {testStatus === 'testing' ? t('Menguji…', 'Testing…') : t('Test Koneksi', 'Test Connection')}
         </button>
 
         {testStatus === 'ok' && (
           <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700, color: 'var(--income)' }}>
-            <CheckCircle2 size={13} /> Koneksi berhasil
+            <CheckCircle2 size={13} /> {t('Koneksi berhasil', 'Connection successful')}
           </span>
         )}
         {testStatus === 'fail' && (
-          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--expense)' }}>Koneksi gagal — {testError}</span>
+          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--expense)' }}>{t('Koneksi gagal', 'Connection failed')} — {testError}</span>
         )}
 
         <div style={{ flex: 1 }} />
@@ -310,7 +312,7 @@ export function SmtpConfigPanel() {
             fontSize: 13, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.7 : 1,
           }}
         >
-          {saved ? <><CheckCircle2 size={13} /> Tersimpan</> : saving ? 'Menyimpan…' : 'Simpan Konfigurasi'}
+          {saved ? <><CheckCircle2 size={13} /> {t('Tersimpan', 'Saved')}</> : saving ? t('Menyimpan…', 'Saving…') : t('Simpan Konfigurasi', 'Save Configuration')}
         </button>
       </div>
     </div>

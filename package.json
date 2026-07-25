@@ -7,6 +7,7 @@
     "postinstall": "electron-rebuild -f -w better-sqlite3",
     "dev": "vite",
     "build": "tsc && vite build && electron-builder",
+    "build:production": "tsc && vite build && electron-builder",
     "release": "tsc && vite build && electron-builder --publish always",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview"

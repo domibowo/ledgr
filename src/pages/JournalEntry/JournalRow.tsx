@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react'
 import { Account } from '../../types/account.types'
+import { useTranslation } from '../../lib/i18n'
 
 export type FormLine = {
   id: string
@@ -18,6 +19,7 @@ type Props = {
 }
 
 export function JournalRow({ line, accounts, onChange, onRemove, canRemove }: Props) {
+  const { t } = useTranslation()
   const set = (patch: Partial<FormLine>) => onChange({ ...line, ...patch })
 
   return (
@@ -37,7 +39,7 @@ export function JournalRow({ line, accounts, onChange, onRemove, canRemove }: Pr
             outline: 'none',
           }}
         >
-          <option value="">— Pilih Akun —</option>
+          <option value="">{t('— Pilih Akun —', '— Select Account —')}</option>
           {accounts.map(a => (
             <option key={a.id} value={a.id}>
               {a.code} — {a.name}
@@ -47,11 +49,11 @@ export function JournalRow({ line, accounts, onChange, onRemove, canRemove }: Pr
       </td>
       <td style={{ padding: '8px 10px', whiteSpace: 'nowrap' }}>
         <div style={{ display: 'flex', borderRadius: 6, overflow: 'hidden', border: '1px solid var(--border)' }}>
-          {(['DEBIT', 'CREDIT'] as const).map(t => (
+          {(['DEBIT', 'CREDIT'] as const).map(lineType => (
             <button
-              key={t}
+              key={lineType}
               type="button"
-              onClick={() => set({ type: t })}
+              onClick={() => set({ type: lineType })}
               style={{
                 flex: 1,
                 padding: '6px 10px',
@@ -59,12 +61,12 @@ export function JournalRow({ line, accounts, onChange, onRemove, canRemove }: Pr
                 fontWeight: 600,
                 border: 'none',
                 cursor: 'pointer',
-                background: line.type === t ? 'var(--brand)' : 'var(--card-bg)',
-                color: line.type === t ? '#fff' : 'var(--text-secondary)',
+                background: line.type === lineType ? 'var(--brand)' : 'var(--card-bg)',
+                color: line.type === lineType ? '#fff' : 'var(--text-secondary)',
                 transition: 'background 0.15s',
               }}
             >
-              {t === 'DEBIT' ? 'Debit' : 'Kredit'}
+              {lineType === 'DEBIT' ? t('Debit', 'Debit') : t('Kredit', 'Credit')}
             </button>
           ))}
         </div>
@@ -95,7 +97,7 @@ export function JournalRow({ line, accounts, onChange, onRemove, canRemove }: Pr
           type="text"
           value={line.description}
           onChange={e => set({ description: e.target.value })}
-          placeholder="Keterangan baris (opsional)"
+          placeholder={t('Keterangan baris (opsional)', 'Line description (optional)')}
           style={{
             width: '100%',
             padding: '6px 8px',
@@ -114,7 +116,7 @@ export function JournalRow({ line, accounts, onChange, onRemove, canRemove }: Pr
           type="button"
           onClick={onRemove}
           disabled={!canRemove}
-          title="Hapus baris"
+          title={t('Hapus baris', 'Delete line')}
           style={{
             background: 'none',
             border: 'none',

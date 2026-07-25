@@ -25,3 +25,13 @@ export function useQuery<T>(fetcher: () => Promise<T>, deps: unknown[] = []) {
 }
 
 export const isElectron = typeof window !== 'undefined' && 'db' in window
+
+// Demo/mock data should only ever get auto-seeded into a dev build's database —
+// a real packaged install must start genuinely empty. Cached after the first
+// call since it never changes within a running session.
+let packagedCache: Promise<boolean> | null = null
+export function isPackagedBuild(): Promise<boolean> {
+  if (!isElectron) return Promise.resolve(false)
+  if (!packagedCache) packagedCache = window.db.isPackaged()
+  return packagedCache
+}

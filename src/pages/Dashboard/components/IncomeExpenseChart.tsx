@@ -3,6 +3,7 @@ import {
 } from 'recharts'
 import type { TooltipContentProps } from 'recharts'
 import { formatIDR } from '../../../utils/currency'
+import { useTranslation } from '../../../lib/i18n'
 import type { DashboardChartBucket } from '../../../lib/db'
 
 function CustomTooltip({ active, payload, label }: Partial<TooltipContentProps<number, string>>) {
@@ -23,13 +24,14 @@ function CustomTooltip({ active, payload, label }: Partial<TooltipContentProps<n
 }
 
 export function IncomeExpenseChart({ data }: { data: DashboardChartBucket[] }) {
+  const { t, language } = useTranslation()
   return (
     <div style={{
       background: 'var(--card-bg)', border: '1px solid var(--border)',
       borderRadius: 12, padding: '20px 24px',
     }}>
       <h2 style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 20 }}>
-        Pendapatan vs Pengeluaran
+        {t('Pendapatan vs Pengeluaran', 'Income vs Expense')}
       </h2>
       <ResponsiveContainer width="100%" height={240}>
         <BarChart data={data} barGap={4}>
@@ -38,12 +40,12 @@ export function IncomeExpenseChart({ data }: { data: DashboardChartBucket[] }) {
           <YAxis
             tick={{ fontSize: 11, fill: 'var(--text-secondary)' }}
             axisLine={false} tickLine={false}
-            tickFormatter={(v) => `${(v / 1000000).toFixed(0)}jt`}
+            tickFormatter={(v) => `${(v / 1000000).toFixed(0)}${language === 'id' ? 'jt' : 'M'}`}
           />
           <Tooltip content={<CustomTooltip />} cursor={{ fill: 'var(--border)', opacity: 0.3 }} />
           <Legend wrapperStyle={{ fontSize: 13 }} />
-          <Bar dataKey="pendapatan" name="Pendapatan" fill="var(--income)" radius={[4,4,0,0]} />
-          <Bar dataKey="pengeluaran" name="Pengeluaran" fill="var(--expense)" radius={[4,4,0,0]} />
+          <Bar dataKey="pendapatan" name={t('Pendapatan', 'Income')} fill="var(--income)" radius={[4,4,0,0]} />
+          <Bar dataKey="pengeluaran" name={t('Pengeluaran', 'Expense')} fill="var(--expense)" radius={[4,4,0,0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>

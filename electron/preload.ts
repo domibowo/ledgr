@@ -121,6 +121,7 @@ contextBridge.exposeInMainWorld('db', {
   installUpdate:     ()                      => ipcRenderer.invoke('update:install'),
   openReleasePage:   (url: string)            => ipcRenderer.invoke('update:open-release-page', url),
   getAppVersion:     ()                       => ipcRenderer.invoke('app:get-version'),
+  isPackaged:        ()                       => ipcRenderer.invoke('app:is-packaged'),
   onUpdateStatus:    (cb: (status: unknown) => void) => {
     const listener = (_e: Electron.IpcRendererEvent, status: unknown) => cb(status)
     ipcRenderer.on('update:status', listener)

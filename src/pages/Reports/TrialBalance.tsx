@@ -4,11 +4,17 @@ import { MOCK_TRIAL_BALANCE } from './data/mockReportData'
 import { formatIDR } from '../../utils/currency'
 import { reportDb, type TrialBalanceRow } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
+import { useTranslation } from '../../lib/i18n'
 
 type Props = { period: string; month: number; year: number; companyId?: string | null }
 
 const ACCOUNT_TYPE: Record<string, string> = {
   '1': 'ASET', '2': 'KEWAJIBAN', '3': 'EKUITAS', '4': 'PENDAPATAN', '5': 'BEBAN',
+}
+
+const ACCOUNT_TYPE_EN: Record<string, string> = {
+  ASET: 'ASSETS', KEWAJIBAN: 'LIABILITIES', EKUITAS: 'EQUITY',
+  PENDAPATAN: 'REVENUE', BEBAN: 'EXPENSES',
 }
 
 const TYPE_COLOR: Record<string, string> = {
@@ -23,6 +29,7 @@ const TYPE_BG: Record<string, string> = {
 
 export function TrialBalance({ period, month, year, companyId }: Props) {
   const [rows, setRows] = useState<TrialBalanceRow[]>(MOCK_TRIAL_BALANCE)
+  const { t } = useTranslation()
 
   useEffect(() => {
     if (isElectron && companyId) {
@@ -53,7 +60,7 @@ export function TrialBalance({ period, month, year, companyId }: Props) {
 
   return (
     <ReportShell
-      title="Neraca Saldo (Trial Balance)"
+      title={t('Neraca Saldo (Trial Balance)', 'Trial Balance')}
       period={period}
       onExport={isElectron && companyId ? () => reportDb.exportReport(companyId, 'TRIAL_BALANCE', period, month, year) : undefined}
     >
@@ -61,10 +68,10 @@ export function TrialBalance({ period, month, year, companyId }: Props) {
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>
-              <th style={thStyle}>Kode</th>
-              <th style={thStyle}>Nama Akun</th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>Debit</th>
-              <th style={{ ...thStyle, textAlign: 'right' }}>Kredit</th>
+              <th style={thStyle}>{t('Kode', 'Code')}</th>
+              <th style={thStyle}>{t('Nama Akun', 'Account Name')}</th>
+              <th style={{ ...thStyle, textAlign: 'right' }}>{t('Debit', 'Debit')}</th>
+              <th style={{ ...thStyle, textAlign: 'right' }}>{t('Kredit', 'Credit')}</th>
             </tr>
           </thead>
           <tbody>
@@ -90,7 +97,7 @@ export function TrialBalance({ period, month, year, companyId }: Props) {
                           borderBottom: '1px solid var(--border)',
                         }}
                       >
-                        {typeKey}
+                        {t(typeKey, ACCOUNT_TYPE_EN[typeKey] ?? typeKey)}
                       </td>
                     </tr>
                   )}
@@ -118,10 +125,10 @@ export function TrialBalance({ period, month, year, companyId }: Props) {
           <tfoot>
             <tr style={{ borderTop: '2px solid var(--border)', background: 'var(--page-bg)' }}>
               <td colSpan={2} style={{ padding: '10px 14px', fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
-                TOTAL
+                {t('TOTAL', 'TOTAL')}
                 {balanced && (
                   <span style={{ marginLeft: 10, fontSize: 11, fontWeight: 700, color: 'var(--income)', background: 'var(--income-bg)', padding: '2px 8px', borderRadius: 10 }}>
-                    ✓ Seimbang
+                    {t('✓ Seimbang', '✓ Balanced')}
                   </span>
                 )}
               </td>

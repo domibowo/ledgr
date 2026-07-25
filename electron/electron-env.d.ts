@@ -106,6 +106,7 @@ interface Window {
     installUpdate:     ()                       => Promise<void>
     openReleasePage:   (url: string)             => Promise<void>
     getAppVersion:     ()                        => Promise<string>
+    isPackaged:        ()                        => Promise<boolean>
     onUpdateStatus:    (cb: (status: unknown) => void) => () => void
   }
 }

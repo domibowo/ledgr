@@ -21,6 +21,16 @@ import { registerUpdateHandlers } from './updater'
 // automatically; `npm run dev` runs the raw Electron binary, which needs it set here.
 app.setName('Ledgr')
 
+// Separate data directories for dev vs. a real packaged install — otherwise both
+// resolve to the same ~/Library/Application Support/Ledgr folder (since they share
+// the app name above), so testing in `npm run dev` on a machine that also has the
+// installed app would silently mix dev/test data into a real user's database.
+// `npm run dev` keeps Electron's default resolution untouched (preserves existing
+// dev data); only a packaged build is redirected to its own clean directory.
+if (app.isPackaged) {
+  app.setPath('userData', path.join(app.getPath('appData'), 'Ledgr-App'))
+}
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 // The built directory structure

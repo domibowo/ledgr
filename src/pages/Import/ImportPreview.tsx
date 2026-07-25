@@ -8,6 +8,7 @@ import { useCompanyStore } from '../../store/company.store'
 import type { JournalEntry } from '../../types/transaction.types'
 import { applyCorrections, saveCorrection, deleteCorrection } from './correctionMemory'
 import type { StringField } from './correctionMemory'
+import { useTranslation } from '../../lib/i18n'
 
 type Props = {
   mode:       ImportMode
@@ -49,15 +50,27 @@ function validateRow(row: MappedRow): string[] {
   return issues
 }
 
-const DIFF_META: Record<DiffState, { label: string; color: string; bg: string; border: string; icon: React.ReactNode }> = {
-  new:       { label: 'Baru',                 color: 'var(--income)',    bg: 'rgba(0,200,100,0.04)', border: 'var(--income)',   icon: <PlusCircle    size={12} /> },
-  duplicate: { label: 'Duplikat',             color: 'var(--text-hint)', bg: 'var(--page-bg)',       border: 'var(--border)',   icon: <Copy          size={12} /> },
-  near:      { label: 'Kemungkinan Duplikat', color: 'var(--pending)',   bg: 'var(--pending-bg)',    border: 'var(--pending)', icon: <ScanSearch    size={12} /> },
-  warn:      { label: 'Peringatan',           color: 'var(--expense)',   bg: 'var(--expense-bg)',    border: 'var(--expense)', icon: <AlertTriangle size={12} /> },
+// validateRow (and the 'near'-state duplicate message below) run outside any
+// component, so they always produce the Indonesian string as a stable id.
+// This map supplies the English translation for display via t(id, ...).
+const ISSUE_TRANSLATIONS: Record<string, string> = {
+  'Tanggal kosong': 'Date is empty',
+  'Nama akun kosong': 'Account name is empty',
+  'Debit & kredit keduanya 0': 'Debit & credit are both 0',
+  'Debit & kredit keduanya > 0': 'Debit & credit are both > 0',
+  'Baris serupa sudah ada di jurnal': 'A similar row already exists in the journal',
+}
+
+const DIFF_META: Record<DiffState, { id: string; en: string; color: string; bg: string; border: string; icon: React.ReactNode }> = {
+  new:       { id: 'Baru',                 en: 'New',                 color: 'var(--income)',    bg: 'rgba(0,200,100,0.04)', border: 'var(--income)',   icon: <PlusCircle    size={12} /> },
+  duplicate: { id: 'Duplikat',             en: 'Duplicate',           color: 'var(--text-hint)', bg: 'var(--page-bg)',       border: 'var(--border)',   icon: <Copy          size={12} /> },
+  near:      { id: 'Kemungkinan Duplikat', en: 'Possible Duplicate',  color: 'var(--pending)',   bg: 'var(--pending-bg)',    border: 'var(--pending)', icon: <ScanSearch    size={12} /> },
+  warn:      { id: 'Peringatan',           en: 'Warning',             color: 'var(--expense)',   bg: 'var(--expense-bg)',    border: 'var(--expense)', icon: <AlertTriangle size={12} /> },
 }
 
 
 export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
+  const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
   const [results, setResults]     = useState<RowResult[]>([])
   const [loading, setLoading]     = useState(true)
@@ -289,19 +302,19 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
     return (
       <div style={{ padding: 48, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
         <CheckCircle2 size={56} color="var(--income)" />
-        <p style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>Import Berhasil!</p>
+        <p style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>{t('Import Berhasil!', 'Import Successful!')}</p>
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
-          <StatChip label="Diimpor"                    value={importedCount}  color="var(--income)" />
-          {dupRows.length  > 0 && <StatChip label="Dilewati (duplikat)"       value={dupRows.length}  color="var(--text-hint)" />}
-          {nearRows.length > 0 && <StatChip label="Dilewati (mungkin dup)"    value={nearRows.length} color="var(--pending)" />}
-          {warnRows.length > 0 && <StatChip label="Dilewati (peringatan)"     value={warnRows.length} color="var(--expense)" />}
+          <StatChip label={t('Diimpor', 'Imported')}                    value={importedCount}  color="var(--income)" />
+          {dupRows.length  > 0 && <StatChip label={t('Dilewati (duplikat)', 'Skipped (duplicate)')}       value={dupRows.length}  color="var(--text-hint)" />}
+          {nearRows.length > 0 && <StatChip label={t('Dilewati (mungkin dup)', 'Skipped (possible dup)')}    value={nearRows.length} color="var(--pending)" />}
+          {warnRows.length > 0 && <StatChip label={t('Dilewati (peringatan)', 'Skipped (warning)')}     value={warnRows.length} color="var(--expense)" />}
         </div>
         <button
           type="button"
           onClick={onSuccess}
           style={{ padding: '8px 22px', borderRadius: 8, border: 'none', background: 'var(--brand)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', marginTop: 8 }}
         >
-          Import File Lain
+          {t('Import File Lain', 'Import Another File')}
         </button>
       </div>
     )
@@ -322,17 +335,17 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
 
       {/* Summary cards */}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <SummaryCard label="Total"    value={results.length} color="var(--brand)"    />
-        <SummaryCard label="Baru"     value={newRows.length}  color="var(--income)"  />
-        {dupRows.length  > 0 && <SummaryCard label="Duplikat"         value={dupRows.length}  color="var(--text-secondary)" />}
-        {nearRows.length > 0 && <SummaryCard label="Mungkin Duplikat" value={nearRows.length} color="var(--pending)" />}
-        {warnRows.length > 0 && <SummaryCard label="Peringatan"       value={warnRows.length} color="var(--expense)" />}
+        <SummaryCard label={t('Total', 'Total')}    value={results.length} color="var(--brand)"    />
+        <SummaryCard label={t('Baru', 'New')}     value={newRows.length}  color="var(--income)"  />
+        {dupRows.length  > 0 && <SummaryCard label={t('Duplikat', 'Duplicate')}         value={dupRows.length}  color="var(--text-secondary)" />}
+        {nearRows.length > 0 && <SummaryCard label={t('Mungkin Duplikat', 'Possible Duplicate')} value={nearRows.length} color="var(--pending)" />}
+        {warnRows.length > 0 && <SummaryCard label={t('Peringatan', 'Warning')}       value={warnRows.length} color="var(--expense)" />}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-          <SummaryCard label="Debit"  value={formatIDR(totalDebit)}  color="var(--income)"  />
-          <SummaryCard label="Kredit" value={formatIDR(totalCredit)} color="var(--expense)" />
+          <SummaryCard label={t('Debit', 'Debit')}  value={formatIDR(totalDebit)}  color="var(--income)"  />
+          <SummaryCard label={t('Kredit', 'Credit')} value={formatIDR(totalCredit)} color="var(--expense)" />
           {balanced
-            ? <Pill color="var(--income)"  bg="var(--income-bg)">✓ Seimbang</Pill>
-            : <Pill color="var(--expense)" bg="var(--expense-bg)">⚠ Tidak seimbang</Pill>
+            ? <Pill color="var(--income)"  bg="var(--income-bg)">✓ {t('Seimbang', 'Balanced')}</Pill>
+            : <Pill color="var(--expense)" bg="var(--expense-bg)">⚠ {t('Tidak seimbang', 'Not balanced')}</Pill>
           }
         </div>
       </div>
@@ -342,8 +355,8 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', background: 'var(--pending-bg)', border: '1px solid var(--pending)', borderRadius: 8 }}>
           <Pencil size={13} color="var(--pending)" style={{ flexShrink: 0 }} />
           <span style={{ fontSize: 12, color: 'var(--pending)', fontWeight: 600 }}>
-            {autoFixedCount} baris dikoreksi otomatis dari memori koreksi sebelumnya.
-            <span style={{ fontWeight: 400, marginLeft: 4 }}>Klik sel untuk mengedit atau batalkan koreksi.</span>
+            {t(`${autoFixedCount} baris dikoreksi otomatis dari memori koreksi sebelumnya.`, `${autoFixedCount} row(s) auto-corrected from previous correction memory.`)}
+            <span style={{ fontWeight: 400, marginLeft: 4 }}>{t('Klik sel untuk mengedit atau batalkan koreksi.', 'Click a cell to edit or undo the correction.')}</span>
           </span>
         </div>
       )}
@@ -351,30 +364,30 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
       {/* Filter tabs */}
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
         {([
-          { key: 'all',       label: `Semua (${results.length})` },
-          { key: 'new',       label: `Baru (${newRows.length})` },
-          { key: 'duplicate', label: `Duplikat (${dupRows.length})` },
-          { key: 'near',      label: `Mungkin Duplikat (${nearRows.length})` },
-          { key: 'warn',      label: `Peringatan (${warnRows.length})` },
+          { key: 'all',       label: t(`Semua (${results.length})`, `All (${results.length})`) },
+          { key: 'new',       label: t(`Baru (${newRows.length})`, `New (${newRows.length})`) },
+          { key: 'duplicate', label: t(`Duplikat (${dupRows.length})`, `Duplicate (${dupRows.length})`) },
+          { key: 'near',      label: t(`Mungkin Duplikat (${nearRows.length})`, `Possible Duplicate (${nearRows.length})`) },
+          { key: 'warn',      label: t(`Peringatan (${warnRows.length})`, `Warning (${warnRows.length})`) },
         ] as { key: FilterTab; label: string }[])
-          .filter(t => t.key === 'all' || t.key === 'new'
-            || (t.key === 'duplicate' && dupRows.length > 0)
-            || (t.key === 'near'      && nearRows.length > 0)
-            || (t.key === 'warn'      && warnRows.length > 0))
-          .map(t => (
+          .filter(ft => ft.key === 'all' || ft.key === 'new'
+            || (ft.key === 'duplicate' && dupRows.length > 0)
+            || (ft.key === 'near'      && nearRows.length > 0)
+            || (ft.key === 'warn'      && warnRows.length > 0))
+          .map(ft => (
             <button
-              key={t.key}
+              key={ft.key}
               type="button"
-              onClick={() => setFilter(t.key)}
+              onClick={() => setFilter(ft.key)}
               style={{
                 padding: '5px 14px', borderRadius: 6, border: '1px solid',
-                borderColor: filter === t.key ? 'var(--brand)' : 'var(--border)',
-                background:  filter === t.key ? 'var(--brand-light)' : 'var(--card-bg)',
-                color:       filter === t.key ? 'var(--brand)' : 'var(--text-secondary)',
+                borderColor: filter === ft.key ? 'var(--brand)' : 'var(--border)',
+                background:  filter === ft.key ? 'var(--brand-light)' : 'var(--card-bg)',
+                color:       filter === ft.key ? 'var(--brand)' : 'var(--text-secondary)',
                 fontSize: 12, fontWeight: 600, cursor: 'pointer',
               }}
             >
-              {t.label}
+              {ft.label}
             </button>
           ))}
       </div>
@@ -385,15 +398,15 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
           const m = DIFF_META[s]
           return (
             <span key={s} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: m.color }}>
-              {m.icon} {m.label}
-              {s === 'duplicate' && <span style={{ color: 'var(--text-hint)', fontWeight: 400 }}>— dilewati</span>}
-              {s === 'near'      && <span style={{ color: 'var(--text-hint)', fontWeight: 400 }}>— dilewati (periksa manual)</span>}
-              {s === 'warn'      && <span style={{ color: 'var(--text-hint)', fontWeight: 400 }}>— perlu diperbaiki</span>}
+              {m.icon} {t(m.id, m.en)}
+              {s === 'duplicate' && <span style={{ color: 'var(--text-hint)', fontWeight: 400 }}>— {t('dilewati', 'skipped')}</span>}
+              {s === 'near'      && <span style={{ color: 'var(--text-hint)', fontWeight: 400 }}>— {t('dilewati (periksa manual)', 'skipped (check manually)')}</span>}
+              {s === 'warn'      && <span style={{ color: 'var(--text-hint)', fontWeight: 400 }}>— {t('perlu diperbaiki', 'needs fixing')}</span>}
             </span>
           )
         })}
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--pending)' }}>
-          <Pencil size={11} /> Dikoreksi otomatis
+          <Pencil size={11} /> {t('Dikoreksi otomatis', 'Auto-corrected')}
         </span>
       </div>
 
@@ -401,23 +414,23 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
       <div style={{ overflowX: 'auto', borderRadius: 8, border: '1px solid var(--border)' }}>
         {loading ? (
           <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-hint)', fontSize: 13 }}>
-            Memeriksa duplikat…
+            {t('Memeriksa duplikat…', 'Checking for duplicates…')}
           </div>
         ) : (
           <table style={{ borderCollapse: 'collapse', width: '100%' }}>
             <thead>
               <tr>
                 <th style={thStyle}>#</th>
-                <th style={thStyle}>Status</th>
-                <th style={thStyle}>Tanggal</th>
-                <th style={thStyle}>No. Jurnal</th>
-                <th style={thStyle}>Keterangan</th>
-                <th style={thStyle}>Kode Akun</th>
-                <th style={thStyle}>Nama Akun</th>
-                <th style={{ ...thStyle, textAlign: 'right' }}>Debit</th>
-                <th style={{ ...thStyle, textAlign: 'right' }}>Kredit</th>
-                <th style={thStyle}>Ref</th>
-                {showSourceFile && <th style={thStyle}>File Sumber</th>}
+                <th style={thStyle}>{t('Status', 'Status')}</th>
+                <th style={thStyle}>{t('Tanggal', 'Date')}</th>
+                <th style={thStyle}>{t('No. Jurnal', 'Entry No.')}</th>
+                <th style={thStyle}>{t('Keterangan', 'Description')}</th>
+                <th style={thStyle}>{t('Kode Akun', 'Account Code')}</th>
+                <th style={thStyle}>{t('Nama Akun', 'Account Name')}</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>{t('Debit', 'Debit')}</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>{t('Kredit', 'Credit')}</th>
+                <th style={thStyle}>{t('Ref', 'Ref')}</th>
+                {showSourceFile && <th style={thStyle}>{t('File Sumber', 'Source File')}</th>}
               </tr>
             </thead>
             <tbody>
@@ -454,7 +467,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
                     <div
                       style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: canEdit ? 'text' : 'default' }}
                       onClick={() => canEdit && startEdit(rowIdx, field, value)}
-                      title={wasFixed ? `Dikoreksi dari: "${autoFixed[field]}"` : canEdit ? 'Klik untuk mengedit' : undefined}
+                      title={wasFixed ? t(`Dikoreksi dari: "${autoFixed[field]}"`, `Corrected from: "${autoFixed[field]}"`) : canEdit ? t('Klik untuk mengedit', 'Click to edit') : undefined}
                     >
                       {wasFixed && (
                         <span style={{ color: 'var(--pending)', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
@@ -471,7 +484,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
                       {wasFixed && (
                         <button
                           type="button"
-                          title={`Batalkan koreksi, kembalikan ke "${autoFixed[field]}"`}
+                          title={t(`Batalkan koreksi, kembalikan ke "${autoFixed[field]}"`, `Undo correction, revert to "${autoFixed[field]}"`)}
                           onClick={e => { e.stopPropagation(); revertField(rowIdx, field) }}
                           style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', display: 'flex', alignItems: 'center', padding: 2, flexShrink: 0 }}
                         >
@@ -485,7 +498,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
                 return (
                   <tr
                     key={visIdx}
-                    title={issues.join(', ')}
+                    title={issues.map(iss => t(iss, ISSUE_TRANSLATIONS[iss] ?? iss)).join(', ')}
                     style={{ background: m.bg, borderLeft: `3px solid ${m.border}`, opacity: isDup ? 0.55 : 1 }}
                     onMouseEnter={e => (e.currentTarget.style.filter = 'brightness(0.97)')}
                     onMouseLeave={e => (e.currentTarget.style.filter = '')}
@@ -496,7 +509,9 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
                     <td style={tdStyle}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 700, color: m.color }}>
                         {m.icon}
-                        {state === 'warn' || state === 'near' ? issues[0] ?? m.label : m.label}
+                        {state === 'warn' || state === 'near'
+                          ? (issues[0] ? t(issues[0], ISSUE_TRANSLATIONS[issues[0]] ?? issues[0]) : t(m.id, m.en))
+                          : t(m.id, m.en)}
                       </span>
                     </td>
                     <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
@@ -536,15 +551,15 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
               <tfoot>
                 <tr style={{ borderTop: '2px solid var(--border)', background: 'var(--page-bg)' }}>
                   <td colSpan={7} style={{ padding: '8px 12px', fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
-                    TOTAL BARU ({newRows.length} baris)
+                    {t(`TOTAL BARU (${newRows.length} baris)`, `TOTAL NEW (${newRows.length} rows)`)}
                     {dupRows.length > 0 && (
                       <span style={{ fontWeight: 400, color: 'var(--text-hint)', marginLeft: 8 }}>
-                        · {dupRows.length} duplikat dilewati
+                        · {t(`${dupRows.length} duplikat dilewati`, `${dupRows.length} duplicate(s) skipped`)}
                       </span>
                     )}
                     {nearRows.length > 0 && (
                       <span style={{ fontWeight: 400, color: 'var(--pending)', marginLeft: 8 }}>
-                        · {nearRows.length} kemungkinan duplikat dilewati
+                        · {t(`${nearRows.length} kemungkinan duplikat dilewati`, `${nearRows.length} possible duplicate(s) skipped`)}
                       </span>
                     )}
                   </td>
@@ -575,9 +590,9 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 14px', background: 'var(--page-bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
           <SkipForward size={13} color="var(--text-hint)" style={{ marginTop: 1, flexShrink: 0 }} />
           <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)' }}>
-            {dupRows.length  > 0 && <><strong>{dupRows.length} baris duplikat</strong> sudah ada di jurnal dan akan dilewati. </>}
-            {nearRows.length > 0 && <><strong>{nearRows.length} baris</strong> memiliki tanggal, akun, dan jumlah yang sama — kemungkinan duplikat, akan dilewati. </>}
-            {warnRows.length > 0 && <><strong>{warnRows.length} baris dengan peringatan</strong> tidak akan diimpor — perbaiki lalu upload ulang.</>}
+            {dupRows.length  > 0 && <><strong>{t(`${dupRows.length} baris duplikat`, `${dupRows.length} duplicate row(s)`)}</strong> {t('sudah ada di jurnal dan akan dilewati.', 'already exist in the journal and will be skipped.')} </>}
+            {nearRows.length > 0 && <><strong>{t(`${nearRows.length} baris`, `${nearRows.length} row(s)`)}</strong> {t('memiliki tanggal, akun, dan jumlah yang sama — kemungkinan duplikat, akan dilewati.', 'have the same date, account, and amount — possible duplicates, will be skipped.')} </>}
+            {warnRows.length > 0 && <><strong>{t(`${warnRows.length} baris dengan peringatan`, `${warnRows.length} row(s) with warnings`)}</strong> {t('tidak akan diimpor — perbaiki lalu upload ulang.', 'will not be imported — fix them and re-upload.')}</>}
           </p>
         </div>
       )}
@@ -588,7 +603,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
           onClick={onBack}
           style={{ padding: '8px 18px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
         >
-          ← Kembali
+          {t('← Kembali', '← Back')}
         </button>
         <button
           type="button"
@@ -603,7 +618,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
             opacity: importing ? 0.7 : 1,
           }}
         >
-          {importing ? 'Mengimpor…' : `Import ${newRows.length} Baris Baru`}
+          {importing ? t('Mengimpor…', 'Importing…') : t(`Import ${newRows.length} Baris Baru`, `Import ${newRows.length} New Row(s)`)}
         </button>
       </div>
     </div>

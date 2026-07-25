@@ -5,7 +5,7 @@ import { Topbar } from './Topbar'
 import { useUIStore } from '../../store/ui.store'
 import { useCompanyStore } from '../../store/company.store'
 import { companyDb } from '../../lib/db'
-import { isElectron } from '../../lib/useDb'
+import { isElectron, isPackagedBuild } from '../../lib/useDb'
 import { MOCK_COMPANIES } from '../../pages/Companies/data/mockCompanies'
 
 export function AppLayout() {
@@ -18,25 +18,28 @@ export function AppLayout() {
 
   useEffect(() => {
     if (!isElectron) return
-    companyDb.list().then(rows => {
+    companyDb.list().then(async rows => {
       if (rows.length > 0) {
         // SQLite is authoritative — sync to store
         setCompanies(rows)
         if (!activeCompanyId || !rows.find(r => r.id === activeCompanyId)) {
           setActive(rows[0].id)
         }
-      } else {
-        // SQLite empty — seed from store or mock, then re-read
-        const toSeed = companies.length > 0 ? companies : MOCK_COMPANIES
-        Promise.all(toSeed.map(c => companyDb.upsert(c))).then(() =>
-          companyDb.list().then(seeded => {
-            setCompanies(seeded)
-            if (!activeCompanyId || !seeded.find(r => r.id === activeCompanyId)) {
-              setActive(seeded[0].id)
-            }
-          })
-        )
+        return
       }
+      // SQLite empty. A real packaged install starts genuinely blank — only a
+      // dev build seeds demo data (from the store if it already has some, e.g.
+      // right after Settings > Reset, otherwise the built-in mock companies).
+      if (await isPackagedBuild()) return
+      const toSeed = companies.length > 0 ? companies : MOCK_COMPANIES
+      Promise.all(toSeed.map(c => companyDb.upsert(c))).then(() =>
+        companyDb.list().then(seeded => {
+          setCompanies(seeded)
+          if (!activeCompanyId || !seeded.find(r => r.id === activeCompanyId)) {
+            setActive(seeded[0].id)
+          }
+        })
+      )
     })
   }, [])
 

@@ -7,6 +7,7 @@ import { formatDate } from '../../utils/date'
 import { accountDb, journalDb } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
+import { useTranslation } from '../../lib/i18n'
 
 type LedgerRow = { date: string; entryNumber: string; description: string; reference?: string; debit: number; credit: number }
 
@@ -17,6 +18,7 @@ const OPENING_BALANCES: Record<string, number> = {
 }
 
 export function GeneralLedger() {
+  const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
   const [accounts,   setAccounts]   = useState<Account[]>(MOCK_ACCOUNTS)
   const [rows,       setRows]       = useState<LedgerRow[]>([])
@@ -114,13 +116,13 @@ export function GeneralLedger() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div>
-        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>Buku Besar</h2>
-        <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>Riwayat transaksi per akun</p>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>{t('Buku Besar', 'General Ledger')}</h2>
+        <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>{t('Riwayat transaksi per akun', 'Transaction history per account')}</p>
       </div>
 
       <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, padding: 16, display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 240px' }}>
-          <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>Akun</label>
+          <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{t('Akun', 'Account')}</label>
           <select value={accountId} onChange={e => setAccountId(e.target.value)} style={{ ...inputStyle, width: '100%' }}>
             {accounts.map(a => (
               <option key={a.id} value={a.id}>{a.code} — {a.name}</option>
@@ -128,11 +130,11 @@ export function GeneralLedger() {
           </select>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>Dari</label>
+          <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{t('Dari', 'From')}</label>
           <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} style={inputStyle} />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>Sampai</label>
+          <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{t('Sampai', 'To')}</label>
           <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} style={inputStyle} />
         </div>
       </div>
@@ -140,13 +142,13 @@ export function GeneralLedger() {
       {account && (
         <div style={{ display: 'flex', gap: 12 }}>
           {[
-            { label: 'Saldo Awal',    value: formatIDR(opening),      color: 'var(--text-primary)' },
-            { label: 'Total Debit',   value: formatIDR(totalDebit),   color: 'var(--income)' },
-            { label: 'Total Kredit',  value: formatIDR(totalCredit),  color: 'var(--expense)' },
-            { label: 'Saldo Akhir',   value: formatIDR(closing),      color: 'var(--brand)' },
+            { id: 'Saldo Awal',    en: 'Opening Balance', value: formatIDR(opening),      color: 'var(--text-primary)' },
+            { id: 'Total Debit',   en: 'Total Debit',     value: formatIDR(totalDebit),   color: 'var(--income)' },
+            { id: 'Total Kredit',  en: 'Total Credit',    value: formatIDR(totalCredit),  color: 'var(--expense)' },
+            { id: 'Saldo Akhir',   en: 'Closing Balance', value: formatIDR(closing),      color: 'var(--brand)' },
           ].map(card => (
-            <div key={card.label} style={{ flex: 1, background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 16px' }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>{card.label}</div>
+            <div key={card.id} style={{ flex: 1, background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 8, padding: '12px 16px' }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 4 }}>{t(card.id, card.en)}</div>
               <div style={{ fontSize: 15, fontWeight: 700, color: card.color }}>{card.value}</div>
             </div>
           ))}
@@ -158,17 +160,17 @@ export function GeneralLedger() {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
-                <th style={thStyle}>Tanggal</th>
-                <th style={thStyle}>No. Jurnal</th>
-                <th style={thStyle}>Keterangan</th>
-                <th style={{ ...thStyle, textAlign: 'right' }}>Debit</th>
-                <th style={{ ...thStyle, textAlign: 'right' }}>Kredit</th>
-                <th style={{ ...thStyle, textAlign: 'right' }}>Saldo</th>
+                <th style={thStyle}>{t('Tanggal', 'Date')}</th>
+                <th style={thStyle}>{t('No. Jurnal', 'Entry No.')}</th>
+                <th style={thStyle}>{t('Keterangan', 'Description')}</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>{t('Debit', 'Debit')}</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>{t('Kredit', 'Credit')}</th>
+                <th style={{ ...thStyle, textAlign: 'right' }}>{t('Saldo', 'Balance')}</th>
               </tr>
             </thead>
             <tbody>
               <tr style={{ background: 'var(--page-bg)' }}>
-                <td colSpan={3} style={{ ...tdStyle, fontWeight: 600, color: 'var(--text-secondary)', fontSize: 12 }}>Saldo Awal</td>
+                <td colSpan={3} style={{ ...tdStyle, fontWeight: 600, color: 'var(--text-secondary)', fontSize: 12 }}>{t('Saldo Awal', 'Opening Balance')}</td>
                 <td style={{ ...tdStyle, textAlign: 'right' }}>—</td>
                 <td style={{ ...tdStyle, textAlign: 'right' }}>—</td>
                 <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--text-primary)' }}>
@@ -176,9 +178,9 @@ export function GeneralLedger() {
                 </td>
               </tr>
               {loading ? (
-                <tr><td colSpan={6} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 32 }}>Memuat…</td></tr>
+                <tr><td colSpan={6} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 32 }}>{t('Memuat…', 'Loading…')}</td></tr>
               ) : rowsWithBalance.length === 0 ? (
-                <tr><td colSpan={6} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40, borderBottom: 'none' }}>Tidak ada transaksi dalam periode ini</td></tr>
+                <tr><td colSpan={6} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40, borderBottom: 'none' }}>{t('Tidak ada transaksi dalam periode ini', 'No transactions in this period')}</td></tr>
               ) : rowsWithBalance.map((row, i) => (
                 <tr
                   key={i}
@@ -206,7 +208,7 @@ export function GeneralLedger() {
             {rowsWithBalance.length > 0 && (
               <tfoot>
                 <tr style={{ borderTop: '2px solid var(--border)', background: 'var(--page-bg)' }}>
-                  <td colSpan={3} style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Saldo Akhir</td>
+                  <td colSpan={3} style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{t('Saldo Akhir', 'Closing Balance')}</td>
                   <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--income)' }}>{formatIDR(totalDebit)}</td>
                   <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--expense)' }}>{formatIDR(totalCredit)}</td>
                   <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--brand)' }}>{formatIDR(closing)}</td>

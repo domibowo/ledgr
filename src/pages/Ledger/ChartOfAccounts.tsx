@@ -4,20 +4,22 @@ import type { Account, AccountType } from '../../types/account.types'
 import { MOCK_ACCOUNTS } from '../JournalEntry/data/mockAccounts'
 import { AccountFormModal } from './AccountFormModal'
 import { accountDb } from '../../lib/db'
-import { isElectron } from '../../lib/useDb'
+import { isElectron, isPackagedBuild } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
+import { useTranslation } from '../../lib/i18n'
 
-const TYPE_META: Record<AccountType, { label: string; color: string; bg: string }> = {
-  ASSET:     { label: 'Aset',        color: 'var(--brand)',   bg: 'var(--brand-light)' },
-  LIABILITY: { label: 'Kewajiban',   color: 'var(--expense)', bg: 'var(--expense-bg)' },
-  EQUITY:    { label: 'Ekuitas',     color: 'var(--pending)', bg: 'var(--pending-bg)' },
-  INCOME:    { label: 'Pendapatan',  color: 'var(--income)',  bg: 'var(--income-bg)' },
-  EXPENSE:   { label: 'Beban',       color: 'var(--expense)', bg: 'var(--expense-bg)' },
+const TYPE_META: Record<AccountType, { id: string; en: string; color: string; bg: string }> = {
+  ASSET:     { id: 'Aset',        en: 'Asset',     color: 'var(--brand)',   bg: 'var(--brand-light)' },
+  LIABILITY: { id: 'Kewajiban',   en: 'Liability', color: 'var(--expense)', bg: 'var(--expense-bg)' },
+  EQUITY:    { id: 'Ekuitas',     en: 'Equity',    color: 'var(--pending)', bg: 'var(--pending-bg)' },
+  INCOME:    { id: 'Pendapatan',  en: 'Income',    color: 'var(--income)',  bg: 'var(--income-bg)' },
+  EXPENSE:   { id: 'Beban',       en: 'Expense',   color: 'var(--expense)', bg: 'var(--expense-bg)' },
 }
 
 const TYPE_ORDER: AccountType[] = ['ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE']
 
 export function ChartOfAccounts() {
+  const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
   const [accounts, setAccounts] = useState<Account[]>(MOCK_ACCOUNTS)
   const [search,   setSearch]   = useState('')
@@ -25,11 +27,13 @@ export function ChartOfAccounts() {
 
   useEffect(() => {
     if (!isElectron || !activeCompanyId) return
-    accountDb.list(activeCompanyId).then(rows => {
+    accountDb.list(activeCompanyId).then(async rows => {
       if (rows.length > 0) {
         setAccounts(rows)
+      } else if (await isPackagedBuild()) {
+        setAccounts([])
       } else {
-        // seed mock accounts into DB on first run
+        // seed mock accounts into DB on first run — dev builds only, never a real install
         const seeded = MOCK_ACCOUNTS.map(a => ({ ...a, company_id: activeCompanyId }))
         accountDb.bulkInsert(seeded).then(() => accountDb.list(activeCompanyId).then(setAccounts))
       }
@@ -94,9 +98,9 @@ export function ChartOfAccounts() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>Daftar Akun</h2>
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>{t('Daftar Akun', 'Chart of Accounts')}</h2>
           <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
-            {accounts.length} akun terdaftar
+            {accounts.length} {t('akun terdaftar', 'accounts registered')}
           </p>
         </div>
         <button
@@ -105,7 +109,7 @@ export function ChartOfAccounts() {
           style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', background: 'var(--brand)', color: '#fff', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
         >
           <PlusCircle size={15} />
-          Tambah Akun
+          {t('Tambah Akun', 'Add Account')}
         </button>
       </div>
 
@@ -115,7 +119,7 @@ export function ChartOfAccounts() {
           type="text"
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Cari berdasarkan kode atau nama akun…"
+          placeholder={t('Cari berdasarkan kode atau nama akun…', 'Search by account code or name…')}
           style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: 13, color: 'var(--text-primary)' }}
         />
       </div>
@@ -125,12 +129,12 @@ export function ChartOfAccounts() {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
-                <th style={thStyle}>Kode</th>
-                <th style={thStyle}>Nama Akun</th>
-                <th style={thStyle}>Tipe</th>
-                <th style={thStyle}>Saldo Normal</th>
-                <th style={{ ...thStyle, textAlign: 'center' }}>Status</th>
-                <th style={{ ...thStyle, textAlign: 'center' }}>Aksi</th>
+                <th style={thStyle}>{t('Kode', 'Code')}</th>
+                <th style={thStyle}>{t('Nama Akun', 'Account Name')}</th>
+                <th style={thStyle}>{t('Tipe', 'Type')}</th>
+                <th style={thStyle}>{t('Saldo Normal', 'Normal Balance')}</th>
+                <th style={{ ...thStyle, textAlign: 'center' }}>{t('Status', 'Status')}</th>
+                <th style={{ ...thStyle, textAlign: 'center' }}>{t('Aksi', 'Actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -155,7 +159,7 @@ export function ChartOfAccounts() {
                           borderTop: '1px solid var(--border)',
                         }}
                       >
-                        {meta.label}
+                        {t(meta.id, meta.en)}
                       </td>
                     </tr>
                     {rows.map(account => (
@@ -176,11 +180,11 @@ export function ChartOfAccounts() {
                         </td>
                         <td style={tdStyle}>
                           <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 700, color: meta.color, background: meta.bg }}>
-                            {meta.label}
+                            {t(meta.id, meta.en)}
                           </span>
                         </td>
                         <td style={{ ...tdStyle, color: 'var(--text-secondary)' }}>
-                          {account.normal_balance === 'DEBIT' ? 'Debit' : 'Kredit'}
+                          {account.normal_balance === 'DEBIT' ? t('Debit', 'Debit') : t('Kredit', 'Credit')}
                         </td>
                         <td style={{ ...tdStyle, textAlign: 'center' }}>
                           <span
@@ -190,7 +194,7 @@ export function ChartOfAccounts() {
                               color: account.is_active ? 'var(--income)' : 'var(--text-secondary)',
                             }}
                           >
-                            {account.is_active ? 'Aktif' : 'Nonaktif'}
+                            {account.is_active ? t('Aktif', 'Active') : t('Nonaktif', 'Inactive')}
                           </span>
                         </td>
                         <td style={{ ...tdStyle, textAlign: 'center' }}>
@@ -198,18 +202,18 @@ export function ChartOfAccounts() {
                             <button
                               type="button"
                               onClick={() => setModal({ open: true, account })}
-                              title="Edit"
+                              title={t('Edit', 'Edit')}
                               style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 10px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
                             >
-                              <Pencil size={11} /> Edit
+                              <Pencil size={11} /> {t('Edit', 'Edit')}
                             </button>
                             <button
                               type="button"
                               onClick={() => toggleActive(account.id)}
-                              title={account.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                              title={account.is_active ? t('Nonaktifkan', 'Deactivate') : t('Aktifkan', 'Activate')}
                               style={{ padding: '4px 10px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--card-bg)', color: account.is_active ? 'var(--expense)' : 'var(--income)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
                             >
-                              {account.is_active ? 'Nonaktif' : 'Aktifkan'}
+                              {account.is_active ? t('Nonaktif', 'Deactivate') : t('Aktifkan', 'Activate')}
                             </button>
                           </div>
                         </td>
@@ -221,7 +225,7 @@ export function ChartOfAccounts() {
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={6} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40 }}>
-                    Tidak ada akun ditemukan
+                    {t('Tidak ada akun ditemukan', 'No accounts found')}
                   </td>
                 </tr>
               )}

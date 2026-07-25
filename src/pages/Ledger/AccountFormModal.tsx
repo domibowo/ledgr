@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import type { Account, AccountType, NormalBalance } from '../../types/account.types'
+import { useTranslation } from '../../lib/i18n'
 
 type Props = {
   account?: Account
@@ -8,26 +9,26 @@ type Props = {
   onClose: () => void
 }
 
-const ACCOUNT_TYPES: { value: AccountType; label: string; normal: NormalBalance }[] = [
-  { value: 'ASSET', label: 'Aset', normal: 'DEBIT' },
-  { value: 'LIABILITY', label: 'Kewajiban', normal: 'CREDIT' },
-  { value: 'EQUITY', label: 'Ekuitas', normal: 'CREDIT' },
-  { value: 'INCOME', label: 'Pendapatan', normal: 'CREDIT' },
-  { value: 'EXPENSE', label: 'Beban', normal: 'DEBIT' },
+const ACCOUNT_TYPES: { value: AccountType; id: string; en: string; normal: NormalBalance }[] = [
+  { value: 'ASSET', id: 'Aset', en: 'Asset', normal: 'DEBIT' },
+  { value: 'LIABILITY', id: 'Kewajiban', en: 'Liability', normal: 'CREDIT' },
+  { value: 'EQUITY', id: 'Ekuitas', en: 'Equity', normal: 'CREDIT' },
+  { value: 'INCOME', id: 'Pendapatan', en: 'Income', normal: 'CREDIT' },
+  { value: 'EXPENSE', id: 'Beban', en: 'Expense', normal: 'DEBIT' },
 ]
 
 // Reserved sub_type values the app looks for when computing reports
 // (electron/ipc/reports.ts queryPpn / queryCashFlow). Only shown for the
 // account types they actually apply to.
-const SPECIAL_SUBTYPE_OPTIONS: Partial<Record<AccountType, { value: string; label: string }[]>> = {
+const SPECIAL_SUBTYPE_OPTIONS: Partial<Record<AccountType, { value: string; id: string; en: string }[]>> = {
   LIABILITY: [
-    { value: '', label: '(Tidak ada)' },
-    { value: 'PPN_KELUARAN', label: 'PPN Keluaran (Utang PPN)' },
+    { value: '', id: '(Tidak ada)', en: '(None)' },
+    { value: 'PPN_KELUARAN', id: 'PPN Keluaran (Utang PPN)', en: 'Output VAT (VAT Payable)' },
   ],
   ASSET: [
-    { value: '', label: '(Tidak ada)' },
-    { value: 'PPN_MASUKAN', label: 'PPN Masukan (Piutang PPN)' },
-    { value: 'CASH_BANK', label: 'Kas & Bank' },
+    { value: '', id: '(Tidak ada)', en: '(None)' },
+    { value: 'PPN_MASUKAN', id: 'PPN Masukan (Piutang PPN)', en: 'Input VAT (VAT Receivable)' },
+    { value: 'CASH_BANK', id: 'Kas & Bank', en: 'Cash & Bank' },
   ],
 }
 
@@ -36,6 +37,7 @@ function makeId() {
 }
 
 export function AccountFormModal({ account, onSave, onClose }: Props) {
+  const { t } = useTranslation()
   const [code, setCode] = useState(account?.code ?? '')
   const [name, setName] = useState(account?.name ?? '')
   const [type, setType] = useState<AccountType>(account?.type ?? 'ASSET')
@@ -43,7 +45,7 @@ export function AccountFormModal({ account, onSave, onClose }: Props) {
   const [description, setDescription] = useState(account?.description ?? '')
   const [isActive, setIsActive] = useState(account ? account.is_active === 1 : true)
 
-  const normalBalance = ACCOUNT_TYPES.find(t => t.value === type)?.normal ?? 'DEBIT'
+  const normalBalance = ACCOUNT_TYPES.find(at => at.value === type)?.normal ?? 'DEBIT'
   const specialOptions = SPECIAL_SUBTYPE_OPTIONS[type]
   const canSave = code.trim() !== '' && name.trim() !== ''
 
@@ -105,7 +107,7 @@ export function AccountFormModal({ account, onSave, onClose }: Props) {
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
-            {account ? 'Edit Akun' : 'Tambah Akun Baru'}
+            {account ? t('Edit Akun', 'Edit Account') : t('Tambah Akun Baru', 'Add New Account')}
           </h2>
           <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-hint)', padding: 4 }}>
             <X size={18} />
@@ -114,28 +116,28 @@ export function AccountFormModal({ account, onSave, onClose }: Props) {
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           <div>
-            <label style={labelStyle}>Kode Akun *</label>
+            <label style={labelStyle}>{t('Kode Akun *', 'Account Code *')}</label>
             <input type="text" value={code} onChange={e => setCode(e.target.value)} placeholder="1-1001" style={inputStyle} />
           </div>
           <div>
-            <label style={labelStyle}>Tipe Akun *</label>
+            <label style={labelStyle}>{t('Tipe Akun *', 'Account Type *')}</label>
             <select value={type} onChange={e => handleTypeChange(e.target.value as AccountType)} style={inputStyle}>
-              {ACCOUNT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+              {ACCOUNT_TYPES.map(at => <option key={at.value} value={at.value}>{t(at.id, at.en)}</option>)}
             </select>
           </div>
           <div style={{ gridColumn: 'span 2' }}>
-            <label style={labelStyle}>Nama Akun *</label>
-            <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Nama akun" style={inputStyle} />
+            <label style={labelStyle}>{t('Nama Akun *', 'Account Name *')}</label>
+            <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder={t('Nama akun', 'Account name')} style={inputStyle} />
           </div>
           <div>
-            <label style={labelStyle}>Saldo Normal</label>
-            <input type="text" value={normalBalance === 'DEBIT' ? 'Debit' : 'Kredit'} readOnly style={{ ...inputStyle, color: 'var(--text-hint)', cursor: 'default' }} />
+            <label style={labelStyle}>{t('Saldo Normal', 'Normal Balance')}</label>
+            <input type="text" value={normalBalance === 'DEBIT' ? t('Debit', 'Debit') : t('Kredit', 'Credit')} readOnly style={{ ...inputStyle, color: 'var(--text-hint)', cursor: 'default' }} />
           </div>
           {specialOptions && (
             <div>
-              <label style={labelStyle}>Klasifikasi Khusus</label>
+              <label style={labelStyle}>{t('Klasifikasi Khusus', 'Special Classification')}</label>
               <select value={subType} onChange={e => setSubType(e.target.value)} style={inputStyle}>
-                {specialOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {specialOptions.map(o => <option key={o.value} value={o.value}>{t(o.id, o.en)}</option>)}
               </select>
             </div>
           )}
@@ -147,17 +149,17 @@ export function AccountFormModal({ account, onSave, onClose }: Props) {
               onChange={e => setIsActive(e.target.checked)}
               style={{ width: 16, height: 16, accentColor: 'var(--brand)', cursor: 'pointer' }}
             />
-            <label htmlFor="is-active" style={{ ...labelStyle, margin: 0, cursor: 'pointer' }}>Akun Aktif</label>
+            <label htmlFor="is-active" style={{ ...labelStyle, margin: 0, cursor: 'pointer' }}>{t('Akun Aktif', 'Active Account')}</label>
           </div>
           <div style={{ gridColumn: 'span 2' }}>
-            <label style={labelStyle}>Deskripsi</label>
-            <input type="text" value={description} onChange={e => setDescription(e.target.value)} placeholder="Deskripsi akun (opsional)" style={inputStyle} />
+            <label style={labelStyle}>{t('Deskripsi', 'Description')}</label>
+            <input type="text" value={description} onChange={e => setDescription(e.target.value)} placeholder={t('Deskripsi akun (opsional)', 'Account description (optional)')} style={inputStyle} />
           </div>
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
           <button type="button" onClick={onClose} style={{ padding: '8px 20px', border: '1px solid var(--border)', borderRadius: 7, background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-            Batal
+            {t('Batal', 'Cancel')}
           </button>
           <button
             type="button"
@@ -165,7 +167,7 @@ export function AccountFormModal({ account, onSave, onClose }: Props) {
             disabled={!canSave}
             style={{ padding: '8px 20px', border: 'none', borderRadius: 7, background: canSave ? 'var(--brand)' : 'var(--border)', color: canSave ? '#fff' : 'var(--text-hint)', fontSize: 13, fontWeight: 600, cursor: canSave ? 'pointer' : 'not-allowed' }}
           >
-            Simpan
+            {t('Simpan', 'Save')}
           </button>
         </div>
       </div>
