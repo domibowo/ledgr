@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect } from 'react'
-import { ChevronDown, ChevronRight, Download, Eye, PlusCircle, Search, Lock, Unlock, History, X, Paperclip, FileText } from 'lucide-react'
+import { ChevronDown, ChevronRight, Download, Eye, PlusCircle, Search, Lock, Unlock, History, X, Paperclip, FileText, ScanText } from 'lucide-react'
 import { JournalEntry, EntryType } from '../../types/transaction.types'
 import { formatIDR } from '../../utils/currency'
 import { formatDate, formatDateTime } from '../../utils/date'
@@ -10,6 +10,9 @@ import { useTranslation } from '../../lib/i18n'
 type Props = {
   entries: JournalEntry[]
   onNew: () => void
+  // Reads a PDF locally and drafts a journal entry from it (Electron only).
+  onReadDocument?: () => void
+  readingDocument?: boolean
   onView: (entry: JournalEntry) => void
   onChanged?: () => void
   companyId?: string
@@ -193,7 +196,7 @@ function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId
   )
 }
 
-export function JournalList({ entries, onNew, onView, onChanged, companyId }: Props) {
+export function JournalList({ entries, onNew, onReadDocument, readingDocument, onView, onChanged, companyId }: Props) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -316,6 +319,30 @@ export function JournalList({ entries, onNew, onView, onChanged, companyId }: Pr
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
+          {isElectron && companyId && onReadDocument && (
+            <button
+              type="button"
+              onClick={onReadDocument}
+              disabled={readingDocument}
+              title={t('Baca faktur/invoice/struk berformat PDF dan buat draf jurnal — diproses di komputer ini', 'Read a PDF invoice/receipt and draft a journal entry — processed on this computer')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '8px 16px',
+                background: 'var(--card-bg)',
+                color: 'var(--text-secondary)',
+                border: '1px solid var(--border)',
+                borderRadius: 8,
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: readingDocument ? 'wait' : 'pointer',
+              }}
+            >
+              <ScanText size={15} />
+              {readingDocument ? t('Membaca…', 'Reading…') : t('Baca Dokumen', 'Read Document')}
+            </button>
+          )}
           {isElectron && companyId && (
             <button
               type="button"

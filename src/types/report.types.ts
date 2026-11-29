@@ -4,6 +4,7 @@ export type ReportType =
   | 'CASH_FLOW'
   | 'TRIAL_BALANCE'
   | 'AGING'
+  | 'AGING_AP'
   | 'LEDGER'
 
 export interface ReportHistory {

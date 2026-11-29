@@ -3,6 +3,8 @@ import { AppLayout } from './components/Layout/AppLayout'
 import { Dashboard } from './pages/Dashboard'
 import { JournalEntry } from './pages/JournalEntry'
 import { Ledger } from './pages/Ledger'
+import { Parties } from './pages/Parties'
+import { PartyCard } from './pages/Parties/PartyCard'
 import { Periods } from './pages/Periods'
 import { FixedAssets } from './pages/FixedAssets'
 import { Budget } from './pages/Budget'
@@ -22,6 +24,8 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="journal" element={<JournalEntry />} />
           <Route path="ledger" element={<Ledger />} />
+          <Route path="parties" element={<Parties />} />
+          <Route path="parties/:partyId" element={<PartyCard />} />
           <Route path="periods" element={<Periods />} />
           <Route path="fixed-assets" element={<FixedAssets />} />
           <Route path="budget" element={<Budget />} />

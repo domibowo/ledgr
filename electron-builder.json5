@@ -14,7 +14,12 @@
   },
   "files": [
     "dist",
-    "dist-electron"
+    "dist-electron",
+    // pdfjs-dist ships several builds + browser viewer assets (~35MB); the main process
+    // only loads legacy/build/pdf.js and pdf.worker.js for local text extraction.
+    "!node_modules/pdfjs-dist/{build,web,types,image_decoders,cmaps,standard_fonts}/**",
+    "!node_modules/pdfjs-dist/legacy/{web,image_decoders}/**",
+    "!node_modules/pdfjs-dist/legacy/build/{*.map,*.min.js,pdf.sandbox*,pdf.worker.entry.js}"
   ],
   "mac": {
     "icon": "build/icon.icns",

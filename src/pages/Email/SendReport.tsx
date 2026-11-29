@@ -12,6 +12,7 @@ const REPORT_TYPE_LABEL: Record<string, { id: string; en: string }> = {
   CASH_FLOW:     { id: 'Arus Kas',        en: 'Cash Flow' },
   TRIAL_BALANCE: { id: 'Trial Balance',   en: 'Trial Balance' },
   AGING:         { id: 'Aging Piutang',   en: 'Receivables Aging' },
+  AGING_AP:      { id: 'Aging Hutang',    en: 'Payables Aging' },
   LEDGER:        { id: 'Buku Besar',      en: 'General Ledger' },
 }
 

@@ -1,11 +1,15 @@
-import { useState, useEffect } from 'react'
-import { PlusCircle } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { PlusCircle, FileText } from 'lucide-react'
 import { Account } from '../../types/account.types'
 import { JournalEntry, EntryType } from '../../types/transaction.types'
 import { formatIDR } from '../../utils/currency'
 import { JournalRow, FormLine } from './JournalRow'
+import { accountForSubType, type JournalPrefill } from './documentDraft'
 import { MOCK_ACCOUNTS } from './data/mockAccounts'
-import { accountDb } from '../../lib/db'
+import { accountDb, partyDb } from '../../lib/db'
+import { controlKindOf, type ControlKind, type Party } from '../../types/party.types'
+import { PartyFormModal } from '../Parties/PartyFormModal'
+import { addDays } from '../../utils/date'
 import { MOCK_ACCOUNTS as SEED_ACCOUNTS } from './data/mockAccounts'
 import { isElectron } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
@@ -15,6 +19,8 @@ type Props = {
   onSave: (entry: JournalEntry) => void
   onCancel: () => void
   nextNumber: string
+  // Values pre-filled from a document that was read (see DocumentReview).
+  prefill?: JournalPrefill
 }
 
 function makeId() {
@@ -22,7 +28,7 @@ function makeId() {
 }
 
 function emptyLine(): FormLine {
-  return { id: makeId(), account_id: '', type: 'DEBIT', amount: '', description: '' }
+  return { id: makeId(), account_id: '', type: 'DEBIT', amount: '', description: '', party_id: '', due_date: '' }
 }
 
 const ENTRY_TYPES: { value: EntryType; id: string; en: string }[] = [
@@ -32,10 +38,28 @@ const ENTRY_TYPES: { value: EntryType; id: string; en: string }[] = [
   { value: 'ADJUSTMENT', id: 'Penyesuaian', en: 'Adjustment' },
 ]
 
-export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
+export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
   const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
   const [accounts, setAccounts] = useState<Account[]>(MOCK_ACCOUNTS)
+  const [parties, setParties] = useState<Party[]>([])
+  // The line a "new customer/vendor" modal was opened from, so the result can be put on it.
+  const [creatingParty, setCreatingParty] = useState<{ lineId: string; kind: ControlKind } | null>(null)
+
+  // Lines built from a document, plus which of them have an account we can resolve on
+  // our own (VAT) once the chart of accounts is available.
+  const [initialLines] = useState(() => {
+    const autoSubTypes: Record<string, string> = {}
+    const built: FormLine[] = prefill
+      ? prefill.lines.map(pl => {
+          const id = makeId()
+          if (pl.autoSubType) autoSubTypes[id] = pl.autoSubType
+          return { id, account_id: pl.account_id, type: pl.type, amount: pl.amount, description: pl.description, party_id: '', due_date: '' }
+        })
+      : [emptyLine(), emptyLine()]
+    return { built, autoSubTypes }
+  })
+  const autoSubTypes = useRef(initialLines.autoSubTypes)
 
   useEffect(() => {
     if (isElectron && activeCompanyId) {
@@ -51,14 +75,29 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
       })
     }
   }, [activeCompanyId])
+
+  useEffect(() => {
+    if (isElectron && activeCompanyId) partyDb.list(activeCompanyId).then(setParties).catch(() => setParties([]))
+  }, [activeCompanyId])
   const todayStr = new Date().toISOString().slice(0, 10)
 
-  const [date, setDate] = useState(todayStr)
+  const [date, setDate] = useState(prefill?.date || todayStr)
   const [entryNumber] = useState(nextNumber)
-  const [description, setDescription] = useState('')
-  const [reference, setReference] = useState('')
+  const [description, setDescription] = useState(prefill?.description ?? '')
+  const [reference, setReference] = useState(prefill?.reference ?? '')
   const [entryType, setEntryType] = useState<EntryType>('MANUAL')
-  const [lines, setLines] = useState<FormLine[]>([emptyLine(), emptyLine()])
+  const [lines, setLines] = useState<FormLine[]>(initialLines.built)
+
+  // Fill the VAT account on document-derived lines as soon as accounts are known.
+  useEffect(() => {
+    const auto = autoSubTypes.current
+    if (Object.keys(auto).length === 0) return
+    setLines(prev => prev.map(l => {
+      const subType = auto[l.id]
+      if (!subType || l.account_id) return l
+      return { ...l, account_id: accountForSubType(accounts, subType) }
+    }))
+  }, [accounts])
 
   const totalDebit = lines.reduce((s, l) => s + (l.type === 'DEBIT' ? parseFloat(l.amount) || 0 : 0), 0)
   const totalCredit = lines.reduce((s, l) => s + (l.type === 'CREDIT' ? parseFloat(l.amount) || 0 : 0), 0)
@@ -97,6 +136,11 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
       total_credit: totalCredit,
       lines: lines.map((l, i) => {
         const acc = accounts.find(a => a.id === l.account_id)
+        // Party and due date only apply on receivable/payable control accounts.
+        const party = controlKindOf(acc) && l.party_id ? parties.find(p => p.id === l.party_id) : undefined
+        const dueDate = controlKindOf(acc)
+          ? (l.due_date || (party ? addDays(date, party.payment_terms_days) : undefined))
+          : undefined
         return {
           id: makeId(),
           entry_id: '',
@@ -107,6 +151,8 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
           amount: parseFloat(l.amount) || 0,
           description: l.description || undefined,
           sort_order: i + 1,
+          party_id: party?.id ?? null,
+          due_date: dueDate ?? null,
         }
       }),
     }
@@ -145,6 +191,23 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
           </p>
         </div>
       </div>
+
+      {prefill && (
+        <div
+          style={{
+            display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 14px', borderRadius: 8,
+            fontSize: 12.5, color: 'var(--brand)', background: 'var(--brand-light)', border: '1px solid var(--brand)',
+          }}
+        >
+          <FileText size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+          <span>
+            {t(
+              `Terisi otomatis dari dokumen "${prefill.source.fileName}". Pilih akun pada setiap baris yang masih kosong dan periksa angkanya. PDF asli akan dilampirkan sebagai bukti saat disimpan.`,
+              `Pre-filled from "${prefill.source.fileName}". Choose an account on each empty line and check the amounts. The original PDF will be attached as evidence when you save.`,
+            )}
+          </span>
+        </div>
+      )}
 
       <div
         style={{
@@ -237,6 +300,13 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
                   onChange={updated => updateLine(line.id, updated)}
                   onRemove={() => removeLine(line.id)}
                   canRemove={lines.length > 2}
+                  controlKind={controlKindOf(accounts.find(a => a.id === line.account_id))}
+                  parties={parties}
+                  entryDate={date}
+                  onCreateParty={() => {
+                    const kind = controlKindOf(accounts.find(a => a.id === line.account_id))
+                    if (kind) setCreatingParty({ lineId: line.id, kind })
+                  }}
                 />
               ))}
             </tbody>
@@ -344,6 +414,18 @@ export function JournalForm({ onSave, onCancel, nextNumber }: Props) {
           </button>
         </div>
       </div>
+      {creatingParty && activeCompanyId && (
+        <PartyFormModal
+          companyId={activeCompanyId}
+          defaultType={creatingParty.kind === 'AR' ? 'CUSTOMER' : 'VENDOR'}
+          onClose={() => setCreatingParty(null)}
+          onSaved={party => {
+            setParties(prev => [...prev.filter(p => p.id !== party.id), party])
+            setLines(prev => prev.map(l => (l.id === creatingParty.lineId ? { ...l, party_id: party.id } : l)))
+            setCreatingParty(null)
+          }}
+        />
+      )}
     </div>
   )
 }

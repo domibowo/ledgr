@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { newSheet, addTitleBlock, addColumnHeaders, addItem, addGrandTotal } from '../excel-style'
 import { assertNotLocked, findLockingPeriod } from './periods'
+import { CONTROL_SUB_TYPES, isIsoDate } from '../subledger'
 
 function idr(n: number) {
   return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n)
@@ -13,14 +14,14 @@ function idr(n: number) {
 type Db = ReturnType<typeof getDb>
 type AuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'POST' | 'UNPOST'
 
-function snapshotEntry(db: Db, id: string) {
+export function snapshotEntry(db: Db, id: string) {
   const entry = db.prepare('SELECT * FROM journal_entries WHERE id = ?').get(id)
   if (!entry) return null
   const lines = db.prepare('SELECT * FROM journal_lines WHERE entry_id = ? ORDER BY sort_order').all(id)
   return { entry, lines }
 }
 
-function logAudit(db: Db, params: {
+export function logAudit(db: Db, params: {
   companyId: string; entityId: string; entryNumber?: string | null
   action: AuditAction; before: unknown; after: unknown
 }) {
@@ -47,6 +48,45 @@ function assertBalanced(lines: { type: string; amount: unknown }[], label: strin
   }
 }
 
+// True when any line of the entry is part of a receivable/payable allocation (settlement).
+export function entryHasAllocations(db: Db, entryId: string): boolean {
+  return !!db.prepare(`
+    SELECT 1 FROM settlements s
+    JOIN journal_lines jl ON jl.id IN (s.origin_line_id, s.settling_line_id)
+    WHERE jl.entry_id = ? LIMIT 1
+  `).get(entryId)
+}
+
+// Party tagging is only meaningful on receivable/payable control accounts. Anything the
+// renderer sends for other lines is dropped here rather than trusted, so a line whose
+// account was changed after a party was picked can't leave a stray party behind. Parties
+// must belong to the entry's own company.
+function resolveLineParties(db: Db, companyId: string, lines: Record<string, unknown>[]) {
+  const controlIds = new Set(
+    (db.prepare(`
+      SELECT id FROM accounts WHERE company_id = ? AND sub_type IN (${CONTROL_SUB_TYPES.map(() => '?').join(',')})
+    `).all(companyId, ...CONTROL_SUB_TYPES) as { id: string }[]).map(r => r.id)
+  )
+  const partyOk = new Map<string, boolean>()
+  const getParty = db.prepare('SELECT company_id FROM parties WHERE id = ?')
+
+  return lines.map(l => {
+    if (!controlIds.has(String(l.account_id))) return { ...l, party_id: null, due_date: null }
+
+    const partyId = l.party_id ? String(l.party_id) : null
+    if (partyId) {
+      if (!partyOk.has(partyId)) {
+        const p = getParty.get(partyId) as { company_id: string } | undefined
+        partyOk.set(partyId, !!p && p.company_id === companyId)
+      }
+      if (!partyOk.get(partyId)) throw new Error('Pihak pada salah satu baris tidak ditemukan di perusahaan ini.')
+    }
+    const due = l.due_date ? String(l.due_date) : null
+    if (due && !isIsoDate(due)) throw new Error(`Tanggal jatuh tempo tidak valid: ${due}`)
+    return { ...l, party_id: partyId, due_date: due }
+  })
+}
+
 export function registerJournalHandlers() {
   const db = () => getDb()
 
@@ -70,9 +110,10 @@ export function registerJournalHandlers() {
     const entry = db().prepare('SELECT * FROM journal_entries WHERE id = ?').get(id)
     if (!entry) return null
     const lines = db().prepare(`
-      SELECT jl.*, a.code AS account_code, a.name AS account_name
+      SELECT jl.*, a.code AS account_code, a.name AS account_name, p.name AS party_name
       FROM journal_lines jl
       LEFT JOIN accounts a ON a.id = jl.account_id
+      LEFT JOIN parties p ON p.id = jl.party_id
       WHERE jl.entry_id = ?
       ORDER BY jl.sort_order
     `).all(id)
@@ -91,6 +132,7 @@ export function registerJournalHandlers() {
     if (existing) assertNotLocked(db(), String(existing.company_id), String(existing.date), `Entri ${existing.entry_number}`)
     assertNotLocked(db(), String(entry.company_id), String(entry.date), `Entri ${entry.entry_number ?? ''}`)
 
+    const lineRows = resolveLineParties(db(), String(entry.company_id), lines)
     const before = existing ? snapshotEntry(db(), String(entry.id)) : null
 
     const upsertEntry = db().transaction(() => {
@@ -115,10 +157,10 @@ export function registerJournalHandlers() {
       }
 
       const lineStmt = db().prepare(`
-        INSERT INTO journal_lines (id, entry_id, account_id, type, amount, description, sort_order)
-        VALUES (@id, @entry_id, @account_id, @type, @amount, @description, @sort_order)
+        INSERT INTO journal_lines (id, entry_id, account_id, type, amount, description, sort_order, party_id, due_date)
+        VALUES (@id, @entry_id, @account_id, @type, @amount, @description, @sort_order, @party_id, @due_date)
       `)
-      for (const line of lines) lineStmt.run(line)
+      for (const line of lineRows) lineStmt.run(line)
 
       logAudit(db(), {
         companyId: String(entry.company_id), entityId: String(entry.id),
@@ -178,6 +220,9 @@ export function registerJournalHandlers() {
     if (!existing) throw new Error('Entri tidak ditemukan.')
     if (!existing.is_posted) throw new Error(`Entri ${existing.entry_number} belum diposting.`)
     assertNotLocked(db(), String(existing.company_id), String(existing.date), `Entri ${existing.entry_number}`)
+    if (entryHasAllocations(db(), id)) {
+      throw new Error(`Entri ${existing.entry_number} sudah dialokasikan ke pelunasan piutang/hutang. Hapus alokasinya di kartu pelanggan/pemasok terlebih dahulu, baru batalkan posting.`)
+    }
 
     const before = snapshotEntry(db(), id)
     const now = new Date().toISOString()
@@ -198,7 +243,7 @@ export function registerJournalHandlers() {
       SELECT id, action, snapshot_before, snapshot_after, created_at
       FROM audit_log
       WHERE entity_type = 'journal_entry' AND entity_id = ?
-      ORDER BY created_at DESC
+      ORDER BY created_at DESC, rowid DESC
     `).all(entryId)
   })
 
@@ -252,10 +297,12 @@ export function registerJournalHandlers() {
       }
 
       const lStmt = db().prepare(`
-        INSERT OR IGNORE INTO journal_lines (id, entry_id, account_id, type, amount, description, sort_order)
-        VALUES (@id, @entry_id, @account_id, @type, @amount, @description, @sort_order)
+        INSERT OR IGNORE INTO journal_lines (id, entry_id, account_id, type, amount, description, sort_order, party_id, due_date)
+        VALUES (@id, @entry_id, @account_id, @type, @amount, @description, @sort_order, @party_id, @due_date)
       `)
-      for (const l of lines) lStmt.run(l)
+      // Bulk imports don't carry parties yet: those lines show up under "Tanpa pihak"
+      // until someone assigns one, so they still reconcile with the ledger.
+      for (const l of lines) lStmt.run({ ...l, party_id: null, due_date: null })
 
       for (const e of created) {
         logAudit(db(), {

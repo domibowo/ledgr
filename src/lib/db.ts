@@ -1,6 +1,7 @@
 import type { Company } from '../types/company.types'
 import type { Account } from '../types/account.types'
 import type { JournalEntry, JournalLine } from '../types/transaction.types'
+import type { Party, PartyWithBalance, ControlKind } from '../types/party.types'
 
 // Detect whether we're running inside Electron with the db bridge available.
 const isElectron = typeof window !== 'undefined' && 'db' in window
@@ -69,6 +70,99 @@ export const journalDb = {
   auditLog: (entryId: string) => bridge().getAuditLog(entryId) as Promise<AuditLogEntry[]>,
 }
 
+// ── Parties (customers / vendors) ───────────────────────────────────────────
+
+export type PartyInput = Omit<Party, 'created_at' | 'updated_at'>
+
+/** A receivable/payable line that has no customer/vendor assigned yet. */
+export type UnassignedLine = {
+  id: string; entry_id: string; entry_number: string; date: string; entry_desc: string
+  reference: string | null; is_posted: number
+  account_code: string; account_name: string
+  kind: ControlKind; type: 'DEBIT' | 'CREDIT'; amount: number; due_date: string | null
+}
+
+export const partyDb = {
+  list:      (companyId: string) => bridge().listParties(companyId) as Promise<PartyWithBalance[]>,
+  upsert:    (row: PartyInput)   => bridge().upsertParty(row) as Promise<{ ok: boolean; party: Party }>,
+  setActive: (id: string, active: boolean) => bridge().setPartyActive(id, active),
+  delete:    (id: string)        => bridge().deleteParty(id),
+  unassigned: (companyId: string) => bridge().listUnassignedLines(companyId) as Promise<UnassignedLine[]>,
+  assign:    (lineIds: string[], partyId: string, dueDate?: string | null) =>
+               bridge().assignParty(lineIds, partyId, dueDate),
+}
+
+// ── Receivable / payable sub-ledger ──────────────────────────────────────────
+
+export type AgingBucket = 'current' | 'd1_30' | 'd31_60' | 'd61_90' | 'd90plus'
+
+export type AgingRow = {
+  kind: 'invoice' | 'credit'
+  lineId: string
+  partyId: string | null
+  /** null = lines no customer/vendor has been assigned to yet. */
+  party: string | null
+  entryNumber: string
+  reference: string | null
+  date: string
+  dueDate: string | null
+  daysPastDue: number
+  amount: number
+  /** Positive for invoices, negative for unapplied credits. */
+  open: number
+  buckets: Record<AgingBucket, number>
+  unapplied: number
+}
+
+export type AgingResult = {
+  kind: ControlKind
+  asOf: string
+  rows: AgingRow[]
+  totals: Record<AgingBucket, number> & { unapplied: number; total: number }
+  /** Balance of the control account(s) straight from the journal, for the tie-out. */
+  ledgerBalance: number
+  difference: number
+  /** How many accounts are tagged AR_CONTROL / AP_CONTROL (0 → nothing to report on yet). */
+  controlAccounts: number
+}
+
+type OpenLineBase = {
+  id: string; entryId: string; entryNumber: string; date: string; reference: string | null
+  description: string; isPosted: boolean; type: 'DEBIT' | 'CREDIT'; amount: number
+  dueDate: string | null; partyId: string | null; partyName: string | null
+  allocated: number; open: number
+}
+export type OpenInvoice = OpenLineBase & { daysPastDue: number; overdue: boolean }
+export type OpenCredit = OpenLineBase
+
+export type AllocationRecord = {
+  id: string; amount: number
+  originEntryNumber: string; originReference: string | null; originDate: string
+  settlingEntryNumber: string; settlingReference: string | null; settlingDate: string
+}
+
+export type PartyCardSection = {
+  kind: ControlKind
+  origins: OpenInvoice[]
+  credits: OpenCredit[]
+  totals: { open: number; overdue: number; unapplied: number }
+  allocations: AllocationRecord[]
+}
+
+export type PartyCard = { party: Party; sections: PartyCardSection[] }
+
+export type AllocationItem = { originLineId: string; settlingLineId: string; amount: number }
+
+export const subledgerDb = {
+  aging:      (companyId: string, kind: ControlKind, asOf: string) =>
+                bridge().getAging(companyId, kind, asOf) as Promise<AgingResult>,
+  partyCard:  (companyId: string, partyId: string, today: string) =>
+                bridge().getPartyCard(companyId, partyId, today) as Promise<PartyCard>,
+  suggest:    (creditLineId: string) => bridge().suggestAllocation(creditLineId),
+  allocate:   (items: AllocationItem[]) => bridge().allocate(items),
+  unallocate: (id: string) => bridge().unallocate(id),
+}
+
 // ── Attachments ────────────────────────────────────────────────────────────
 
 export type Attachment = {
@@ -83,6 +177,36 @@ export const attachmentDb = {
             bridge().addAttachment(entryId, companyId) as Promise<{ ok: boolean; added?: string[]; rejected?: string[] }>,
   remove: (id: string) => bridge().removeAttachment(id) as Promise<{ ok: boolean }>,
   open:   (id: string) => bridge().openAttachment(id) as Promise<string>,
+}
+
+// ── Document reading (local PDF → draft journal) ───────────────────────────
+
+export type DocumentKind = 'faktur_pajak' | 'invoice' | 'receipt' | 'unknown'
+export type DocumentParty = { name: string | null; npwp: string | null }
+export type DocumentWarning = 'date_not_found' | 'total_not_found' | 'total_computed' | 'amounts_mismatch'
+
+export type ParsedDocument = {
+  kind: DocumentKind
+  date: string | null
+  number: string | null
+  seller: DocumentParty
+  buyer: DocumentParty
+  subtotal: number | null
+  ppn: number | null
+  total: number | null
+  warnings: DocumentWarning[]
+}
+
+export type DocumentReadError = 'too_large' | 'no_text' | 'password' | 'invalid'
+
+export type DocumentReadResult =
+  | { ok: true; token: string; fileName: string; pageCount: number; lines: string[]; parsed: ParsedDocument }
+  | { ok: false; canceled?: boolean; fileName?: string; error?: DocumentReadError }
+
+export const documentDb = {
+  read:   () => bridge().readDocument() as Promise<DocumentReadResult>,
+  attach: (token: string, entryId: string, companyId: string) =>
+            bridge().attachDocument(token, entryId, companyId) as Promise<{ ok: boolean }>,
 }
 
 // ── Fixed Assets ───────────────────────────────────────────────────────────

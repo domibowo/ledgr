@@ -4,11 +4,12 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "postinstall": "electron-rebuild -f -w better-sqlite3",
+    "postinstall": "electron-rebuild -f -o better-sqlite3",
     "dev": "vite",
     "build": "tsc && vite build && electron-builder",
     "build:production": "tsc && vite build && electron-builder",
     "release": "tsc && vite build && electron-builder --publish always",
+    "test": "vitest run",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview"
   },
@@ -23,6 +24,7 @@
     "exceljs": "^4.4.0",
     "lucide-react": "^1.16.0",
     "nodemailer": "^7.0.13",
+    "pdfjs-dist": "3.11.174",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-is": "^19.2.6",
@@ -52,7 +54,8 @@
     "typescript": "^5.2.2",
     "vite": "^5.1.6",
     "vite-plugin-electron": "^0.28.6",
-    "vite-plugin-electron-renderer": "^0.14.5"
+    "vite-plugin-electron-renderer": "^0.14.5",
+    "vitest": "2.1.9"
   },
   "main": "dist-electron/main.js"
 }

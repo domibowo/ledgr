@@ -18,17 +18,20 @@ const ACCOUNT_TYPES: { value: AccountType; id: string; en: string; normal: Norma
 ]
 
 // Reserved sub_type values the app looks for when computing reports
-// (electron/ipc/reports.ts queryPpn / queryCashFlow). Only shown for the
+// (electron/ipc/reports.ts queryPpn / queryCashFlow) and for the receivable/payable
+// sub-ledger (AR_CONTROL / AP_CONTROL, see electron/subledger.ts). Only shown for the
 // account types they actually apply to.
 const SPECIAL_SUBTYPE_OPTIONS: Partial<Record<AccountType, { value: string; id: string; en: string }[]>> = {
   LIABILITY: [
     { value: '', id: '(Tidak ada)', en: '(None)' },
     { value: 'PPN_KELUARAN', id: 'PPN Keluaran (Utang PPN)', en: 'Output VAT (VAT Payable)' },
+    { value: 'AP_CONTROL', id: 'Utang Usaha (dilacak per pemasok)', en: 'Accounts Payable (tracked per vendor)' },
   ],
   ASSET: [
     { value: '', id: '(Tidak ada)', en: '(None)' },
     { value: 'PPN_MASUKAN', id: 'PPN Masukan (Piutang PPN)', en: 'Input VAT (VAT Receivable)' },
     { value: 'CASH_BANK', id: 'Kas & Bank', en: 'Cash & Bank' },
+    { value: 'AR_CONTROL', id: 'Piutang Usaha (dilacak per pelanggan)', en: 'Accounts Receivable (tracked per customer)' },
   ],
 }
 

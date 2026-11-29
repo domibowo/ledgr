@@ -5,14 +5,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
+import { agingFor } from './subledger'
+import type { AgingReport } from '../subledger'
 import { COLOR, CURRENCY_FMT, newSheet, addTitleBlock, addColumnHeaders, addSection, addItem, addSubtotal, addGrandTotal } from '../excel-style'
 
 // ── Real-data queries ─────────────────────────────────────────────────────────
-// Replaces the MOCK_* fixtures below for report types where the underlying
-// data model supports it (P&L, Balance Sheet, Trial Balance, Ledger summary).
-// CASH_FLOW and AGING still fall back to mock data — the schema has no
-// operating/investing/financing tagging and no AR/invoice sub-ledger yet,
-// so a "real" number there would just be a differently-shaped guess.
+// Queries for the P&L, Balance Sheet, Trial Balance, PPN and Cash Flow reports.
+// AGING / AGING_AP are not built here: they come from the receivable / payable
+// sub-ledger (see ./subledger.ts and ./ipc/subledger.ts).
 
 function monthRange(month: number, year: number): { from: string; to: string; fyStart: string } {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -475,29 +475,42 @@ function buildTrialBalance(wb: ExcelJS.Workbook, sheetName: string, companyName:
   return sheet
 }
 
-// ── Aging Piutang ─────────────────────────────────────────────────────────────
+// ── Aging Piutang / Hutang ────────────────────────────────────────────────────
 
-function buildAging(wb: ExcelJS.Workbook, sheetName: string, companyName: string, period: string, data: {
-  receivables: { customer: string; invoice: string; date: string; due: string; amount: number; daysOverdue: number; current: number; d1_30: number; d31_60: number; d61_90: number; d90plus: number }[]
-  totalCurrent: number; totalD1_30: number; totalD31_60: number; totalD61_90: number; totalD90Plus: number; grandTotal: number
-}) {
-  const sheet = newSheet(wb, sheetName, [26, 16, 13, 13, 15, 20, 15, 15, 15, 15])
-  addTitleBlock(sheet, 10, companyName, 'LAPORAN AGING PIUTANG USAHA', `Per Tanggal: ${period}`, '(Dalam Rupiah)')
-  addColumnHeaders(sheet, ['Pelanggan', 'No. Invoice', 'Tgl Invoice', 'Jatuh Tempo', 'Hari Jatuh Tempo', 'Belum Jatuh Tempo', '1-30 Hari', '31-60 Hari', '61-90 Hari', '> 90 Hari'])
+function buildAging(wb: ExcelJS.Workbook, sheetName: string, companyName: string, asOfLabel: string, data: AgingReport & { ledgerBalance: number; difference: number }) {
+  const isAr = data.kind === 'AR'
+  const sheet = newSheet(wb, sheetName, [28, 18, 13, 13, 11, 16, 16, 15, 15, 15, 15, 17, 17])
+  addTitleBlock(sheet, 13, companyName, isAr ? 'LAPORAN AGING PIUTANG USAHA' : 'LAPORAN AGING HUTANG USAHA', `Per Tanggal: ${asOfLabel}`, '(Dalam Rupiah)')
+  addColumnHeaders(sheet, [
+    isAr ? 'Pelanggan' : 'Pemasok', 'No. Dokumen', 'Tanggal', 'Jatuh Tempo', 'Hari Terlambat', 'Jumlah Awal', 'Sisa',
+    'Belum Jatuh Tempo', '1-30 Hari', '31-60 Hari', '61-90 Hari', '> 90 Hari', 'Belum Dialokasikan',
+  ])
 
-  data.receivables.forEach(r => {
-    const row = sheet.addRow([
-      r.customer, r.invoice, r.date, r.due, r.daysOverdue > 0 ? r.daysOverdue : 0,
-      r.current || null, r.d1_30 || null, r.d31_60 || null, r.d61_90 || null, r.d90plus || null,
-    ])
-    for (const c of [6, 7, 8, 9, 10]) {
+  const money = (row: ExcelJS.Row, cols: number[]) => {
+    for (const c of cols) {
       const cell = row.getCell(c)
       if (typeof cell.value === 'number') { cell.numFmt = CURRENCY_FMT; cell.alignment = { horizontal: 'right' } }
     }
-  })
+  }
+  for (const r of data.rows) {
+    const row = sheet.addRow([
+      r.party ?? '(Tanpa pihak)', r.reference || r.entryNumber, r.date, r.dueDate ?? '',
+      r.kind === 'invoice' && r.daysPastDue > 0 ? r.daysPastDue : 0,
+      r.kind === 'invoice' ? r.amount : null, r.open,
+      r.buckets.current || null, r.buckets.d1_30 || null, r.buckets.d31_60 || null,
+      r.buckets.d61_90 || null, r.buckets.d90plus || null, r.unapplied || null,
+    ])
+    money(row, [6, 7, 8, 9, 10, 11, 12, 13])
+  }
   sheet.addRow([])
-  addSubtotal(sheet, 'TOTAL', [null, null, null, data.totalCurrent, data.totalD1_30, data.totalD31_60, data.totalD61_90, data.totalD90Plus], 5)
-  addGrandTotal(sheet, 'Grand Total Piutang', [null, null, null, null, data.grandTotal], 5)
+  const t = data.totals
+  addSubtotal(sheet, 'TOTAL', [t.total, t.current, t.d1_30, t.d31_60, t.d61_90, t.d90plus, t.unapplied], 6)
+  addGrandTotal(sheet, isAr ? 'Total Piutang Usaha' : 'Total Hutang Usaha', [t.total], 6)
+
+  // Reconciliation with the ledger, so a reader can see the sub-ledger ties out.
+  sheet.addRow([])
+  addItem(sheet, 'Saldo akun kontrol di Buku Besar', [null, null, null, null, null, data.ledgerBalance], 0)
+  addItem(sheet, 'Selisih dengan sub-ledger', [null, null, null, null, null, data.difference], 0)
 
   return sheet
 }
@@ -519,19 +532,6 @@ function buildEquityChanges(wb: ExcelJS.Workbook, sheetName: string, companyName
   addGrandTotal(sheet, 'TOTAL EKUITAS', [data.totalEquity], 2)
 
   return sheet
-}
-
-// ── Mock data fallbacks ───────────────────────────────────────────────────────
-// Only kept for report types whose data model doesn't exist yet (see note above).
-
-const MOCK_AGING_DATA = {
-  receivables: [
-    { customer: 'PT Berkah Jaya',      invoice: 'INV-2025-001', date: '2025-01-15', due: '2025-02-14', amount: 25000000, daysOverdue: 0,   current: 25000000, d1_30: 0,       d31_60: 0,       d61_90: 0,        d90plus: 0 },
-    { customer: 'CV Sukses Mandiri',   invoice: 'INV-2024-098', date: '2024-11-20', due: '2024-12-20', amount: 8500000,  daysOverdue: 42,  current: 0,        d1_30: 0,       d31_60: 8500000, d61_90: 0,        d90plus: 0 },
-    { customer: 'PT Karya Utama',      invoice: 'INV-2024-087', date: '2024-10-05', due: '2024-11-04', amount: 12000000, daysOverdue: 87,  current: 0,        d1_30: 0,       d31_60: 0,       d61_90: 12000000, d90plus: 0 },
-    { customer: 'UD Makmur Sejahtera', invoice: 'INV-2024-071', date: '2024-09-01', due: '2024-10-01', amount: 5750000,  daysOverdue: 121, current: 0,        d1_30: 0,       d31_60: 0,       d61_90: 0,        d90plus: 5750000 },
-  ],
-  totalCurrent: 25000000, totalD1_30: 0, totalD31_60: 8500000, totalD61_90: 12000000, totalD90Plus: 5750000, grandTotal: 51250000,
 }
 
 // ── IPC handlers ──────────────────────────────────────────────────────────────
@@ -654,9 +654,10 @@ export function registerReportHandlers() {
         buildTrialBalance(wb, 'Neraca Saldo', companyName, periodLabel, rows)
         break
       }
-      case 'AGING': {
-        // No AR/invoice sub-ledger in the schema yet — placeholder data.
-        buildAging(wb, 'Aging Piutang', companyName, periodLabel, MOCK_AGING_DATA)
+      case 'AGING':
+      case 'AGING_AP': {
+        const kind = reportType === 'AGING' ? 'AR' : 'AP'
+        buildAging(wb, kind === 'AR' ? 'Aging Piutang' : 'Aging Hutang', companyName, to, agingFor(db(), companyId, kind, to))
         break
       }
       case 'PPN': {
@@ -695,7 +696,7 @@ export function registerReportHandlers() {
 
     const typeLabels: Record<string, string> = {
       PROFIT_LOSS: 'LabaRugi', BALANCE_SHEET: 'Neraca', CASH_FLOW: 'ArusKas',
-      TRIAL_BALANCE: 'NercSaldo', AGING: 'Aging', LEDGER: 'BukuBesar', PPN: 'PPN',
+      TRIAL_BALANCE: 'NercSaldo', AGING: 'AgingPiutang', AGING_AP: 'AgingHutang', LEDGER: 'BukuBesar', PPN: 'PPN',
     }
     const slug = periodLabel.replace(/\s+/g, '_').replace(/[^a-zA-Z0-9_]/g, '')
     const defaultName = `${typeLabels[reportType] ?? reportType}_${slug}.xlsx`

@@ -13,6 +13,10 @@ export interface JournalLine {
   amount: number
   description?: string
   sort_order: number
+  /** Customer/vendor this line belongs to — only set on receivable/payable control accounts. */
+  party_id?: string | null
+  party_name?: string
+  due_date?: string | null
 }
 
 export interface JournalEntry {

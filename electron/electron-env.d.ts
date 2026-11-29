@@ -47,11 +47,27 @@ interface Window {
     postEntry:         (id: string)                                              => Promise<{ ok: boolean }>
     unpostEntry:       (id: string)                                              => Promise<{ ok: boolean }>
     getAuditLog:       (entryId: string)                                         => Promise<unknown[]>
+    // Parties (customers / vendors)
+    listParties:       (companyId: string)                                       => Promise<unknown[]>
+    upsertParty:       (row: unknown)                                            => Promise<{ ok: boolean; party: unknown }>
+    setPartyActive:    (id: string, active: boolean)                             => Promise<{ ok: boolean }>
+    deleteParty:       (id: string)                                              => Promise<{ ok: boolean }>
+    listUnassignedLines: (companyId: string)                                     => Promise<unknown[]>
+    assignParty:       (lineIds: string[], partyId: string, dueDate?: string | null) => Promise<{ ok: boolean; count: number }>
+    // Receivable / payable sub-ledger
+    getAging:          (companyId: string, kind: string, asOf: string)           => Promise<unknown>
+    getPartyCard:      (companyId: string, partyId: string, today: string)       => Promise<unknown>
+    suggestAllocation: (creditLineId: string)                                    => Promise<{ originLineId: string; amount: number }[]>
+    allocate:          (items: unknown[])                                        => Promise<{ ok: boolean; count: number }>
+    unallocate:        (id: string)                                              => Promise<{ ok: boolean }>
     // Attachments
     listAttachments:   (entryId: string)                                         => Promise<unknown[]>
     addAttachment:     (entryId: string, companyId: string)                      => Promise<{ ok: boolean; added?: string[]; rejected?: string[] }>
     removeAttachment:  (id: string)                                              => Promise<{ ok: boolean }>
     openAttachment:    (id: string)                                              => Promise<string>
+    // Document reading
+    readDocument:      ()                                                        => Promise<unknown>
+    attachDocument:    (token: string, entryId: string, companyId: string)       => Promise<{ ok: boolean }>
     // Fixed Assets
     listFixedAssets:      (companyId: string)                                    => Promise<unknown[]>
     createFixedAsset:     (asset: unknown)                                       => Promise<{ ok: boolean; id?: string }>

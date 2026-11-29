@@ -307,13 +307,77 @@ function migrate(db: Database.Database) {
         CREATE INDEX IF NOT EXISTS idx_bank_lines_company ON bank_statement_lines(company_id, account_id, date);
       `,
     },
+    {
+      // Customers / vendors. One table with a type (a party can be both). Receivable and
+      // payable balances are NOT stored here — they are derived from journal lines that
+      // carry a party_id (see 016), so the journal stays the single source of truth.
+      name: '015_parties',
+      sql: `
+        CREATE TABLE IF NOT EXISTS parties (
+          id                  TEXT PRIMARY KEY,
+          company_id          TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          type                TEXT NOT NULL CHECK(type IN ('CUSTOMER','VENDOR','BOTH')),
+          name                TEXT NOT NULL,
+          npwp                TEXT,
+          address             TEXT,
+          email               TEXT,
+          phone               TEXT,
+          payment_terms_days  INTEGER NOT NULL DEFAULT 30 CHECK(payment_terms_days >= 0),
+          is_active           INTEGER NOT NULL DEFAULT 1,
+          created_at          TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at          TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_parties_company ON parties(company_id, name);
+      `,
+    },
+    {
+      // Tags a journal line with the party it belongs to and, for receivable/payable
+      // lines, when it falls due. Only meaningful on accounts whose sub_type is
+      // AR_CONTROL / AP_CONTROL; journal:upsert clears both columns on any other line.
+      // NULL party_id on a control-account line = "no party yet" (imports, history).
+      name: '016_journal_line_party',
+      sql: `
+        ALTER TABLE journal_lines ADD COLUMN party_id TEXT REFERENCES parties(id);
+        ALTER TABLE journal_lines ADD COLUMN due_date TEXT;
+        CREATE INDEX IF NOT EXISTS idx_jl_party ON journal_lines(party_id);
+      `,
+    },
+    {
+      // Settles part of one receivable/payable "origin" line (an invoice) with part of one
+      // opposite-side line (a receipt, payment or credit note). The open amount of a line is
+      // its amount minus its allocations, so no status is stored anywhere and nothing can
+      // drift. Both lines are guaranteed to be on posted entries when created, and unposting
+      // such an entry is refused while allocations exist (journal:upsert re-creates lines on
+      // edit, which would silently cascade-delete the allocations).
+      name: '017_settlements',
+      sql: `
+        CREATE TABLE IF NOT EXISTS settlements (
+          id               TEXT PRIMARY KEY,
+          company_id       TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          party_id         TEXT NOT NULL REFERENCES parties(id),
+          origin_line_id   TEXT NOT NULL REFERENCES journal_lines(id) ON DELETE CASCADE,
+          settling_line_id TEXT NOT NULL REFERENCES journal_lines(id) ON DELETE CASCADE,
+          amount           REAL NOT NULL CHECK(amount > 0),
+          created_at       TEXT NOT NULL DEFAULT (datetime('now')),
+          CHECK(origin_line_id != settling_line_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_settlements_origin  ON settlements(origin_line_id);
+        CREATE INDEX IF NOT EXISTS idx_settlements_settling ON settlements(settling_line_id);
+        CREATE INDEX IF NOT EXISTS idx_settlements_party   ON settlements(company_id, party_id);
+      `,
+    },
   ]
 
   const insertMigration = db.prepare('INSERT INTO migrations (name) VALUES (?)')
 
   for (const step of steps) {
     if (ran.has(step.name)) continue
-    db.exec(step.sql)
-    insertMigration.run(step.name)
+    // DDL is transactional in SQLite: a step and its bookkeeping row land together, so a
+    // crash can never leave e.g. an ALTER TABLE applied but not recorded (which would make
+    // the next launch fail with "duplicate column name").
+    db.transaction(() => {
+      db.exec(step.sql)
+      insertMigration.run(step.name)
+    })()
   }
 }

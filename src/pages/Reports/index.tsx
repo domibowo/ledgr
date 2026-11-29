@@ -9,7 +9,7 @@ import { useCompanyStore } from '../../store/company.store'
 import { useUIStore } from '../../store/ui.store'
 import { useTranslation } from '../../lib/i18n'
 
-type Tab = 'pl' | 'bs' | 'cf' | 'tb' | 'aging' | 'ppn'
+type Tab = 'pl' | 'bs' | 'cf' | 'tb' | 'aging' | 'aging_ap' | 'ppn'
 
 const TABS: { key: Tab; id: string; en: string }[] = [
   { key: 'pl',    id: 'Laba Rugi', en: 'Profit & Loss' },
@@ -17,6 +17,7 @@ const TABS: { key: Tab; id: string; en: string }[] = [
   { key: 'cf',    id: 'Arus Kas', en: 'Cash Flow' },
   { key: 'tb',    id: 'Trial Balance', en: 'Trial Balance' },
   { key: 'aging', id: 'Aging Piutang', en: 'Receivables Aging' },
+  { key: 'aging_ap', id: 'Aging Hutang', en: 'Payables Aging' },
   { key: 'ppn',   id: 'PPN', en: 'VAT' },
 ]
 
@@ -96,7 +97,8 @@ export function Reports() {
       {tab === 'bs'    && <BalanceSheet  period={period} month={month} year={year} companyId={activeCompanyId} />}
       {tab === 'cf'    && <CashFlow      period={period} month={month} year={year} companyId={activeCompanyId} />}
       {tab === 'tb'    && <TrialBalance  period={period} month={month} year={year} companyId={activeCompanyId} />}
-      {tab === 'aging' && <AgingReport   period={period} month={month} year={year} companyId={activeCompanyId} />}
+      {tab === 'aging' && <AgingReport   period={period} month={month} year={year} companyId={activeCompanyId} kind="AR" />}
+      {tab === 'aging_ap' && <AgingReport period={period} month={month} year={year} companyId={activeCompanyId} kind="AP" />}
       {tab === 'ppn'   && <PPN           period={period} month={month} year={year} companyId={activeCompanyId} />}
     </div>
   )

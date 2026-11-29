@@ -55,6 +55,28 @@ contextBridge.exposeInMainWorld('db', {
   removeAttachment: (id: string)                              => ipcRenderer.invoke('attachments:remove', id),
   openAttachment:   (id: string)                              => ipcRenderer.invoke('attachments:open', id),
 
+  // Customers / vendors (receivable & payable sub-ledger)
+  listParties:      (companyId: string)                        => ipcRenderer.invoke('parties:list', companyId),
+  upsertParty:      (row: unknown)                             => ipcRenderer.invoke('parties:upsert', row),
+  setPartyActive:   (id: string, active: boolean)              => ipcRenderer.invoke('parties:set-active', id, active),
+  deleteParty:      (id: string)                               => ipcRenderer.invoke('parties:delete', id),
+  listUnassignedLines: (companyId: string)                     => ipcRenderer.invoke('parties:unassigned', companyId),
+  assignParty:      (lineIds: string[], partyId: string, dueDate?: string | null) =>
+                      ipcRenderer.invoke('parties:assign', lineIds, partyId, dueDate),
+
+  // Receivable / payable sub-ledger
+  getAging:         (companyId: string, kind: string, asOf: string) => ipcRenderer.invoke('subledger:aging', companyId, kind, asOf),
+  getPartyCard:     (companyId: string, partyId: string, today: string) =>
+                      ipcRenderer.invoke('subledger:party-card', companyId, partyId, today),
+  suggestAllocation: (creditLineId: string)                    => ipcRenderer.invoke('subledger:suggest', creditLineId),
+  allocate:         (items: unknown[])                         => ipcRenderer.invoke('subledger:allocate', items),
+  unallocate:       (id: string)                               => ipcRenderer.invoke('subledger:unallocate', id),
+
+  // Document reading (local PDF text extraction)
+  readDocument:     ()                                         => ipcRenderer.invoke('documents:read'),
+  attachDocument:   (token: string, entryId: string, companyId: string) =>
+                      ipcRenderer.invoke('documents:attach', token, entryId, companyId),
+
   // Fixed Assets
   listFixedAssets:    (companyId: string)                     => ipcRenderer.invoke('fixed-assets:list', companyId),
   createFixedAsset:   (asset: unknown)                        => ipcRenderer.invoke('fixed-assets:create', asset),

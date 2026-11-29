@@ -28,3 +28,22 @@ export function monthStart(date = new Date()): string {
 export function monthEnd(date = new Date()): string {
   return new Date(date.getFullYear(), date.getMonth() + 1, 0).toISOString().slice(0, 10)
 }
+
+// Calendar-date arithmetic in UTC, so the machine's time zone / DST can't shift the day.
+export function addDays(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
+}
+
+// Today's date in the user's own time zone (today() above is UTC, which is a day behind
+// before 07:00 in Indonesia).
+export function localToday(): string {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+export function lastDayOfMonth(month: number, year: number): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${year}-${pad(month)}-${pad(new Date(year, month, 0).getDate())}`
+}

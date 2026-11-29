@@ -17,12 +17,14 @@ import {
   Landmark,
   PiggyBank,
   ArrowLeftRight,
+  Users,
 } from 'lucide-react'
 
 const NAV = [
   { to: '/',               icon: LayoutDashboard, label: 'Dashboard',          labelEn: 'Dashboard' },
   { to: '/journal',        icon: BookOpen,         label: 'Jurnal',             labelEn: 'Journal' },
   { to: '/ledger',         icon: FileText,         label: 'Buku Besar',         labelEn: 'Ledger' },
+  { to: '/parties',        icon: Users,            label: 'Pelanggan & Pemasok', labelEn: 'Customers & Vendors' },
   { to: '/periods',        icon: Lock,             label: 'Tutup Buku',         labelEn: 'Period Close' },
   { to: '/fixed-assets',   icon: Landmark,         label: 'Aset Tetap',         labelEn: 'Fixed Assets' },
   { to: '/budget',         icon: PiggyBank,        label: 'Anggaran',           labelEn: 'Budget' },

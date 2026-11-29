@@ -13,6 +13,7 @@ const REPORT_TYPE_LABEL: Record<string, [string, string]> = {
   CASH_FLOW:     ['Arus Kas', 'Cash Flow'],
   TRIAL_BALANCE: ['Trial Balance', 'Trial Balance'],
   AGING:         ['Aging Piutang', 'Receivables Aging'],
+  AGING_AP:      ['Aging Hutang', 'Payables Aging'],
   LEDGER:        ['Buku Besar', 'Ledger'],
 }
 
@@ -22,6 +23,7 @@ const REPORT_TYPE_COLOR: Record<string, { color: string; bg: string }> = {
   CASH_FLOW:     { color: 'var(--pending)', bg: 'var(--pending-bg)' },
   TRIAL_BALANCE: { color: 'var(--brand)',   bg: 'var(--brand-light)' },
   AGING:         { color: 'var(--expense)', bg: 'var(--expense-bg)' },
+  AGING_AP:      { color: 'var(--expense)', bg: 'var(--expense-bg)' },
   LEDGER:        { color: 'var(--pending)', bg: 'var(--pending-bg)' },
 }
 
