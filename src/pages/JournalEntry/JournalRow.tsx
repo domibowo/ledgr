@@ -3,6 +3,10 @@ import { Trash2, Plus } from 'lucide-react'
 import { Account } from '../../types/account.types'
 import { partyFitsKind, type ControlKind, type Party } from '../../types/party.types'
 import { addDays } from '../../utils/date'
+import { formatIDR } from '../../utils/currency'
+import type { WithholdingDirection, WithholdingType } from '../../types/withholding.types'
+// Pure rate maths shared with the main process.
+import { computeTax, effectiveRate, hasValidNpwp } from '../../../electron/withholding'
 import { useTranslation } from '../../lib/i18n'
 
 export type FormLine = {
@@ -15,6 +19,10 @@ export type FormLine = {
   party_id: string
   /** '' = automatic: entry date + the party's payment terms, resolved when saving. */
   due_date: string
+  /** PPh withholding details — only on a line of a PPh-tagged account. */
+  wh_type_id?: string
+  wh_base?: string
+  wh_party_id?: string
 }
 
 type Props = {
@@ -31,6 +39,11 @@ type Props = {
   onCreateParty?: () => void
   /** Hide the due-date input (e.g. recurring templates derive it from the party's terms). */
   hideDueDate?: boolean
+  /** Set when the chosen account is a PPh account: shows the withholding details. */
+  whDirection?: WithholdingDirection | null
+  whTypes?: WithholdingType[]
+  /** Party suggested for the withholding (the entry's receivable/payable party). */
+  defaultPartyId?: string
 }
 
 const smallInput: React.CSSProperties = {
@@ -38,7 +51,7 @@ const smallInput: React.CSSProperties = {
   color: 'var(--text-primary)', fontSize: 12.5, outline: 'none', boxSizing: 'border-box',
 }
 
-export function JournalRow({ line, accounts, onChange, onRemove, canRemove, controlKind, parties, entryDate, onCreateParty, hideDueDate }: Props) {
+export function JournalRow({ line, accounts, onChange, onRemove, canRemove, controlKind, parties, entryDate, onCreateParty, hideDueDate, whDirection, whTypes = [], defaultPartyId }: Props) {
   const { t } = useTranslation()
   const set = (patch: Partial<FormLine>) => onChange({ ...line, ...patch })
 
@@ -52,7 +65,7 @@ export function JournalRow({ line, accounts, onChange, onRemove, canRemove, cont
 
   return (
     <Fragment>
-    <tr style={{ borderBottom: controlKind ? 'none' : '1px solid var(--border)' }}>
+    <tr style={{ borderBottom: controlKind || whDirection ? 'none' : '1px solid var(--border)' }}>
       <td style={{ padding: '8px 10px' }}>
         <select
           value={line.account_id}
@@ -214,6 +227,53 @@ export function JournalRow({ line, accounts, onChange, onRemove, canRemove, cont
         </td>
       </tr>
     )}
+    {whDirection && (() => {
+      const type = whTypes.find(x => x.id === line.wh_type_id)
+      const partyId = line.wh_party_id || defaultPartyId || ''
+      const whParty = parties.find(p => p.id === partyId)
+      const base = parseFloat(line.wh_base ?? '') || 0
+      const knownNpwp = whParty ? hasValidNpwp(whParty.npwp) : true
+      const rate = type && type.rate !== null ? effectiveRate(type.rate, type.non_npwp_multiplier, knownNpwp) : null
+      const tax = rate !== null ? computeTax(base, rate) : 0
+      const wrongSide = (whDirection === 'WITHHELD' && line.type === 'DEBIT') || (whDirection === 'RECEIVED' && line.type === 'CREDIT')
+      return (
+        <tr style={{ borderBottom: '1px solid var(--border)' }}>
+          <td colSpan={5} style={{ padding: '0 10px 10px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '8px 10px', background: 'var(--page-bg)', borderRadius: 6 }}>
+              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{whDirection === 'WITHHELD' ? t('PPh dipotong', 'Tax withheld') : t('PPh dipotong pelanggan', 'Tax withheld by customer')}</label>
+              <select value={line.wh_type_id ?? ''} onChange={e => set({ wh_type_id: e.target.value })} aria-label={t('Jenis pemotongan', 'Withholding type')} style={{ ...smallInput, minWidth: 240, maxWidth: 360 }}>
+                <option value="">{t('— Jenis pemotongan —', '— Withholding type —')}</option>
+                {whTypes.filter(x => x.is_active === 1 || x.id === line.wh_type_id).map(x => (
+                  <option key={x.id} value={x.id} disabled={x.rate === null}>{x.name}{x.rate === null ? ` — ${t('tarif belum diisi', 'rate not set')}` : ` (${x.rate}%)`}</option>
+                ))}
+              </select>
+              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>DPP</label>
+              <input type="number" min={0} value={line.wh_base ?? ''} onChange={e => set({ wh_base: e.target.value })} aria-label="DPP" placeholder="0" style={{ ...smallInput, width: 130, textAlign: 'right' }} />
+              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{whDirection === 'WITHHELD' ? t('Dipotong dari', 'Withheld from') : t('Pemotong', 'Withheld by')}</label>
+              <select value={partyId} onChange={e => set({ wh_party_id: e.target.value })} aria-label={t('Pihak pada PPh', 'Party on the tax')} style={{ ...smallInput, minWidth: 180 }}>
+                <option value="">{t('— Pilih —', '— Select —')}</option>
+                {parties.filter(p => p.is_active === 1 || p.id === partyId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '6px 10px 0', fontSize: 11.5, color: 'var(--text-hint)' }}>
+              {rate !== null && base > 0 && (
+                <>
+                  <span>PPh = DPP × {rate}% = <b style={{ color: 'var(--text-primary)' }}>{formatIDR(tax)}</b></span>
+                  {tax > 0 && Math.abs(tax - (parseFloat(line.amount) || 0)) > 0.005 && (
+                    <button type="button" onClick={() => set({ amount: String(tax) })} style={{ background: 'none', border: '1px solid var(--brand)', borderRadius: 5, padding: '2px 8px', color: 'var(--brand)', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}>
+                      {t('Isi jumlah baris', 'Use as line amount')}
+                    </button>
+                  )}
+                </>
+              )}
+              {type && whParty && !knownNpwp && type.non_npwp_multiplier > 1 && <span style={{ color: 'var(--pending)' }}>{t(`${whParty.name} tidak punya NPWP yang valid: tarif dikali ${type.non_npwp_multiplier}.`, `${whParty.name} has no valid NPWP: the rate is multiplied by ${type.non_npwp_multiplier}.`)}</span>}
+              {!line.wh_type_id && <span style={{ color: 'var(--pending)' }}>{t('Pilih jenis pemotongan agar PPh ini tercatat di rekap bukti potong.', 'Choose a withholding type so this tax is recorded in the proof-of-withholding recap.')}</span>}
+              {wrongSide && <span style={{ color: 'var(--expense)' }}>{whDirection === 'WITHHELD' ? t('PPh yang dipotong dicatat di sisi Kredit.', 'Tax withheld is booked on the Credit side.') : t('PPh dipotong pelanggan dicatat di sisi Debit.', 'Tax withheld by a customer is booked on the Debit side.')}</span>}
+            </div>
+          </td>
+        </tr>
+      )
+    })()}
     </Fragment>
   )
 }

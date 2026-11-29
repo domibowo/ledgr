@@ -412,6 +412,55 @@ function migrate(db: Database.Database) {
         );
       `,
     },
+    {
+      // Income-tax withholding (PPh 23 / 4(2)). The catalog (rates, tax object codes) is data the
+      // user can edit; every withholding record is a snapshot of the type it used, so changing
+      // the catalog later never rewrites what was already withheld. A record belongs to one
+      // journal line (WITHHELD = credit on a PPH_PAYABLE account, RECEIVED = debit on a
+      // PPH_PREPAID account); line_id has no FK because journal:upsert re-creates lines.
+      name: '019_withholding',
+      sql: `
+        CREATE TABLE IF NOT EXISTS withholding_types (
+          id                   TEXT PRIMARY KEY,
+          company_id           TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          article              TEXT NOT NULL CHECK(article IN ('PPH23','PPH4_2')),
+          name                 TEXT NOT NULL,
+          rate                 REAL CHECK(rate IS NULL OR (rate >= 0 AND rate <= 100)),
+          non_npwp_multiplier  REAL NOT NULL DEFAULT 1 CHECK(non_npwp_multiplier >= 1 AND non_npwp_multiplier <= 10),
+          tax_object_code      TEXT,
+          note                 TEXT,
+          is_active            INTEGER NOT NULL DEFAULT 1,
+          sort_order           INTEGER NOT NULL DEFAULT 0,
+          created_at           TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_wh_types_company ON withholding_types(company_id, sort_order);
+
+        CREATE TABLE IF NOT EXISTS withholdings (
+          id               TEXT PRIMARY KEY,
+          company_id       TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          direction        TEXT NOT NULL CHECK(direction IN ('WITHHELD','RECEIVED')),
+          entry_id         TEXT NOT NULL REFERENCES journal_entries(id) ON DELETE CASCADE,
+          line_id          TEXT,
+          type_id          TEXT NOT NULL REFERENCES withholding_types(id),
+          article          TEXT NOT NULL,
+          type_name        TEXT NOT NULL,
+          tax_object_code  TEXT,
+          party_id         TEXT REFERENCES parties(id) ON DELETE SET NULL,
+          party_name       TEXT,
+          party_npwp       TEXT,
+          date             TEXT NOT NULL,
+          masa             TEXT NOT NULL,
+          base             REAL NOT NULL CHECK(base > 0),
+          rate             REAL NOT NULL,
+          tax              REAL NOT NULL CHECK(tax > 0),
+          proof_number     TEXT,
+          proof_date       TEXT,
+          created_at       TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_wh_company_masa ON withholdings(company_id, direction, masa);
+        CREATE INDEX IF NOT EXISTS idx_wh_entry ON withholdings(entry_id);
+      `,
+    },
   ]
 
   const insertMigration = db.prepare('INSERT INTO migrations (name) VALUES (?)')

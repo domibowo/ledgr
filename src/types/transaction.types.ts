@@ -17,6 +17,8 @@ export interface JournalLine {
   party_id?: string | null
   party_name?: string
   due_date?: string | null
+  /** PPh withholding details; only on a line of a PPh-tagged account. */
+  wh?: { type_id: string; base: number; party_id?: string | null } | null
 }
 
 export interface JournalEntry {

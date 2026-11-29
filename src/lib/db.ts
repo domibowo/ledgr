@@ -2,6 +2,7 @@ import type { Company } from '../types/company.types'
 import type { Account } from '../types/account.types'
 import type { JournalEntry, JournalLine } from '../types/transaction.types'
 import type { Party, PartyWithBalance, ControlKind } from '../types/party.types'
+import type { WithholdingDirection, WithholdingRecord, WithholdingSummary, WithholdingType } from '../types/withholding.types'
 
 // Detect whether we're running inside Electron with the db bridge available.
 const isElectron = typeof window !== 'undefined' && 'db' in window
@@ -229,6 +230,23 @@ export const recurringDb = {
   delete:    (id: string) => bridge().deleteRecurring(id),
   generate:  (companyId: string, today: string, templateId?: string | null) =>
                bridge().generateRecurring(companyId, today, templateId) as Promise<RecurringGenerateResult>,
+}
+
+// ── Income-tax withholding (PPh 23 / 4(2)) ───────────────────────────────
+
+export type WithholdingTypeInput = Omit<WithholdingType, 'sort_order' | 'id'> & { id?: string }
+
+export const withholdingDb = {
+  types:      (companyId: string) => bridge().listWithholdingTypes(companyId) as Promise<WithholdingType[]>,
+  upsertType: (row: WithholdingTypeInput) => bridge().upsertWithholdingType(row),
+  deleteType: (id: string) => bridge().deleteWithholdingType(id),
+  list:       (companyId: string, direction: WithholdingDirection, masa?: string | null) =>
+                bridge().listWithholdings(companyId, direction, masa) as Promise<WithholdingRecord[]>,
+  setProof:   (id: string, proofNumber: string | null, proofDate: string | null) => bridge().setWithholdingProof(id, proofNumber, proofDate),
+  summary:    (companyId: string, direction: WithholdingDirection, masa: string) =>
+                bridge().withholdingSummary(companyId, direction, masa) as Promise<WithholdingSummary>,
+  exportRecap: (companyId: string, direction: WithholdingDirection, masa: string) =>
+                bridge().exportWithholdingRecap(companyId, direction, masa),
 }
 
 // ── Attachments ────────────────────────────────────────────────────────────

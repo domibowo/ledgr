@@ -71,6 +71,14 @@ interface Window {
     setRecurringActive: (id: string, active: boolean)                            => Promise<{ ok: boolean }>
     deleteRecurring:   (id: string)                                              => Promise<{ ok: boolean }>
     generateRecurring: (companyId: string, today: string, templateId?: string | null) => Promise<unknown>
+    // Income-tax withholding
+    listWithholdingTypes:  (companyId: string)                                   => Promise<unknown[]>
+    upsertWithholdingType: (row: unknown)                                        => Promise<{ ok: boolean; id: string }>
+    deleteWithholdingType: (id: string)                                          => Promise<{ ok: boolean }>
+    listWithholdings:      (companyId: string, direction: string, masa?: string | null) => Promise<unknown[]>
+    setWithholdingProof:   (id: string, proofNumber: string | null, proofDate: string | null) => Promise<{ ok: boolean }>
+    withholdingSummary:    (companyId: string, direction: string, masa: string)  => Promise<unknown>
+    exportWithholdingRecap: (companyId: string, direction: string, masa: string) => Promise<{ ok: boolean; filePath?: string }>
     // Attachments
     listAttachments:   (entryId: string)                                         => Promise<unknown[]>
     addAttachment:     (entryId: string, companyId: string)                      => Promise<{ ok: boolean; added?: string[]; rejected?: string[] }>

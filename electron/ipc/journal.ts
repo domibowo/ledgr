@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { newSheet, addTitleBlock, addColumnHeaders, addItem, addGrandTotal } from '../excel-style'
 import { assertNotLocked, findLockingPeriod } from './periods'
 import { CONTROL_SUB_TYPES, isIsoDate } from '../subledger'
+import { syncWithholdings } from './withholding'
 
 function idr(n: number) {
   return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n)
@@ -160,7 +161,13 @@ export function registerJournalHandlers() {
         INSERT INTO journal_lines (id, entry_id, account_id, type, amount, description, sort_order, party_id, due_date)
         VALUES (@id, @entry_id, @account_id, @type, @amount, @description, @sort_order, @party_id, @due_date)
       `)
-      for (const line of lineRows) lineStmt.run(line)
+      // `wh` (PPh withholding details) is not a journal_lines column; it feeds the tax records.
+      for (const line of lineRows) {
+        const columns: Record<string, unknown> = { ...line }
+        delete columns.wh
+        lineStmt.run(columns)
+      }
+      syncWithholdings(db(), { id: String(entry.id), company_id: String(entry.company_id), date: String(entry.date) }, lineRows as never)
 
       logAudit(db(), {
         companyId: String(entry.company_id), entityId: String(entry.id),

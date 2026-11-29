@@ -118,7 +118,7 @@ export function JournalEntry() {
         const lines = (entry.lines ?? []).map(l => ({
           id: l.id, entry_id: entry.id, account_id: l.account_id,
           type: l.type, amount: l.amount, description: l.description ?? undefined, sort_order: l.sort_order,
-          party_id: l.party_id ?? null, due_date: l.due_date ?? null,
+          party_id: l.party_id ?? null, due_date: l.due_date ?? null, wh: l.wh ?? null,
         }))
         await journalDb.upsert(entryRow, lines)
         // The journal is saved at this point; failing to attach the PDF must not undo

@@ -87,6 +87,19 @@ contextBridge.exposeInMainWorld('db', {
   generateRecurring: (companyId: string, today: string, templateId?: string | null) =>
                       ipcRenderer.invoke('recurring:generate', companyId, today, templateId),
 
+  // Income-tax withholding (PPh 23 / 4(2))
+  listWithholdingTypes: (companyId: string)                    => ipcRenderer.invoke('withholding:types', companyId),
+  upsertWithholdingType: (row: unknown)                        => ipcRenderer.invoke('withholding:type-upsert', row),
+  deleteWithholdingType: (id: string)                          => ipcRenderer.invoke('withholding:type-delete', id),
+  listWithholdings: (companyId: string, direction: string, masa?: string | null) =>
+                      ipcRenderer.invoke('withholding:list', companyId, direction, masa),
+  setWithholdingProof: (id: string, proofNumber: string | null, proofDate: string | null) =>
+                      ipcRenderer.invoke('withholding:set-proof', id, proofNumber, proofDate),
+  withholdingSummary: (companyId: string, direction: string, masa: string) =>
+                      ipcRenderer.invoke('withholding:summary', companyId, direction, masa),
+  exportWithholdingRecap: (companyId: string, direction: string, masa: string) =>
+                      ipcRenderer.invoke('withholding:export-recap', companyId, direction, masa),
+
   // Document reading (local PDF text extraction)
   readDocument:     ()                                         => ipcRenderer.invoke('documents:read'),
   attachDocument:   (token: string, entryId: string, companyId: string) =>

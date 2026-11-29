@@ -6,7 +6,8 @@ import { formatIDR } from '../../utils/currency'
 import { JournalRow, FormLine } from './JournalRow'
 import { accountForSubType, type JournalPrefill } from './documentDraft'
 import { MOCK_ACCOUNTS } from './data/mockAccounts'
-import { accountDb, partyDb } from '../../lib/db'
+import { accountDb, partyDb, withholdingDb } from '../../lib/db'
+import { withholdingDirectionOf, type WithholdingType } from '../../types/withholding.types'
 import { controlKindOf, type ControlKind, type Party } from '../../types/party.types'
 import { PartyFormModal } from '../Parties/PartyFormModal'
 import { addDays } from '../../utils/date'
@@ -43,6 +44,8 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
   const { activeCompanyId } = useCompanyStore()
   const [accounts, setAccounts] = useState<Account[]>(MOCK_ACCOUNTS)
   const [parties, setParties] = useState<Party[]>([])
+  // Loaded lazily: reading the catalog creates it, so only do that once a PPh account is used.
+  const [whTypes, setWhTypes] = useState<WithholdingType[] | null>(null)
   // The line a "new customer/vendor" modal was opened from, so the result can be put on it.
   const [creatingParty, setCreatingParty] = useState<{ lineId: string; kind: ControlKind } | null>(null)
 
@@ -88,6 +91,15 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
   const [entryType, setEntryType] = useState<EntryType>('MANUAL')
   const [lines, setLines] = useState<FormLine[]>(initialLines.built)
 
+  // The PPh catalog is created on first read, so load it only once a PPh account is in use.
+  const usesPph = lines.some(l => withholdingDirectionOf(accounts.find(a => a.id === l.account_id)))
+  useEffect(() => {
+    if (!usesPph || whTypes !== null || !isElectron || !activeCompanyId) return
+    withholdingDb.types(activeCompanyId).then(setWhTypes).catch(() => setWhTypes([]))
+  }, [usesPph, whTypes, activeCompanyId])
+  // The vendor/customer of the entry's payable/receivable line is the natural party for the tax.
+  const defaultPartyId = lines.find(l => l.party_id && controlKindOf(accounts.find(a => a.id === l.account_id)))?.party_id ?? ''
+
   // Fill the VAT account on document-derived lines as soon as accounts are known.
   useEffect(() => {
     const auto = autoSubTypes.current
@@ -103,7 +115,9 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
   const totalCredit = lines.reduce((s, l) => s + (l.type === 'CREDIT' ? parseFloat(l.amount) || 0 : 0), 0)
   const diff = totalDebit - totalCredit
   const balanced = diff === 0 && totalDebit > 0
-  const canSave = balanced && description.trim() !== '' && lines.every(l => l.account_id !== '')
+  // A chosen withholding type needs a base amount to compute and record the tax from.
+  const pphIncomplete = lines.some(l => withholdingDirectionOf(accounts.find(a => a.id === l.account_id)) && l.wh_type_id && !(parseFloat(l.wh_base ?? '') > 0))
+  const canSave = balanced && description.trim() !== '' && lines.every(l => l.account_id !== '') && !pphIncomplete
 
   function updateLine(id: string, updated: FormLine) {
     setLines(prev => prev.map(l => (l.id === id ? updated : l)))
@@ -153,6 +167,9 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
           sort_order: i + 1,
           party_id: party?.id ?? null,
           due_date: dueDate ?? null,
+          wh: withholdingDirectionOf(acc) && l.wh_type_id && parseFloat(l.wh_base ?? '') > 0
+            ? { type_id: l.wh_type_id, base: parseFloat(l.wh_base!), party_id: l.wh_party_id || defaultPartyId || null }
+            : null,
         }
       }),
     }
@@ -304,6 +321,9 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
                   controlKind={controlKindOf(accounts.find(a => a.id === line.account_id))}
                   parties={parties}
                   entryDate={date}
+                  whDirection={withholdingDirectionOf(accounts.find(a => a.id === line.account_id))}
+                  whTypes={whTypes ?? []}
+                  defaultPartyId={defaultPartyId}
                   onCreateParty={() => {
                     const kind = controlKindOf(accounts.find(a => a.id === line.account_id))
                     if (kind) setCreatingParty({ lineId: line.id, kind })

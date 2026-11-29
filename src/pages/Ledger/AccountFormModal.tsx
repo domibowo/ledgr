@@ -26,12 +26,14 @@ const SPECIAL_SUBTYPE_OPTIONS: Partial<Record<AccountType, { value: string; id: 
     { value: '', id: '(Tidak ada)', en: '(None)' },
     { value: 'PPN_KELUARAN', id: 'PPN Keluaran (Utang PPN)', en: 'Output VAT (VAT Payable)' },
     { value: 'AP_CONTROL', id: 'Utang Usaha (dilacak per pemasok)', en: 'Accounts Payable (tracked per vendor)' },
+    { value: 'PPH_PAYABLE', id: 'Utang PPh (PPh 23/4(2) yang dipotong)', en: 'Income tax payable (PPh 23/4(2) withheld)' },
   ],
   ASSET: [
     { value: '', id: '(Tidak ada)', en: '(None)' },
     { value: 'PPN_MASUKAN', id: 'PPN Masukan (Piutang PPN)', en: 'Input VAT (VAT Receivable)' },
     { value: 'CASH_BANK', id: 'Kas & Bank', en: 'Cash & Bank' },
     { value: 'AR_CONTROL', id: 'Piutang Usaha (dilacak per pelanggan)', en: 'Accounts Receivable (tracked per customer)' },
+    { value: 'PPH_PREPAID', id: 'PPh dibayar dimuka (dipotong pelanggan)', en: 'Prepaid income tax (withheld by customers)' },
   ],
 }
 
