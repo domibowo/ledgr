@@ -18,11 +18,13 @@ import {
   PiggyBank,
   ArrowLeftRight,
   Users,
+  Repeat,
 } from 'lucide-react'
 
 const NAV = [
   { to: '/',               icon: LayoutDashboard, label: 'Dashboard',          labelEn: 'Dashboard' },
   { to: '/journal',        icon: BookOpen,         label: 'Jurnal',             labelEn: 'Journal' },
+  { to: '/recurring',      icon: Repeat,           label: 'Jurnal Berulang',     labelEn: 'Recurring Journals' },
   { to: '/ledger',         icon: FileText,         label: 'Buku Besar',         labelEn: 'Ledger' },
   { to: '/parties',        icon: Users,            label: 'Pelanggan & Pemasok', labelEn: 'Customers & Vendors' },
   { to: '/periods',        icon: Lock,             label: 'Tutup Buku',         labelEn: 'Period Close' },

@@ -37,7 +37,7 @@ export function logAudit(db: Db, params: {
 
 // Enforces double-entry integrity: every journal entry's lines must sum to
 // equal debit and credit, and must contain actual amounts (not a vacuous 0=0 entry).
-function assertBalanced(lines: { type: string; amount: unknown }[], label: string) {
+export function assertBalanced(lines: { type: string; amount: unknown }[], label: string) {
   const debit  = lines.filter(l => l.type === 'DEBIT').reduce((s, l) => s + (Number(l.amount) || 0), 0)
   const credit = lines.filter(l => l.type === 'CREDIT').reduce((s, l) => s + (Number(l.amount) || 0), 0)
   if (debit === 0 && credit === 0) {
@@ -61,7 +61,7 @@ export function entryHasAllocations(db: Db, entryId: string): boolean {
 // renderer sends for other lines is dropped here rather than trusted, so a line whose
 // account was changed after a party was picked can't leave a stray party behind. Parties
 // must belong to the entry's own company.
-function resolveLineParties(db: Db, companyId: string, lines: Record<string, unknown>[]) {
+export function resolveLineParties<T extends Record<string, unknown>>(db: Db, companyId: string, lines: T[]): (T & { party_id: string | null; due_date: string | null })[] {
   const controlIds = new Set(
     (db.prepare(`
       SELECT id FROM accounts WHERE company_id = ? AND sub_type IN (${CONTROL_SUB_TYPES.map(() => '?').join(',')})

@@ -178,6 +178,59 @@ export const importRepairDb = {
   repair: (companyId: string) => bridge().repairOrphans(companyId) as Promise<OrphanRepairResult>,
 }
 
+// ── Recurring journals ─────────────────────────────────────────────────────
+
+export type RecurrenceFrequency = 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY'
+
+export type RecurringLine = {
+  id: string; template_id: string; account_id: string; type: 'DEBIT' | 'CREDIT'; amount: number
+  description: string | null; sort_order: number; party_id: string | null
+  account_code: string; account_name: string; party_name: string | null
+}
+
+export type RecurringTemplate = {
+  id: string; company_id: string; name: string; description: string | null
+  frequency: RecurrenceFrequency; interval_n: number; start_date: string; end_date: string | null
+  auto_post: number; is_active: number
+  lines: RecurringLine[]
+  total: number
+  /** Occurrences that can be generated now / that sit in a closed period. */
+  pendingCount: number; blockedCount: number
+  /** The earliest pending date, else the next one coming up (null once the schedule ended). */
+  nextDate: string | null
+  lastRunDate: string | null
+  runCount: number
+}
+
+export type RecurringInput = {
+  id?: string; company_id: string; name: string; description: string
+  frequency: RecurrenceFrequency; interval_n: number; start_date: string; end_date: string | null
+  auto_post: boolean; is_active?: number
+}
+
+export type RecurringLineInput = {
+  account_id: string; type: 'DEBIT' | 'CREDIT'; amount: number; description?: string; party_id?: string | null
+}
+
+export type RecurringGenerateResult = {
+  ok: boolean
+  created: { template: string; date: string; entryNumber: string; posted: boolean }[]
+  blocked: { template: string; date: string; period: string }[]
+  failed: { template: string; date: string; reason: string }[]
+  /** More than the per-template limit was pending; run again for the rest. */
+  truncated: boolean
+}
+
+export const recurringDb = {
+  list:      (companyId: string, today: string) => bridge().listRecurring(companyId, today) as Promise<RecurringTemplate[]>,
+  summary:   (companyId: string, today: string) => bridge().recurringSummary(companyId, today),
+  upsert:    (tpl: RecurringInput, lines: RecurringLineInput[]) => bridge().upsertRecurring(tpl, lines),
+  setActive: (id: string, active: boolean) => bridge().setRecurringActive(id, active),
+  delete:    (id: string) => bridge().deleteRecurring(id),
+  generate:  (companyId: string, today: string, templateId?: string | null) =>
+               bridge().generateRecurring(companyId, today, templateId) as Promise<RecurringGenerateResult>,
+}
+
 // ── Attachments ────────────────────────────────────────────────────────────
 
 export type Attachment = {

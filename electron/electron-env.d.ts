@@ -64,6 +64,13 @@ interface Window {
     // Import repair
     getOrphanStatus:   (companyId: string)                                       => Promise<unknown>
     repairOrphans:     (companyId: string)                                       => Promise<{ ok: boolean; lines: number; entries: number }>
+    // Recurring journals
+    listRecurring:     (companyId: string, today: string)                        => Promise<unknown[]>
+    recurringSummary:  (companyId: string, today: string)                        => Promise<{ ready: number; blocked: number }>
+    upsertRecurring:   (tpl: unknown, lines: unknown[])                          => Promise<{ ok: boolean; id: string }>
+    setRecurringActive: (id: string, active: boolean)                            => Promise<{ ok: boolean }>
+    deleteRecurring:   (id: string)                                              => Promise<{ ok: boolean }>
+    generateRecurring: (companyId: string, today: string, templateId?: string | null) => Promise<unknown>
     // Attachments
     listAttachments:   (entryId: string)                                         => Promise<unknown[]>
     addAttachment:     (entryId: string, companyId: string)                      => Promise<{ ok: boolean; added?: string[]; rejected?: string[] }>

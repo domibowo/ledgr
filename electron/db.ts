@@ -366,6 +366,52 @@ function migrate(db: Database.Database) {
         CREATE INDEX IF NOT EXISTS idx_settlements_party   ON settlements(company_id, party_id);
       `,
     },
+    {
+      // Recurring journals (rent, salaries, subscriptions …). A template holds the schedule and
+      // the lines; nothing is generated in the background — the user is asked, and each due
+      // date produces exactly one journal entry. recurring_runs records every date that has
+      // been handled: entry_id is SET NULL when the generated entry is deleted, so declining an
+      // occurrence (deleting its draft) is remembered and it does not come back.
+      name: '018_recurring_journals',
+      sql: `
+        CREATE TABLE IF NOT EXISTS recurring_templates (
+          id          TEXT PRIMARY KEY,
+          company_id  TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          name        TEXT NOT NULL,
+          description TEXT,
+          frequency   TEXT NOT NULL CHECK(frequency IN ('WEEKLY','MONTHLY','QUARTERLY','YEARLY')),
+          interval_n  INTEGER NOT NULL DEFAULT 1 CHECK(interval_n BETWEEN 1 AND 60),
+          start_date  TEXT NOT NULL,
+          end_date    TEXT,
+          auto_post   INTEGER NOT NULL DEFAULT 0,
+          is_active   INTEGER NOT NULL DEFAULT 1,
+          created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_recurring_company ON recurring_templates(company_id, is_active);
+
+        CREATE TABLE IF NOT EXISTS recurring_template_lines (
+          id          TEXT PRIMARY KEY,
+          template_id TEXT NOT NULL REFERENCES recurring_templates(id) ON DELETE CASCADE,
+          account_id  TEXT NOT NULL REFERENCES accounts(id),
+          type        TEXT NOT NULL CHECK(type IN ('DEBIT','CREDIT')),
+          amount      REAL NOT NULL CHECK(amount >= 0),
+          description TEXT,
+          sort_order  INTEGER NOT NULL DEFAULT 0,
+          party_id    TEXT REFERENCES parties(id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_recurring_lines_tpl ON recurring_template_lines(template_id);
+
+        CREATE TABLE IF NOT EXISTS recurring_runs (
+          id          TEXT PRIMARY KEY,
+          template_id TEXT NOT NULL REFERENCES recurring_templates(id) ON DELETE CASCADE,
+          run_date    TEXT NOT NULL,
+          entry_id    TEXT REFERENCES journal_entries(id) ON DELETE SET NULL,
+          created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(template_id, run_date)
+        );
+      `,
+    },
   ]
 
   const insertMigration = db.prepare('INSERT INTO migrations (name) VALUES (?)')

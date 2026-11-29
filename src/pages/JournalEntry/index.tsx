@@ -4,6 +4,7 @@ import { MOCK_ENTRIES } from './data/mockEntries'
 import { JournalList } from './JournalList'
 import { JournalForm } from './JournalForm'
 import { DocumentReview } from './DocumentReview'
+import { RecurringBanner } from '../Recurring/RecurringBanner'
 import type { JournalPrefill } from './documentDraft'
 import { journalDb, documentDb, type DocumentReadError, type DocumentReadResult } from '../../lib/db'
 import { isElectron, isPackagedBuild } from '../../lib/useDb'
@@ -159,6 +160,7 @@ export function JournalEntry() {
         <p style={{ color: 'var(--text-hint)', fontSize: 13 }}>{t('Memuat data…', 'Loading data…')}</p>
       ) : view === 'list' ? (
         <>
+          <RecurringBanner onGenerated={loadEntries} />
           {docError && (
             <div
               role="alert"

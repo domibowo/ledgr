@@ -27,7 +27,10 @@ type Props = {
   controlKind: ControlKind | null
   parties: Party[]
   entryDate: string
-  onCreateParty: () => void
+  /** Omit to hide the "New" party button. */
+  onCreateParty?: () => void
+  /** Hide the due-date input (e.g. recurring templates derive it from the party's terms). */
+  hideDueDate?: boolean
 }
 
 const smallInput: React.CSSProperties = {
@@ -35,7 +38,7 @@ const smallInput: React.CSSProperties = {
   color: 'var(--text-primary)', fontSize: 12.5, outline: 'none', boxSizing: 'border-box',
 }
 
-export function JournalRow({ line, accounts, onChange, onRemove, canRemove, controlKind, parties, entryDate, onCreateParty }: Props) {
+export function JournalRow({ line, accounts, onChange, onRemove, canRemove, controlKind, parties, entryDate, onCreateParty, hideDueDate }: Props) {
   const { t } = useTranslation()
   const set = (patch: Partial<FormLine>) => onChange({ ...line, ...patch })
 
@@ -172,27 +175,33 @@ export function JournalRow({ line, accounts, onChange, onRemove, canRemove, cont
               <option value="">{t('— Pilih —', '— Select —')}</option>
               {partyOptions.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-            <button
-              type="button"
-              onClick={onCreateParty}
-              style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: '1px dashed var(--brand)', borderRadius: 6, padding: '4px 10px', color: 'var(--brand)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
-            >
-              <Plus size={13} />
-              {t('Baru', 'New')}
-            </button>
+            {onCreateParty && (
+              <button
+                type="button"
+                onClick={onCreateParty}
+                style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: '1px dashed var(--brand)', borderRadius: 6, padding: '4px 10px', color: 'var(--brand)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+              >
+                <Plus size={13} />
+                {t('Baru', 'New')}
+              </button>
+            )}
 
-            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginLeft: 8 }}>{t('Jatuh tempo', 'Due date')}</label>
-            <input
-              type="date"
-              value={line.due_date}
-              onChange={e => set({ due_date: e.target.value })}
-              aria-label={t('Jatuh tempo', 'Due date')}
-              style={smallInput}
-            />
-            {line.due_date === '' && autoDue && (
-              <span style={{ fontSize: 11.5, color: 'var(--text-hint)' }}>
-                {t(`otomatis: ${autoDue} (termin ${selectedParty!.payment_terms_days} hari)`, `automatic: ${autoDue} (${selectedParty!.payment_terms_days}-day terms)`)}
-              </span>
+            {!hideDueDate && (
+              <>
+                <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginLeft: 8 }}>{t('Jatuh tempo', 'Due date')}</label>
+                <input
+                  type="date"
+                  value={line.due_date}
+                  onChange={e => set({ due_date: e.target.value })}
+                  aria-label={t('Jatuh tempo', 'Due date')}
+                  style={smallInput}
+                />
+                {line.due_date === '' && autoDue && (
+                  <span style={{ fontSize: 11.5, color: 'var(--text-hint)' }}>
+                    {t(`otomatis: ${autoDue} (termin ${selectedParty!.payment_terms_days} hari)`, `automatic: ${autoDue} (${selectedParty!.payment_terms_days}-day terms)`)}
+                  </span>
+                )}
+              </>
             )}
             {!line.party_id && (
               <span style={{ fontSize: 11.5, color: 'var(--pending)' }}>

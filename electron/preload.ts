@@ -78,6 +78,15 @@ contextBridge.exposeInMainWorld('db', {
   getOrphanStatus:  (companyId: string) => ipcRenderer.invoke('import:orphan-status', companyId),
   repairOrphans:    (companyId: string) => ipcRenderer.invoke('import:orphan-repair', companyId),
 
+  // Recurring journals
+  listRecurring:    (companyId: string, today: string)         => ipcRenderer.invoke('recurring:list', companyId, today),
+  recurringSummary: (companyId: string, today: string)         => ipcRenderer.invoke('recurring:summary', companyId, today),
+  upsertRecurring:  (tpl: unknown, lines: unknown[])           => ipcRenderer.invoke('recurring:upsert', tpl, lines),
+  setRecurringActive: (id: string, active: boolean)            => ipcRenderer.invoke('recurring:set-active', id, active),
+  deleteRecurring:  (id: string)                               => ipcRenderer.invoke('recurring:delete', id),
+  generateRecurring: (companyId: string, today: string, templateId?: string | null) =>
+                      ipcRenderer.invoke('recurring:generate', companyId, today, templateId),
+
   // Document reading (local PDF text extraction)
   readDocument:     ()                                         => ipcRenderer.invoke('documents:read'),
   attachDocument:   (token: string, entryId: string, companyId: string) =>
