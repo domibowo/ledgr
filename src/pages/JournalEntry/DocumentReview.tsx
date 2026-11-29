@@ -1,12 +1,19 @@
-import { useState } from 'react'
-import { AlertTriangle, FileText, Info } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, FileText, Info, Plus } from 'lucide-react'
 import type { Company } from '../../types/company.types'
 import type { JournalEntry } from '../../types/transaction.types'
-import type { DocumentKind, DocumentReadResult, DocumentWarning } from '../../lib/db'
+import type { Account } from '../../types/account.types'
+import { AP_CONTROL, AR_CONTROL, partyFitsKind, type ControlKind, type Party } from '../../types/party.types'
+import { accountDb, partyDb, type DocumentKind, type DocumentReadResult, type DocumentWarning, type SuggestedAccount } from '../../lib/db'
+import { isElectron } from '../../lib/useDb'
+import { matchParty } from '../../lib/partyMatch'
+import { addDays } from '../../utils/date'
+import { useCompanyStore } from '../../store/company.store'
+import { PartyFormModal } from '../Parties/PartyFormModal'
 import { useTranslation } from '../../lib/i18n'
 import { formatIDR } from '../../utils/currency'
 import {
-  buildPrefill, counterpartyFor, detectDirection,
+  buildPrefill, counterpartyFor, counterpartyParty, detectDirection,
   type Direction, type JournalPrefill, type ReviewValues,
 } from './documentDraft'
 
@@ -45,6 +52,7 @@ const num = (s: string) => (Number.isFinite(parseFloat(s)) ? parseFloat(s) : 0)
 
 export function DocumentReview({ doc, company, entries, onCancel, onContinue }: Props) {
   const { t } = useTranslation()
+  const { activeCompanyId } = useCompanyStore()
   const { parsed } = doc
 
   // Remembered separately so the hint can say whether the side was detected or guessed.
@@ -59,13 +67,59 @@ export function DocumentReview({ doc, company, entries, onCancel, onContinue }: 
       subtotal: amountStr(parsed.subtotal),
       ppn: amountStr(parsed.ppn),
       total: amountStr(parsed.total),
+      partyId: '',
+      dueDate: parsed.dueDate ?? '',
     }
   })
   const [showText, setShowText] = useState(false)
 
+  // Saved customers/vendors and the chart of accounts: needed to link the document to a
+  // party, to know whether a receivable/payable account exists, and to suggest accounts.
+  const [parties, setParties] = useState<Party[]>([])
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [creatingParty, setCreatingParty] = useState(false)
+  const [suggested, setSuggested] = useState<SuggestedAccount | null>(null)
+  // Once the user picks a party themselves we stop auto-matching, so a later direction
+  // toggle or list refresh never overrides their choice.
+  const partyTouched = useRef(false)
+
+  useEffect(() => {
+    if (!isElectron || !activeCompanyId) return
+    Promise.all([partyDb.list(activeCompanyId), accountDb.list(activeCompanyId)])
+      .then(([p, a]) => { setParties(p); setAccounts(a) })
+      .catch(() => { /* optional enrichment: the review still works without it */ })
+  }, [activeCompanyId])
+
   const set = (patch: Partial<ReviewValues>) => setValues(v => ({ ...v, ...patch }))
-  const setDirection = (direction: Direction) =>
-    set({ direction, counterparty: counterpartyFor(parsed, direction) })
+  const setDirection = (direction: Direction) => {
+    partyTouched.current = false
+    set({ direction, counterparty: counterpartyFor(parsed, direction), partyId: '' })
+  }
+
+  const kind: ControlKind = values.direction === 'purchase' ? 'AP' : 'AR'
+  const controlAvailable = accounts.some(a => a.sub_type === (kind === 'AP' ? AP_CONTROL : AR_CONTROL) && a.is_active !== 0)
+  // A till receipt is paid on the spot — nothing is owed, so no party/due date.
+  const showParty = controlAvailable && parsed.kind !== 'receipt'
+
+  const counterparty = counterpartyParty(parsed, values.direction)
+  const match = useMemo(
+    () => matchParty(parties, { name: counterparty.name, npwp: counterparty.npwp }),
+    [parties, counterparty.name, counterparty.npwp],
+  )
+  useEffect(() => {
+    if (partyTouched.current || !showParty) return
+    setValues(v => ({ ...v, partyId: match && match.by !== 'similar' ? match.party.id : '' }))
+  }, [match, showParty])
+
+  const chosenParty = parties.find(p => p.id === values.partyId)
+  useEffect(() => {
+    if (!isElectron || !activeCompanyId || !values.partyId) { setSuggested(null); return }
+    let stale = false
+    partyDb.suggestAccount(activeCompanyId, values.partyId, values.direction === 'purchase' ? 'DEBIT' : 'CREDIT')
+      .then(a => { if (!stale) setSuggested(a) })
+      .catch(() => { if (!stale) setSuggested(null) })
+    return () => { stale = true }
+  }, [activeCompanyId, values.partyId, values.direction])
 
   const total = num(values.total)
   const mismatch =
@@ -179,6 +233,69 @@ export function DocumentReview({ doc, company, entries, onCancel, onContinue }: 
           </div>
         </div>
 
+        {showParty && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, background: 'var(--page-bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 16 }}>
+              <div>
+                <label style={labelStyle}>
+                  {kind === 'AP' ? t('Catat sebagai utang kepada pemasok', 'Record as payable to vendor') : t('Catat sebagai piutang dari pelanggan', 'Record as receivable from customer')}
+                </label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <select
+                    value={values.partyId}
+                    onChange={e => { partyTouched.current = true; set({ partyId: e.target.value }) }}
+                    aria-label={kind === 'AP' ? t('Pemasok terdaftar', 'Saved vendor') : t('Pelanggan terdaftar', 'Saved customer')}
+                    style={inputStyle}
+                  >
+                    <option value="">{t('— Belum dipilih —', '— None selected —')}</option>
+                    {parties.filter(p => p.id === values.partyId || (p.is_active === 1 && partyFitsKind(p, kind))).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setCreatingParty(true)}
+                    style={{ display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', background: 'none', border: '1px dashed var(--brand)', borderRadius: 6, padding: '4px 12px', color: 'var(--brand)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    <Plus size={13} /> {t('Baru', 'New')}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label style={labelStyle}>{t('Jatuh tempo', 'Due date')}</label>
+                <input type="date" value={values.dueDate} onChange={e => set({ dueDate: e.target.value })} style={inputStyle} />
+              </div>
+            </div>
+
+            <div style={{ fontSize: 12, color: 'var(--text-hint)', display: 'flex', flexDirection: 'column', gap: 3 }}>
+              {chosenParty && match && match.by !== 'similar' && match.party.id === chosenParty.id && (
+                <span>{match.by === 'npwp' ? t('Cocok otomatis berdasarkan NPWP.', 'Matched automatically by NPWP.') : t('Cocok otomatis berdasarkan nama.', 'Matched automatically by name.')}</span>
+              )}
+              {!chosenParty && match?.by === 'similar' && (
+                <span style={{ color: 'var(--pending)' }}>
+                  {t(`Mirip dengan "${match.party.name}" — `, `Similar to "${match.party.name}" — `)}
+                  <button type="button" onClick={() => { partyTouched.current = true; set({ partyId: match.party.id }) }} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--brand)', fontWeight: 600, cursor: 'pointer', fontSize: 12 }}>
+                    {t('gunakan', 'use it')}
+                  </button>
+                </span>
+              )}
+              {!chosenParty && !match && (counterparty.name || counterparty.npwp) && (
+                <span>{t('Pihak ini belum terdaftar. Pilih yang ada atau klik "Baru" — nama dan NPWP dari dokumen sudah terisi.', 'This party is not saved yet. Pick an existing one or click "New" — the name and NPWP from the document are pre-filled.')}</span>
+              )}
+              {chosenParty && values.dueDate === '' && values.date && (
+                <span>{t(`Jatuh tempo kosong: otomatis ${addDays(values.date, chosenParty.payment_terms_days)} (termin ${chosenParty.payment_terms_days} hari).`, `Due date empty: automatically ${addDays(values.date, chosenParty.payment_terms_days)} (${chosenParty.payment_terms_days}-day terms).`)}</span>
+              )}
+              {parsed.dueDate && values.dueDate === parsed.dueDate && <span>{t('Jatuh tempo dibaca dari dokumen.', 'Due date was read from the document.')}</span>}
+              {suggested && (
+                <span style={{ color: 'var(--brand)' }}>
+                  {t(
+                    `Akun biasa untuk pihak ini: ${suggested.code} — ${suggested.name} (dipakai di ${suggested.uses} jurnal). Akan diisi otomatis.`,
+                    `Usual account for this party: ${suggested.code} — ${suggested.name} (used in ${suggested.uses} journal(s)). It will be filled in.`,
+                  )}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16, alignItems: 'end' }}>
           {([
             ['subtotal', 'Subtotal / DPP', 'Subtotal / tax base'],
@@ -227,7 +344,12 @@ export function DocumentReview({ doc, company, entries, onCancel, onContinue }: 
         <button
           type="button"
           disabled={!canContinue}
-          onClick={() => onContinue(buildPrefill(values, { token: doc.token, fileName: doc.fileName }, t))}
+          onClick={() => onContinue(buildPrefill(values, { token: doc.token, fileName: doc.fileName }, t, {
+            kind: parsed.kind,
+            controlAvailable,
+            partyName: chosenParty?.name,
+            suggested,
+          }))}
           style={{
             padding: '8px 20px', border: 'none', borderRadius: 7, fontSize: 13, fontWeight: 600,
             background: canContinue ? 'var(--brand)' : 'var(--border)',
@@ -238,6 +360,21 @@ export function DocumentReview({ doc, company, entries, onCancel, onContinue }: 
           {t('Lanjut ke Jurnal', 'Continue to Journal')}
         </button>
       </div>
+      {creatingParty && activeCompanyId && (
+        <PartyFormModal
+          companyId={activeCompanyId}
+          defaultType={kind === 'AP' ? 'VENDOR' : 'CUSTOMER'}
+          initialName={counterparty.name ?? ''}
+          initialNpwp={counterparty.npwp ?? ''}
+          onClose={() => setCreatingParty(false)}
+          onSaved={party => {
+            partyTouched.current = true
+            setParties(prev => [...prev.filter(p => p.id !== party.id), party])
+            set({ partyId: party.id })
+            setCreatingParty(false)
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -8,6 +8,8 @@
 // in the UI) whenever the numbers don't add up. The UI always lets the user review
 // and edit before anything is saved.
 
+import { addDays } from './subledger'
+
 export type DocumentKind = 'faktur_pajak' | 'invoice' | 'receipt' | 'unknown'
 
 export interface Party {
@@ -24,6 +26,8 @@ export type ParseWarning =
 export interface ParsedDocument {
   kind: DocumentKind
   date: string | null // ISO yyyy-mm-dd
+  /** Payment due date (ISO), from a "Jatuh Tempo" line or "Net 30"-style terms; null if none. */
+  dueDate: string | null
   number: string | null
   seller: Party
   buyer: Party
@@ -199,6 +203,45 @@ function findDate(lines: string[]): string | null {
   return null
 }
 
+// ── Due date ────────────────────────────────────────────────────────────────
+
+const PAYMENT_DUE_LINE = /jatuh\s*tempo|due\s*date|payment\s*due|batas\s*(?:waktu\s*)?pembayaran|pay\s*by/i
+// Relative terms. A unit ("hari"/"days") or the "net" keyword is required: a bare
+// "Termin" is also a column heading on every faktur pajak ("… / Uang Muka / Termin"),
+// and must not be read as terms.
+const RELATIVE_TERMS = [
+  /(?:termin(?:\s*pembayaran)?|terms?(?:\s*of\s*payment)?|payment\s*terms?|jatuh\s*tempo|tempo)\s*[:-]?\s*(\d{1,3})\s*(?:hari|days?)\b/i,
+  /\bnet\s*[:-]?\s*(\d{1,3})\b/i,
+]
+
+function findDueDate(lines: string[], docDate: string | null): string | null {
+  const accept = (d: string | undefined) => (d && (docDate === null || d >= docDate) ? d : null)
+
+  // 1) an explicit date on (or directly after) a "Jatuh Tempo"-style label
+  for (let i = 0; i < lines.length; i++) {
+    if (!PAYMENT_DUE_LINE.test(lines[i])) continue
+    const here = accept(findDatesInLine(lines[i])[0])
+    if (here) return here
+    const next = lines[i + 1]
+    if (next !== undefined && next.length <= 30) {
+      const n = accept(findDatesInLine(next)[0])
+      if (n) return n
+    }
+  }
+  // 2) "Net 30" / "Termin 14 hari" relative to the document date
+  if (docDate !== null) {
+    for (const line of lines) {
+      for (const re of RELATIVE_TERMS) {
+        const m = re.exec(line)
+        if (!m) continue
+        const days = +m[1]
+        if (days >= 0 && days <= 365) return addDays(docDate, days)
+      }
+    }
+  }
+  return null
+}
+
 // ── Document number ────────────────────────────────────────────────────────
 
 const FAKTUR_SERIAL = /\b\d{3}[.-]\d{3}[.-]\d{2}[.-]\d{8}\b/
@@ -357,6 +400,7 @@ export function parseDocumentText(lines: string[]): ParsedDocument {
   return {
     kind,
     date,
+    dueDate: findDueDate(clean, date),
     number: findNumber(clean, kind),
     seller,
     buyer,

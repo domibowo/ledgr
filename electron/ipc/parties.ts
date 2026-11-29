@@ -126,6 +126,33 @@ export function registerPartyHandlers() {
     return rows.map(({ sub_type, ...r }) => ({ ...r, kind: controlKindOf(sub_type) }))
   })
 
+  // The account this party's documents usually end up on: among the entries that already
+  // carry a receivable/payable line for the party, the most frequent expense/revenue-type
+  // account on the given side (DEBIT = what a purchase is booked to, CREDIT = what a sale
+  // is booked to). Cash, VAT and the control accounts themselves are not "what it was for",
+  // so they are excluded. Ties go to the most recent use.
+  ipcMain.handle('parties:suggest-account', (_e, companyId: string, partyId: string, side: string) => {
+    if (side !== 'DEBIT' && side !== 'CREDIT') throw new Error('Sisi jurnal tidak valid.')
+    const row = db().prepare(`
+      SELECT a.id AS accountId, a.code, a.name, COUNT(DISTINCT jl.entry_id) AS uses, MAX(je.date) AS lastUsed
+      FROM journal_lines jl
+      JOIN journal_entries je ON je.id = jl.entry_id
+      JOIN accounts a ON a.id = jl.account_id
+      WHERE je.company_id = ? AND jl.type = ?
+        AND a.is_active = 1 AND a.is_header = 0
+        AND (a.sub_type IS NULL OR a.sub_type NOT IN ('AR_CONTROL', 'AP_CONTROL', 'CASH_BANK', 'PPN_MASUKAN', 'PPN_KELUARAN'))
+        AND jl.entry_id IN (
+          SELECT jl2.entry_id FROM journal_lines jl2
+          JOIN accounts a2 ON a2.id = jl2.account_id
+          WHERE jl2.party_id = ? AND a2.sub_type IN ('AR_CONTROL', 'AP_CONTROL')
+        )
+      GROUP BY a.id
+      ORDER BY uses DESC, lastUsed DESC
+      LIMIT 1
+    `).get(companyId, side, partyId)
+    return row ?? null
+  })
+
   // Assigns a party to existing lines. This only tags who a line belongs to — accounts and
   // amounts are untouched, so it is allowed on posted entries and closed periods (that is
   // the whole point of the worklist) — but each affected entry gets an UPDATE row in the

@@ -10,6 +10,9 @@ type Props = {
   party?: Party | null
   /** Pre-selected type for a brand-new party (e.g. "customer" when opened from a receivable line). */
   defaultType?: PartyType
+  /** Pre-filled for a brand-new party, e.g. from a document that was just read. */
+  initialName?: string
+  initialNpwp?: string
   onSaved: (party: Party) => void
   onClose: () => void
 }
@@ -20,11 +23,11 @@ const TYPES: { value: PartyType; id: string; en: string }[] = [
   { value: 'BOTH', id: 'Pelanggan & Pemasok', en: 'Customer & Vendor' },
 ]
 
-export function PartyFormModal({ companyId, party, defaultType = 'CUSTOMER', onSaved, onClose }: Props) {
+export function PartyFormModal({ companyId, party, defaultType = 'CUSTOMER', initialName = '', initialNpwp = '', onSaved, onClose }: Props) {
   const { t } = useTranslation()
   const [type, setType] = useState<PartyType>(party?.type ?? defaultType)
-  const [name, setName] = useState(party?.name ?? '')
-  const [npwp, setNpwp] = useState(party?.npwp ?? '')
+  const [name, setName] = useState(party?.name ?? initialName)
+  const [npwp, setNpwp] = useState(party?.npwp ?? initialNpwp)
   const [address, setAddress] = useState(party?.address ?? '')
   const [email, setEmail] = useState(party?.email ?? '')
   const [phone, setPhone] = useState(party?.phone ?? '')

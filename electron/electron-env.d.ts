@@ -53,6 +53,7 @@ interface Window {
     setPartyActive:    (id: string, active: boolean)                             => Promise<{ ok: boolean }>
     deleteParty:       (id: string)                                              => Promise<{ ok: boolean }>
     listUnassignedLines: (companyId: string)                                     => Promise<unknown[]>
+    suggestPartyAccount: (companyId: string, partyId: string, side: string)      => Promise<unknown>
     assignParty:       (lineIds: string[], partyId: string, dueDate?: string | null) => Promise<{ ok: boolean; count: number }>
     // Receivable / payable sub-ledger
     getAging:          (companyId: string, kind: string, asOf: string)           => Promise<unknown>

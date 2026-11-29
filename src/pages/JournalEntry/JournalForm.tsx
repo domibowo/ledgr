@@ -54,7 +54,7 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
       ? prefill.lines.map(pl => {
           const id = makeId()
           if (pl.autoSubType) autoSubTypes[id] = pl.autoSubType
-          return { id, account_id: pl.account_id, type: pl.type, amount: pl.amount, description: pl.description, party_id: '', due_date: '' }
+          return { id, account_id: pl.account_id, type: pl.type, amount: pl.amount, description: pl.description, party_id: pl.party_id ?? '', due_date: pl.due_date ?? '' }
         })
       : [emptyLine(), emptyLine()]
     return { built, autoSubTypes }
@@ -205,6 +205,7 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
               `Terisi otomatis dari dokumen "${prefill.source.fileName}". Pilih akun pada setiap baris yang masih kosong dan periksa angkanya. PDF asli akan dilampirkan sebagai bukti saat disimpan.`,
               `Pre-filled from "${prefill.source.fileName}". Choose an account on each empty line and check the amounts. The original PDF will be attached as evidence when you save.`,
             )}
+            {prefill.hints?.map(h => <span key={h} style={{ display: 'block', marginTop: 4 }}>• {h}</span>)}
           </span>
         </div>
       )}

@@ -82,12 +82,17 @@ export type UnassignedLine = {
   kind: ControlKind; type: 'DEBIT' | 'CREDIT'; amount: number; due_date: string | null
 }
 
+/** The account a party's earlier documents were usually booked to. */
+export type SuggestedAccount = { accountId: string; code: string; name: string; uses: number; lastUsed: string }
+
 export const partyDb = {
   list:      (companyId: string) => bridge().listParties(companyId) as Promise<PartyWithBalance[]>,
   upsert:    (row: PartyInput)   => bridge().upsertParty(row) as Promise<{ ok: boolean; party: Party }>,
   setActive: (id: string, active: boolean) => bridge().setPartyActive(id, active),
   delete:    (id: string)        => bridge().deleteParty(id),
   unassigned: (companyId: string) => bridge().listUnassignedLines(companyId) as Promise<UnassignedLine[]>,
+  suggestAccount: (companyId: string, partyId: string, side: 'DEBIT' | 'CREDIT') =>
+               bridge().suggestPartyAccount(companyId, partyId, side) as Promise<SuggestedAccount | null>,
   assign:    (lineIds: string[], partyId: string, dueDate?: string | null) =>
                bridge().assignParty(lineIds, partyId, dueDate),
 }
@@ -188,6 +193,8 @@ export type DocumentWarning = 'date_not_found' | 'total_not_found' | 'total_comp
 export type ParsedDocument = {
   kind: DocumentKind
   date: string | null
+  /** Payment due date from the document, if it states one. */
+  dueDate: string | null
   number: string | null
   seller: DocumentParty
   buyer: DocumentParty

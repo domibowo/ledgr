@@ -61,6 +61,8 @@ contextBridge.exposeInMainWorld('db', {
   setPartyActive:   (id: string, active: boolean)              => ipcRenderer.invoke('parties:set-active', id, active),
   deleteParty:      (id: string)                               => ipcRenderer.invoke('parties:delete', id),
   listUnassignedLines: (companyId: string)                     => ipcRenderer.invoke('parties:unassigned', companyId),
+  suggestPartyAccount: (companyId: string, partyId: string, side: string) =>
+                      ipcRenderer.invoke('parties:suggest-account', companyId, partyId, side),
   assignParty:      (lineIds: string[], partyId: string, dueDate?: string | null) =>
                       ipcRenderer.invoke('parties:assign', lineIds, partyId, dueDate),
 
