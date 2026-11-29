@@ -277,6 +277,17 @@ export function registerJournalHandlers() {
       throw new Error(`${locked.length} entri berada di periode yang sudah ditutup, import dibatalkan: ${locked.slice(0, 10).join(', ')}${locked.length > 10 ? ', …' : ''}`)
     }
 
+    // Party / due date are validated exactly like a manual entry (company, control account);
+    // lines without a party show up under "Tanpa pihak" in the aging report.
+    const companyOfEntry = new Map(entries.map(e => [String(e.id), String(e.company_id)]))
+    const byCompany = new Map<string, Record<string, unknown>[]>()
+    for (const l of lines) {
+      const c = companyOfEntry.get(String(l.entry_id)) ?? ''
+      if (!byCompany.has(c)) byCompany.set(c, [])
+      byCompany.get(c)!.push(l)
+    }
+    const resolvedLines = [...byCompany].flatMap(([c, ls]) => resolveLineParties(db(), c, ls))
+
     const now = new Date().toISOString()
     db().pragma('foreign_keys = OFF')
     const bulk = db().transaction(() => {
@@ -300,9 +311,7 @@ export function registerJournalHandlers() {
         INSERT OR IGNORE INTO journal_lines (id, entry_id, account_id, type, amount, description, sort_order, party_id, due_date)
         VALUES (@id, @entry_id, @account_id, @type, @amount, @description, @sort_order, @party_id, @due_date)
       `)
-      // Bulk imports don't carry parties yet: those lines show up under "Tanpa pihak"
-      // until someone assigns one, so they still reconcile with the ledger.
-      for (const l of lines) lStmt.run({ ...l, party_id: null, due_date: null })
+      for (const l of resolvedLines) lStmt.run(l)
 
       for (const e of created) {
         logAudit(db(), {

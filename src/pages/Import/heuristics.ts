@@ -6,6 +6,7 @@ const FIELD_KEYWORDS: Record<JournalField, string[][]> = {
   date:         [['tanggal transaksi'], ['tgl transaksi'], ['tanggal', 'date', 'tgl', 'posting date']],
   entry_number: [['no. jurnal', 'nomor jurnal'], ['no jurnal', 'kode jurnal'], ['jurnal', 'entry', 'nomor', 'no.', 'voucher']],
   description:  [['keterangan transaksi'], ['deskripsi transaksi'], ['keterangan', 'deskripsi', 'description', 'narasi', 'memo', 'uraian', 'remark']],
+  party:        [['nama pelanggan', 'nama pemasok', 'nama vendor', 'nama supplier', 'nama customer'], ['pelanggan', 'pemasok', 'customer', 'vendor', 'supplier', 'rekanan']],
   account_code: [['kode akun', 'kode perkiraan', 'account code'], ['kode', 'code', 'no akun', 'no. akun', 'account no']],
   account_name: [['nama akun', 'nama perkiraan', 'account name'], ['nama', 'perkiraan', 'account', 'akun']],
   debit:        [['jumlah debit', 'sisi debit'], ['debit', 'db', 'd/b', 'dr']],

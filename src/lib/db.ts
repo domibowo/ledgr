@@ -168,6 +168,16 @@ export const subledgerDb = {
   unallocate: (id: string) => bridge().unallocate(id),
 }
 
+// ── Repair of lines left unlinked by older Excel imports ───────────────────
+
+export type OrphanStatus = { total: number; fixable: number; /** matched, but in a closed period */ locked: number; unresolved: { ref: string; lines: number }[] }
+export type OrphanRepairResult = { ok: boolean; lines: number; entries: number; skippedLocked: number }
+
+export const importRepairDb = {
+  status: (companyId: string) => bridge().getOrphanStatus(companyId) as Promise<OrphanStatus>,
+  repair: (companyId: string) => bridge().repairOrphans(companyId) as Promise<OrphanRepairResult>,
+}
+
 // ── Attachments ────────────────────────────────────────────────────────────
 
 export type Attachment = {

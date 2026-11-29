@@ -10,6 +10,7 @@ import { registerAttachmentHandlers } from './ipc/attachments'
 import { registerDocumentHandlers } from './ipc/documents'
 import { registerPartyHandlers } from './ipc/parties'
 import { registerSubledgerHandlers } from './ipc/subledger'
+import { registerImportRepairHandlers } from './ipc/importRepair'
 import { registerFixedAssetHandlers } from './ipc/fixedAssets'
 import { registerBudgetHandlers } from './ipc/budgets'
 import { registerBankReconciliationHandlers } from './ipc/bankReconciliation'
@@ -102,6 +103,7 @@ app.whenReady().then(() => {
   registerDocumentHandlers()
   registerPartyHandlers()
   registerSubledgerHandlers()
+  registerImportRepairHandlers()
   registerFixedAssetHandlers()
   registerBudgetHandlers()
   registerBankReconciliationHandlers()

@@ -61,6 +61,9 @@ interface Window {
     suggestAllocation: (creditLineId: string)                                    => Promise<{ originLineId: string; amount: number }[]>
     allocate:          (items: unknown[])                                        => Promise<{ ok: boolean; count: number }>
     unallocate:        (id: string)                                              => Promise<{ ok: boolean }>
+    // Import repair
+    getOrphanStatus:   (companyId: string)                                       => Promise<unknown>
+    repairOrphans:     (companyId: string)                                       => Promise<{ ok: boolean; lines: number; entries: number }>
     // Attachments
     listAttachments:   (entryId: string)                                         => Promise<unknown[]>
     addAttachment:     (entryId: string, companyId: string)                      => Promise<{ ok: boolean; added?: string[]; rejected?: string[] }>

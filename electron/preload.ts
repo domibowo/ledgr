@@ -74,6 +74,10 @@ contextBridge.exposeInMainWorld('db', {
   allocate:         (items: unknown[])                         => ipcRenderer.invoke('subledger:allocate', items),
   unallocate:       (id: string)                               => ipcRenderer.invoke('subledger:unallocate', id),
 
+  // Repair of journal lines left unlinked by older Excel imports
+  getOrphanStatus:  (companyId: string) => ipcRenderer.invoke('import:orphan-status', companyId),
+  repairOrphans:    (companyId: string) => ipcRenderer.invoke('import:orphan-repair', companyId),
+
   // Document reading (local PDF text extraction)
   readDocument:     ()                                         => ipcRenderer.invoke('documents:read'),
   attachDocument:   (token: string, entryId: string, companyId: string) =>

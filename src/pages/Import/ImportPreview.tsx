@@ -2,7 +2,14 @@ import { useState, useEffect, useRef } from 'react'
 import { CheckCircle2, AlertTriangle, Copy, PlusCircle, SkipForward, ScanSearch, Pencil, RotateCcw } from 'lucide-react'
 import type { ImportMode, MappedRow } from './index'
 import { formatIDR } from '../../utils/currency'
-import { journalDb } from '../../lib/db'
+import { accountDb, journalDb, partyDb } from '../../lib/db'
+import type { Account } from '../../types/account.types'
+import { controlKindOf } from '../../types/party.types'
+import { exactKey } from '../../lib/partyMatch'
+import { addDays } from '../../utils/date'
+import { resolveAccount } from './accountResolve'
+import { isIsoDate } from './importDate'
+import { applyGroupRules, SIBLING_ISSUE, UNBALANCED_ISSUE } from './groupRules'
 import { isElectron } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
 import type { JournalEntry } from '../../types/transaction.types'
@@ -41,12 +48,17 @@ function lineKey(date: string, accountId: string, type: string, amount: number):
   return `${date}|${accountId.trim().toLowerCase()}|${type}|${amount.toFixed(2)}`
 }
 
-function validateRow(row: MappedRow): string[] {
+// `accounts` is null outside the desktop app (no chart of accounts to check against).
+function validateRow(row: MappedRow, accounts: Account[] | null): string[] {
   const issues: string[] = []
   if (!row.date)         issues.push('Tanggal kosong')
+  else if (!isIsoDate(row.date)) issues.push('Format tanggal tidak dikenali')
   if (!row.account_name) issues.push('Nama akun kosong')
   if (row.debit === 0 && row.credit === 0) issues.push('Debit & kredit keduanya 0')
   if (row.debit > 0 && row.credit > 0)     issues.push('Debit & kredit keduanya > 0')
+  if (accounts && row.account_name && !resolveAccount(accounts, row.account_code, row.account_name)) {
+    issues.push('Akun tidak ditemukan di Bagan Akun')
+  }
   return issues
 }
 
@@ -55,7 +67,11 @@ function validateRow(row: MappedRow): string[] {
 // This map supplies the English translation for display via t(id, ...).
 const ISSUE_TRANSLATIONS: Record<string, string> = {
   'Tanggal kosong': 'Date is empty',
+  [SIBLING_ISSUE]: 'Another row of this entry has a problem — the whole entry is skipped',
+  [UNBALANCED_ISSUE]: 'Entry is not balanced (debit ≠ credit) — skipped',
+  'Format tanggal tidak dikenali': 'Date format not recognised (use dd/mm/yyyy or yyyy-mm-dd)',
   'Nama akun kosong': 'Account name is empty',
+  'Akun tidak ditemukan di Bagan Akun': 'Account not found in the chart of accounts',
   'Debit & kredit keduanya 0': 'Debit & credit are both 0',
   'Debit & kredit keduanya > 0': 'Debit & credit are both > 0',
   'Baris serupa sudah ada di jurnal': 'A similar row already exists in the journal',
@@ -79,6 +95,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
   const [done, setDone]           = useState(false)
   const [importedCount, setImportedCount] = useState(0)
   const [importError, setImportError] = useState<string | null>(null)
+  const [accounts, setAccounts] = useState<Account[] | null>(null)
   // Inline edit state: { rowIdx, field }
   const [editing, setEditing]     = useState<{ rowIdx: number; field: StringField } | null>(null)
   const [editVal, setEditVal]     = useState('')
@@ -89,8 +106,13 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
       setLoading(true)
       let existingEntryKeys = new Set<string>()
       let existingLineKeys  = new Set<string>()
+      let chart: Account[] | null = null
 
       if (isElectron && activeCompanyId) {
+        try {
+          chart = await accountDb.list(activeCompanyId)
+          setAccounts(chart)
+        } catch { /* non-fatal: rows are then not checked against the chart */ }
         try {
           const [entries, fingerprints] = await Promise.all([
             journalDb.list(activeCompanyId),
@@ -106,7 +128,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
       // Pass 1: per-row validation + stored-correction auto-fix (independent of grouping).
       const prepared = mappedRows.map(original => {
         const { corrected, changed } = applyCorrections(original)
-        return { original, corrected, changed, issues: validateRow(corrected) }
+        return { original, corrected, changed, issues: validateRow(corrected, chart) }
       })
       type Prepared = (typeof prepared)[number]
 
@@ -143,7 +165,9 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
           }
           const lineType  = p.corrected.debit > 0 ? 'DEBIT' : 'CREDIT'
           const lineAmt   = p.corrected.debit > 0 ? p.corrected.debit : p.corrected.credit
-          const accountId = p.corrected.account_code || p.corrected.account_name
+          // Existing fingerprints hold real account ids, so compare on the resolved id.
+          const accountId = (chart && resolveAccount(chart, p.corrected.account_code, p.corrected.account_name)?.id)
+            || p.corrected.account_code || p.corrected.account_name
           const lKey = lineKey(p.corrected.date, accountId, lineType, lineAmt)
           resultFor.set(p, existingLineKeys.has(lKey)
             ? { row: p.corrected, original: p.original, autoFixed: p.changed, state: 'near', issues: ['Baris serupa sudah ada di jurnal'] }
@@ -157,7 +181,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
           : resultFor.get(p)!
       )
 
-      setResults(built)
+      setResults(applyGroupRules(built))
       setLoading(false)
     }
     run()
@@ -185,7 +209,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
     setResults(prev => {
       const next = [...prev]
       const updated: MappedRow = { ...next[rowIdx].row, [field]: editVal }
-      const issues = validateRow(updated)
+      const issues = validateRow(updated, accounts)
       next[rowIdx] = {
         ...next[rowIdx],
         row: updated,
@@ -198,7 +222,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
         state:  issues.length > 0 ? 'warn' : next[rowIdx].state === 'warn' ? 'new' : next[rowIdx].state,
         issues,
       }
-      return next
+      return applyGroupRules(next)
     })
     setEditing(null)
   }
@@ -213,7 +237,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
       const updated: MappedRow = { ...next[rowIdx].row, [field]: rawOriginal }
       const autoFixed = { ...next[rowIdx].autoFixed }
       delete autoFixed[field]
-      const issues = validateRow(updated)
+      const issues = validateRow(updated, accounts)
       next[rowIdx] = {
         ...next[rowIdx],
         row: updated,
@@ -221,7 +245,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
         state:  issues.length > 0 ? 'warn' : next[rowIdx].state,
         issues,
       }
-      return next
+      return applyGroupRules(next)
     })
   }
 
@@ -260,6 +284,25 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
           groups.get(key)!.push(row)
         }
 
+        const chart = accounts ?? await accountDb.list(activeCompanyId)
+
+        // Customers/vendors named in the file: reuse a saved party with the same name,
+        // otherwise create one — but only for lines that land on a receivable/payable account.
+        const known = new Map((await partyDb.list(activeCompanyId)).map(p => [exactKey(p.name), p]))
+        const partyFor = async (name: string, kind: 'AR' | 'AP') => {
+          const key = exactKey(name)
+          let p = known.get(key)
+          if (!p) {
+            const res = await partyDb.upsert({
+              id: crypto.randomUUID(), company_id: activeCompanyId, type: kind === 'AR' ? 'CUSTOMER' : 'VENDOR',
+              name: name.trim(), npwp: null, address: null, email: null, phone: null, payment_terms_days: 30, is_active: 1,
+            })
+            p = { ...res.party, usage_count: 0, ar_balance: 0, ap_balance: 0 }
+            known.set(key, p)
+          }
+          return p
+        }
+
         const entries: Parameters<typeof journalDb.bulk>[0] = []
         const lines:   Parameters<typeof journalDb.bulk>[1] = []
         const now = new Date().toISOString()
@@ -280,10 +323,22 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
             created_at:   now,
             updated_at:   now,
           })
-          groupRows.forEach((row, i) => {
-            if (row.debit > 0)  lines.push({ id: crypto.randomUUID(), entry_id: entryId, account_id: row.account_code || row.account_name, type: 'DEBIT',  amount: row.debit,  sort_order: i * 2 })
-            if (row.credit > 0) lines.push({ id: crypto.randomUUID(), entry_id: entryId, account_id: row.account_code || row.account_name, type: 'CREDIT', amount: row.credit, sort_order: i * 2 + 1 })
-          })
+          for (const [i, row] of groupRows.entries()) {
+            // Rows without a matching account were flagged and are not in newRows.
+            const account = resolveAccount(chart, row.account_code, row.account_name)
+            if (!account) throw new Error(`Akun "${row.account_code || row.account_name}" tidak ditemukan.`)
+            const kind = controlKindOf(account)
+            let party_id: string | null = null
+            let due_date: string | null = null
+            if (kind && row.party.trim()) {
+              const p = await partyFor(row.party, kind)
+              party_id = p.id
+              if (isIsoDate(row.date)) due_date = addDays(row.date, p.payment_terms_days)
+            }
+            const base = { entry_id: entryId, account_id: account.id, party_id, due_date }
+            if (row.debit > 0)  lines.push({ id: crypto.randomUUID(), ...base, type: 'DEBIT',  amount: row.debit,  sort_order: i * 2 })
+            if (row.credit > 0) lines.push({ id: crypto.randomUUID(), ...base, type: 'CREDIT', amount: row.credit, sort_order: i * 2 + 1 })
+          }
         }
 
         await journalDb.bulk(entries, lines)

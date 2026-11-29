@@ -25,6 +25,7 @@ const JOURNAL_FIELDS: FieldDef[] = [
   { key: 'date',         id: 'Tanggal',    en: 'Date',        required: true,  hintId: 'Tanggal transaksi (dd/mm/yyyy)', hintEn: 'Transaction date (dd/mm/yyyy)' },
   { key: 'entry_number', id: 'No. Jurnal', en: 'Entry No.',   required: false, hintId: 'Nomor atau kode jurnal',         hintEn: 'Journal entry number or code' },
   { key: 'description',  id: 'Keterangan', en: 'Description', required: true,  hintId: 'Narasi / deskripsi transaksi',   hintEn: 'Transaction narrative / description' },
+  { key: 'party',        id: 'Pelanggan/Pemasok', en: 'Customer/Vendor', required: false, hintId: 'Nama pihak, untuk baris piutang/utang usaha', hintEn: 'Party name, for receivable/payable lines' },
   { key: 'account_code', id: 'Kode Akun',  en: 'Account Code',required: false, hintId: 'Kode perkiraan (mis. 1-1100)',   hintEn: 'Account code (e.g. 1-1100)' },
   { key: 'account_name', id: 'Nama Akun',  en: 'Account Name',required: true,  hintId: 'Nama akun / perkiraan',          hintEn: 'Account name' },
   { key: 'debit',        id: 'Debit',      en: 'Debit',       required: true,  hintId: 'Jumlah debit (angka)',           hintEn: 'Debit amount (number)' },

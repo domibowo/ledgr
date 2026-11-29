@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from 'react'
 import { Upload, FileSpreadsheet, X, ChevronRight, CheckCircle2, AlertCircle, BookMarked, Trash2, Plus, Loader2 } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import { ColumnMapper } from './ColumnMapper'
+import { OrphanRepair } from './OrphanRepair'
 import { ImportPreview } from './ImportPreview'
 import { detectMapping, extractRows } from './heuristics'
 import type { DetectionResult } from './heuristics'
@@ -24,6 +25,7 @@ export type MappedRow = {
   debit:        number
   credit:       number
   reference:    string
+  party:        string   // customer/vendor name; only used on receivable/payable lines
   sourceFile?:  string   // which uploaded file this row came from (batch import)
 }
 
@@ -75,7 +77,11 @@ function readFile(file: File): Promise<BatchFile> {
     reader.onload = e => {
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer)
-        const wb   = XLSX.read(data, { type: 'array' })
+        // CSV is plain text: without `raw`, the library "helpfully" turns date-looking text into
+        // serial numbers — reading 11/02/2025 as 2 Nov (US order) while leaving 13/02/2025
+        // alone — and drops the dots of "1.500". Keep CSV cells exactly as written; real
+        // Excel date cells (.xlsx/.xls) still arrive as serials and are converted later.
+        const wb   = XLSX.read(data, { type: 'array', raw: /\.csv$/i.test(file.name) })
         const ws   = wb.Sheets[wb.SheetNames[0]]
         const result = detectMapping(ws)
         if (result.headers.length === 0) {
@@ -309,6 +315,8 @@ export function Import() {
           )
         })}
       </div>
+
+      {step === 'upload' && <OrphanRepair />}
 
       {/* Mode selector (upload step only) */}
       {step === 'upload' && (

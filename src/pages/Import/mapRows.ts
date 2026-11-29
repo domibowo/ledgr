@@ -1,5 +1,6 @@
 import type { RawRow, MappedRow } from './index'
 import type { JournalField } from './ColumnMapper'
+import { normalizeImportDate } from './importDate'
 
 export function toNum(v: string | number | null | undefined): number {
   if (v === null || v === undefined || v === '') return 0
@@ -36,7 +37,7 @@ export function mapRawRowsToMappedRows(
     }
 
     return {
-      date:         toStr(raw[mapping.date]),
+      date:         normalizeImportDate(raw[mapping.date] as string | number | null),
       entry_number: toStr(raw[mapping.entry_number]),
       description:  toStr(raw[mapping.description]),
       account_code: toStr(raw[mapping.account_code]),
@@ -44,6 +45,7 @@ export function mapRawRowsToMappedRows(
       debit,
       credit,
       reference:    toStr(raw[mapping.reference]),
+      party:        toStr(raw[mapping.party]),
       sourceFile,
     }
   }).filter(r => r.description || r.account_name)
