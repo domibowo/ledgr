@@ -387,7 +387,7 @@ export type ProfitLossData = {
   expenses: { code: string; name: string; amount: number }[]
   totalExpenses: number
   netIncome: number
-  pph: { amount: number; label: string | null }
+  pph: { amount: number; label: string | null; notes?: string[] }
 }
 
 export type BalanceSheetData = {
@@ -404,6 +404,7 @@ export type BalanceSheetData = {
   equity: { code?: string; name: string; amount: number }[]
   totalEquity: number
   totalLiabilitiesEquity: number
+  pph?: { estimate: number; creditsApplied: number; payable: number; label: string | null; notes: string[] }
 }
 
 export type TrialBalanceRow = { code: string; name: string; debit: number; credit: number }

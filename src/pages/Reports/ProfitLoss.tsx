@@ -74,6 +74,12 @@ export function ProfitLoss({ period, month, year, companyId }: Props) {
         </div>
       )}
 
+      {d.pph.notes?.map(n => (
+        <div key={n} style={{ ...lineStyle, color: 'var(--pending)', fontSize: 11.5 }}>
+          <span>⚠ {n}</span>
+        </div>
+      ))}
+
       <div style={grandTotalStyle}>
         <span>{t('Laba (Rugi) Bersih', 'Net Income (Loss)')}</span>
         <span style={{ fontVariantNumeric: 'tabular-nums', color: (d.netIncome - d.pph.amount) >= 0 ? 'var(--income)' : 'var(--expense)' }}>

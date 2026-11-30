@@ -6,6 +6,8 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import { agingFor } from './subledger'
+import { computeCorporateTax, creditableOffset } from '../corporateTax'
+import { PPH_PREPAID } from '../withholding'
 import type { AgingReport } from '../subledger'
 import { COLOR, CURRENCY_FMT, newSheet, addTitleBlock, addColumnHeaders, addSection, addItem, addSubtotal, addGrandTotal } from '../excel-style'
 
@@ -55,29 +57,14 @@ function queryProfitLoss(db: Database.Database, companyId: string, from: string,
   return { income, totalIncome, expenses, totalExpenses, netIncome: totalIncome - totalExpenses }
 }
 
-// Indonesian corporate income tax (PPh Badan) is not a single flat rate — it depends on
-// entity type and annual turnover, and requires fiscal reconciliation (koreksi fiskal)
-// this app doesn't perform. Rather than guess, the company picks the applicable scheme
-// and this only produces a simplified estimate for management reporting.
-const PPH_SCHEME_LABEL: Record<string, string> = {
-  UMKM_FINAL_0_5: 'PPh Final UMKM 0,5% dari omzet (PP 55/2022 jo. PP 20/2026)',
-  NORMAL_11: 'PPh Badan dgn fasilitas Ps. 31E UU PPh (11%)',
-  NORMAL_22: 'PPh Badan tarif umum Ps. 17(1)(b) UU PPh (22%)',
-}
-
-function computePph(scheme: string | null | undefined, totalIncome: number, pretaxIncome: number): { amount: number; label: string | null } {
-  switch (scheme) {
-    case 'UMKM_FINAL_0_5':
-      // Final tax is due on gross turnover regardless of whether the period shows a profit or loss.
-      return { amount: totalIncome > 0 ? Math.round(totalIncome * 0.005) : 0, label: PPH_SCHEME_LABEL.UMKM_FINAL_0_5 }
-    case 'NORMAL_11':
-      return { amount: pretaxIncome > 0 ? Math.round(pretaxIncome * 0.11) : 0, label: PPH_SCHEME_LABEL.NORMAL_11 }
-    case 'NORMAL_22':
-      return { amount: pretaxIncome > 0 ? Math.round(pretaxIncome * 0.22) : 0, label: PPH_SCHEME_LABEL.NORMAL_22 }
-    default:
-      // 'NONE' (perseorangan/UD — taxed as personal income, out of scope) or unset.
-      return { amount: 0, label: null }
-  }
+// Estimated corporate income tax (PPh Badan) — rates and the Pasal 31E rules live in ../corporateTax.
+// The company picks the applicable scheme; fiscal reconciliation (koreksi fiskal) is not performed.
+// Gross turnover is approximated by total income accounts, and the annual thresholds are judged on
+// the turnover of the fiscal year up to the report date.
+function estimatePph(db: Database.Database, companyId: string, scheme: string | null | undefined,
+  pl: { totalIncome: number; netIncome: number }, to: string, fyStart: string) {
+  const annualTurnover = queryProfitLoss(db, companyId, fyStart, to).totalIncome
+  return computeCorporateTax(scheme, { periodTurnover: pl.totalIncome, annualTurnover, pretax: pl.netIncome })
 }
 
 // Current vs non-current is inferred from accounts.sub_type when set
@@ -108,13 +95,22 @@ function queryBalanceSheet(db: Database.Database, companyId: string, asOf: strin
   const currentLiabilities: { code: string; name: string; amount: number }[] = []
   const nonCurrentLiabilities: { code: string; name: string; amount: number }[] = []
   const equity: { code?: string; name: string; amount: number }[] = []
+  // PPh 23 / PPh 25 already paid or withheld sit in accounts tagged PPH_PREPAID; remembered so they can
+  // be netted against the estimated income tax below.
+  const prepaid: { amount: number; section: typeof currentAssets }[] = []
 
   for (const r of rows) {
-    const balance = r.normal_balance === 'DEBIT' ? r.total_debit - r.total_credit : r.total_credit - r.total_debit
+    // The sign follows the account TYPE, not the account's own normal balance: assets are
+    // debit-natured and liabilities/equity credit-natured, so a contra account (e.g. accumulated
+    // depreciation: an asset with a credit balance) comes out negative and reduces its section
+    // instead of being added to it.
+    const balance = r.type === 'ASSET' ? r.total_debit - r.total_credit : r.total_credit - r.total_debit
     if (balance === 0) continue
     const entry = { code: r.code, name: r.name, amount: balance }
     if (r.type === 'ASSET') {
-      (isNonCurrent(r.code, r.sub_type) ? nonCurrentAssets : currentAssets).push(entry)
+      const section = isNonCurrent(r.code, r.sub_type) ? nonCurrentAssets : currentAssets
+      section.push(entry)
+      if (r.sub_type === PPH_PREPAID && balance > 0) prepaid.push({ amount: balance, section })
     } else if (r.type === 'LIABILITY') {
       (isNonCurrent(r.code, r.sub_type) ? nonCurrentLiabilities : currentLiabilities).push(entry)
     } else {
@@ -123,9 +119,35 @@ function queryBalanceSheet(db: Database.Database, companyId: string, asOf: strin
   }
 
   const ytdPl = queryProfitLoss(db, companyId, fyStart, asOf)
-  const pph = computePph(pphScheme, ytdPl.totalIncome, ytdPl.netIncome)
+  const pph = computeCorporateTax(pphScheme, { periodTurnover: ytdPl.totalIncome, annualTurnover: ytdPl.totalIncome, pretax: ytdPl.netIncome })
   const netIncomeAfterTax = ytdPl.netIncome - pph.amount
   if (netIncomeAfterTax !== 0) equity.push({ name: 'Laba (Rugi) Tahun Berjalan', amount: netIncomeAfterTax })
+
+  // The estimated income tax reduces equity above, so it must show up as what is owed — otherwise
+  // the balance sheet cannot balance whenever a PPh scheme is configured. What is actually payable is
+  // that tax less the credits already collected this fiscal year (PPh 23 withheld by customers, PPh 25
+  // instalments), which are creditable in the annual return. Both sides are reduced by the same amount,
+  // so the credit is not counted twice; any credit above the tax stays as an asset (overpayment).
+  let applied = 0
+  if (pph.creditable && pph.amount > 0 && prepaid.length > 0) {
+    const credits = (db.prepare(`
+      SELECT COALESCE(SUM(CASE WHEN jl.type = 'DEBIT' THEN jl.amount ELSE -jl.amount END), 0) AS c
+      FROM journal_lines jl
+      JOIN accounts a ON a.id = jl.account_id
+      JOIN journal_entries je ON je.id = jl.entry_id
+      WHERE je.company_id = ? AND je.date BETWEEN ? AND ? AND a.sub_type = ?
+    `).get(companyId, fyStart, asOf, PPH_PREPAID) as { c: number }).c
+    applied = creditableOffset(pph.amount, credits, prepaid.reduce((s, p) => s + p.amount, 0))
+  }
+  if (applied > 0) {
+    prepaid[0].section.push({ code: '', name: 'Dikurangi: PPh dibayar dimuka yang dikreditkan ke PPh Badan', amount: -applied })
+  }
+  if (pph.amount - applied > 0) {
+    currentLiabilities.push({
+      code: '', amount: pph.amount - applied,
+      name: applied > 0 ? 'Utang PPh Badan (estimasi, setelah kredit pajak)' : 'Utang PPh Badan (estimasi)',
+    })
+  }
 
   const totalCurrentAssets = currentAssets.reduce((s, a) => s + a.amount, 0)
   const totalNonCurrentAssets = nonCurrentAssets.reduce((s, a) => s + a.amount, 0)
@@ -140,6 +162,7 @@ function queryBalanceSheet(db: Database.Database, companyId: string, asOf: strin
     currentLiabilities, totalCurrentLiabilities, nonCurrentLiabilities, totalNonCurrentLiabilities, totalLiabilities,
     equity, totalEquity,
     totalLiabilitiesEquity: totalLiabilities + totalEquity,
+    pph: { estimate: pph.amount, creditsApplied: applied, payable: pph.amount - applied, label: pph.label, notes: pph.notes },
   }
 }
 
@@ -293,6 +316,18 @@ function buildCalk(wb: ExcelJS.Workbook, sheetName: string, companyName: string,
   return sheet
 }
 
+function formatRp(n: number): string {
+  return `Rp${Math.round(n).toLocaleString('id-ID')}`
+}
+
+function addNote(sheet: ExcelJS.Worksheet, text: string) {
+  const row = sheet.addRow([text])
+  sheet.mergeCells(row.number, 1, row.number, 3)
+  row.getCell(1).font = { size: 9, italic: true, color: { argb: COLOR.textMuted } }
+  row.getCell(1).alignment = { wrapText: true, vertical: 'top' }
+  row.height = 26
+}
+
 // ── Laba Rugi ────────────────────────────────────────────────────────────────
 
 function buildProfitLoss(wb: ExcelJS.Workbook, sheetName: string, companyName: string, period: string, data: {
@@ -301,7 +336,7 @@ function buildProfitLoss(wb: ExcelJS.Workbook, sheetName: string, companyName: s
   expenses: { code: string; name: string; amount: number }[]
   totalExpenses: number
   netIncome: number
-  pph: { amount: number; label: string | null }
+  pph: { amount: number; label: string | null; notes: string[] }
 }) {
   const sheet = newSheet(wb, sheetName, [50, 12, 20])
   addTitleBlock(sheet, 3, companyName, 'LAPORAN LABA RUGI', `Periode: ${period}`, '(Dalam Rupiah)')
@@ -327,6 +362,7 @@ function buildProfitLoss(wb: ExcelJS.Workbook, sheetName: string, companyName: s
     sheet.mergeCells(row.number, 1, row.number, 3)
     row.getCell(1).font = { italic: true, color: { argb: 'FFB7770D' } }
   }
+  data.pph.notes.forEach(n => addNote(sheet, `⚠ ${n}`))
   addGrandTotal(sheet, 'LABA (RUGI) BERSIH', [data.netIncome - data.pph.amount], 2)
 
   sheet.addRow([])
@@ -355,6 +391,7 @@ function buildBalanceSheet(wb: ExcelJS.Workbook, sheetName: string, companyName:
   equity: { code?: string; name: string; amount: number }[]
   totalEquity: number
   totalLiabilitiesEquity: number
+  pph: { estimate: number; creditsApplied: number; payable: number; label: string | null; notes: string[] }
 }) {
   const sheet = newSheet(wb, sheetName, [50, 12, 20])
   addTitleBlock(sheet, 3, companyName, 'LAPORAN NERACA (POSISI KEUANGAN)', `Per Tanggal: ${period}`, '(Dalam Rupiah)')
@@ -387,6 +424,11 @@ function buildBalanceSheet(wb: ExcelJS.Workbook, sheetName: string, companyName:
   addSubtotal(sheet, 'TOTAL EKUITAS', [data.totalEquity], 2)
   sheet.addRow([])
   addGrandTotal(sheet, 'TOTAL LIABILITAS DAN EKUITAS', [data.totalLiabilitiesEquity], 2)
+
+  if (data.pph.creditsApplied > 0) {
+    addNote(sheet, `Estimasi PPh Badan ${formatRp(data.pph.estimate)} dikurangi kredit pajak (PPh dibayar dimuka) ${formatRp(data.pph.creditsApplied)}; yang masih harus dibayar ${formatRp(data.pph.payable)}.`)
+  }
+  data.pph.notes.forEach(n => addNote(sheet, `⚠ ${n}`))
 
   return sheet
 }
@@ -584,10 +626,10 @@ export function registerReportHandlers() {
 
   // Structured real-data endpoints for the on-screen Reports tab (mirrors what reports:export writes to Excel).
   ipcMain.handle('reports:profit-loss', (_e, companyId: string, month: number, year: number) => {
-    const { from, to } = monthRange(month, year)
+    const { from, to, fyStart } = monthRange(month, year)
     const pl = queryProfitLoss(db(), companyId, from, to)
     const company = db().prepare('SELECT pph_scheme FROM companies WHERE id = ?').get(companyId) as { pph_scheme: string | null } | undefined
-    const pph = computePph(company?.pph_scheme, pl.totalIncome, pl.netIncome)
+    const pph = estimatePph(db(), companyId, company?.pph_scheme, pl, to, fyStart)
     return { ...pl, pph }
   })
 
@@ -632,7 +674,7 @@ export function registerReportHandlers() {
     switch (reportType) {
       case 'PROFIT_LOSS': {
         plData = queryProfitLoss(db(), companyId, from, to)
-        const pph = computePph(pphScheme, plData.totalIncome, plData.netIncome)
+        const pph = estimatePph(db(), companyId, pphScheme, plData, to, fyStart)
         buildProfitLoss(wb, 'Laba Rugi', companyName, periodLabel, { ...plData, pph })
         buildCalk(wb, 'CaLK', companyName, 'Laporan Laba Rugi', periodLabel)
         break
@@ -682,7 +724,7 @@ export function registerReportHandlers() {
     // Always append equity changes as a bonus sheet for P&L and Balance Sheet
     if (reportType === 'PROFIT_LOSS' || reportType === 'BALANCE_SHEET') {
       const pl = plData ?? queryProfitLoss(db(), companyId, fyStart, to)
-      const pph = computePph(pphScheme, pl.totalIncome, pl.netIncome)
+      const pph = estimatePph(db(), companyId, pphScheme, pl, to, fyStart)
       const netIncomeAfterTax = pl.netIncome - pph.amount
       const totalEquity = bsData?.totalEquity ?? queryBalanceSheet(db(), companyId, to, fyStart, pphScheme).totalEquity
       buildEquityChanges(wb, 'Perubahan Modal', companyName, periodLabel, {

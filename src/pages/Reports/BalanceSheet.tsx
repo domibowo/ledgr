@@ -111,6 +111,18 @@ export function BalanceSheet({ period, month, year, companyId }: Props) {
         <span>{t('TOTAL KEWAJIBAN & EKUITAS', 'TOTAL LIABILITIES & EQUITY')}</span>
         <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatIDR(d.totalLiabilitiesEquity)}</span>
       </div>
+
+      {d.pph && d.pph.creditsApplied > 0 && (
+        <div style={{ padding: '8px 16px', fontSize: 11.5, color: 'var(--text-secondary)' }}>
+          {t(
+            `Estimasi PPh Badan ${formatIDR(d.pph.estimate)} dikurangi kredit pajak (PPh dibayar dimuka) ${formatIDR(d.pph.creditsApplied)}; yang masih harus dibayar ${formatIDR(d.pph.payable)}.`,
+            `Estimated corporate income tax ${formatIDR(d.pph.estimate)} less tax credits (prepaid income tax) ${formatIDR(d.pph.creditsApplied)}; still payable ${formatIDR(d.pph.payable)}.`,
+          )}
+        </div>
+      )}
+      {d.pph?.notes.map(n => (
+        <div key={n} style={{ padding: '4px 16px', fontSize: 11.5, color: 'var(--pending)' }}>⚠ {n}</div>
+      ))}
     </ReportShell>
   )
 }

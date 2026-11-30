@@ -33,7 +33,7 @@ export const PPH_SCHEMES: { value: PphScheme; label: string; description: string
   {
     value: 'NORMAL_11',
     label: 'PPh Badan dengan fasilitas Ps. 31E (11%)',
-    description: 'Tarif efektif dari laba kena pajak, untuk badan usaha dengan omzet ≤ Rp50 miliar/tahun.',
+    description: '11% atas laba untuk omzet ≤ Rp4,8 miliar; omzet Rp4,8–50 miliar hanya sebagian laba (Rp4,8 miliar ÷ omzet) yang 11%, sisanya 22%. Di atas Rp50 miliar tidak berlaku.',
   },
   {
     value: 'NORMAL_22',
