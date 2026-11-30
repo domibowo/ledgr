@@ -4,12 +4,13 @@ import {
   Building2, Trash2, RotateCcw, Info,
   ChevronRight, CheckCircle2,
   PanelLeftClose, PanelLeftOpen,
-  Download, Upload, AlertTriangle,
+  Download, Upload, AlertTriangle, FlaskConical,
 } from 'lucide-react'
 import { useUIStore } from '../../store/ui.store'
 import { useCompanyStore } from '../../store/company.store'
 import { useNavigate } from 'react-router-dom'
-import { emailDb, backupDb } from '../../lib/db'
+import { emailDb, backupDb, companyDb, demoDb, type DemoSummary } from '../../lib/db'
+import { ipcErrorMessage } from '../../lib/ipcError'
 import { isElectron } from '../../lib/useDb'
 import { useTranslation } from '../../lib/i18n'
 
@@ -99,7 +100,30 @@ export function Settings() {
   const [restoring, setRestoring] = useState(false)
   const [restoreError, setRestoreError] = useState<string | null>(null)
 
+  const [demoBusy, setDemoBusy] = useState(false)
+  const [demoResult, setDemoResult] = useState<DemoSummary | null>(null)
+  const [demoError, setDemoError] = useState<string | null>(null)
+
   const activeCompany = companies.find(c => c.id === activeCompanyId)
+
+  async function handleCreateDemo() {
+    if (!confirm(t(
+      'Buat perusahaan contoh "PT Nusantara Digital Solusi (Contoh)" dengan data lengkap Januari–November 2026? Perusahaan lain tidak diubah, dan perusahaan contoh bisa dihapus kapan saja lewat menu Perusahaan.',
+      'Create the sample company "PT Nusantara Digital Solusi (Contoh)" with full January–November 2026 data? Your other companies are not changed, and the sample can be deleted at any time from the Companies page.',
+    ))) return
+    setDemoBusy(true); setDemoError(null); setDemoResult(null)
+    try {
+      const res = await demoDb.seed()
+      const rows = await companyDb.list()
+      useCompanyStore.getState().setCompanies(rows)
+      useCompanyStore.getState().setActive(res.companyId)
+      setDemoResult(res)
+    } catch (err) {
+      setDemoError(ipcErrorMessage(err))
+    } finally {
+      setDemoBusy(false)
+    }
+  }
 
   async function clearCache() {
     if (isElectron) await emailDb.clearConfig()
@@ -220,6 +244,39 @@ export function Settings() {
             {t('Kelola', 'Manage')} <ChevronRight size={12} />
           </button>
         </SettingRow>
+
+        {/* ── Data contoh ── */}
+        <div style={{ marginTop: 12 }}>
+          <SectionHeader title={t('Data Contoh', 'Sample Data')} description={t('Coba semua fitur dengan data yang realistis', 'Try every feature with realistic data')} />
+        </div>
+
+        <SettingRow
+          icon={<FlaskConical size={15} color="var(--brand)" />}
+          label={t('Buat Perusahaan Contoh', 'Create Sample Company')}
+          description={t(
+            'PT Nusantara Digital Solusi (konsultan & software, Jan–Nov 2026): jurnal, piutang/utang, PPh 23, jurnal berulang, aset tetap, anggaran, dan rekening koran',
+            'PT Nusantara Digital Solusi (IT consulting & software, Jan–Nov 2026): journals, receivables/payables, PPh 23, recurring journals, fixed assets, budget and bank statement',
+          )}
+        >
+          <button type="button" onClick={handleCreateDemo} disabled={!isElectron || demoBusy} style={{ ...btnBase, color: 'var(--brand)', borderColor: 'var(--brand)', opacity: demoBusy ? 0.6 : 1 }}>
+            <FlaskConical size={12} /> {demoBusy ? t('Membuat…', 'Creating…') : t('Buat', 'Create')}
+          </button>
+        </SettingRow>
+
+        {demoError && (
+          <div role="alert" style={{ fontSize: 11.5, color: 'var(--expense)', padding: '0 2px' }}>{demoError}</div>
+        )}
+        {demoResult && (
+          <div role="status" style={{ fontSize: 11.5, color: 'var(--income)', padding: '0 2px' }}>
+            ✓ {t(
+              `Perusahaan contoh dibuat dan diaktifkan: ${demoResult.entries} jurnal, ${demoResult.parties} pelanggan/pemasok, ${demoResult.settlements} pelunasan, ${demoResult.recurringTemplates} jurnal berulang, ${demoResult.assets} aset tetap.`,
+              `Sample company created and activated: ${demoResult.entries} journals, ${demoResult.parties} customers/vendors, ${demoResult.settlements} settlements, ${demoResult.recurringTemplates} recurring journals, ${demoResult.assets} fixed assets.`,
+            )}{' '}
+            <button type="button" onClick={() => navigate('/')} style={{ background: 'none', border: 'none', color: 'var(--brand)', fontWeight: 600, cursor: 'pointer', fontSize: 11.5, padding: 0 }}>
+              {t('Buka Dashboard', 'Open Dashboard')}
+            </button>
+          </div>
+        )}
 
         {/* ── Data ── */}
         <div style={{ marginTop: 12 }}>

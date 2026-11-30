@@ -13,6 +13,7 @@ import { registerSubledgerHandlers } from './ipc/subledger'
 import { registerImportRepairHandlers } from './ipc/importRepair'
 import { registerRecurringHandlers } from './ipc/recurring'
 import { registerWithholdingHandlers } from './ipc/withholding'
+import { registerDemoHandlers } from './ipc/demo'
 import { registerFixedAssetHandlers } from './ipc/fixedAssets'
 import { registerBudgetHandlers } from './ipc/budgets'
 import { registerBankReconciliationHandlers } from './ipc/bankReconciliation'
@@ -108,6 +109,7 @@ app.whenReady().then(() => {
   registerImportRepairHandlers()
   registerRecurringHandlers()
   registerWithholdingHandlers()
+  registerDemoHandlers()
   registerFixedAssetHandlers()
   registerBudgetHandlers()
   registerBankReconciliationHandlers()

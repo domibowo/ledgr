@@ -79,6 +79,8 @@ interface Window {
     setWithholdingProof:   (id: string, proofNumber: string | null, proofDate: string | null) => Promise<{ ok: boolean }>
     withholdingSummary:    (companyId: string, direction: string, masa: string)  => Promise<unknown>
     exportWithholdingRecap: (companyId: string, direction: string, masa: string) => Promise<{ ok: boolean; filePath?: string }>
+    // Demo data
+    seedDemoCompany:   ()                                                        => Promise<unknown>
     // Attachments
     listAttachments:   (entryId: string)                                         => Promise<unknown[]>
     addAttachment:     (entryId: string, companyId: string)                      => Promise<{ ok: boolean; added?: string[]; rejected?: string[] }>

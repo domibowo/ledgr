@@ -249,6 +249,19 @@ export const withholdingDb = {
                 bridge().exportWithholdingRecap(companyId, direction, masa),
 }
 
+// ── Demo data ──────────────────────────────────────────────────────────────
+
+export type DemoSummary = {
+  companyId: string; accounts: number; parties: number; entries: number; posted: number; drafts: number
+  settlements: number; withheld: number; received: number; recurringTemplates: number; assets: number
+  budgetLines: number; statementLines: number; closedPeriods: number
+}
+
+export const demoDb = {
+  /** Adds one new, clearly named sample company; never touches existing companies. */
+  seed: () => bridge().seedDemoCompany() as Promise<DemoSummary & { ok: boolean }>,
+}
+
 // ── Attachments ────────────────────────────────────────────────────────────
 
 export type Attachment = {

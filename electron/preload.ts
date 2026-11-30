@@ -100,6 +100,9 @@ contextBridge.exposeInMainWorld('db', {
   exportWithholdingRecap: (companyId: string, direction: string, masa: string) =>
                       ipcRenderer.invoke('withholding:export-recap', companyId, direction, masa),
 
+  // Demo data
+  seedDemoCompany:  ()                                         => ipcRenderer.invoke('demo:seed'),
+
   // Document reading (local PDF text extraction)
   readDocument:     ()                                         => ipcRenderer.invoke('documents:read'),
   attachDocument:   (token: string, entryId: string, companyId: string) =>

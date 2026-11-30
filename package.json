@@ -10,6 +10,7 @@
     "build:production": "tsc && vite build && electron-builder",
     "release": "tsc && vite build && electron-builder --publish always",
     "test": "vitest run",
+    "verify:demo": "vite build && electron scripts/verify-demo.mjs",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview"
   },

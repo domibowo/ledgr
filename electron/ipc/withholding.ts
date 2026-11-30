@@ -18,7 +18,7 @@ type TypeRow = {
 }
 
 // The catalog is created the first time it is needed, with only confirmed rates (see SEED_TYPES).
-function ensureCatalog(db: Db, companyId: string): TypeRow[] {
+export function ensureCatalog(db: Db, companyId: string): TypeRow[] {
   const have = (db.prepare('SELECT COUNT(*) AS c FROM withholding_types WHERE company_id = ?').get(companyId) as { c: number }).c
   if (have === 0) {
     const ins = db.prepare(`

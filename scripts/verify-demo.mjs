@@ -1,0 +1,219 @@
+// End-to-end check of the sample company against the app's own reports and handlers, run in
+// the real Electron + better-sqlite3 runtime (better-sqlite3 is built for Electron, so this
+// cannot run under plain Node/vitest).
+//
+//   yarn verify:demo        (builds first, then runs this file with Electron)
+//
+// It seeds the demo company into a throw-away database (a fresh folder under the OS temp
+// directory) and checks: every journal balances, the trial balance and balance sheet balance,
+// cash is never overdrawn, the receivable/payable sub-ledgers and the PPh records tie to the
+// ledger every month, recurring journals and depreciation can be generated for November without
+// clashing with the seeded history, budget, bank reconciliation and period locking behave, and
+// deleting the company leaves nothing behind.
+import electron from 'electron'
+import os from 'node:os'
+import path from 'node:path'
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
+const { app, ipcMain } = electron
+const MAINJS = process.env.MAINJS ?? path.resolve('dist-electron/main.js')
+const user = fs.mkdtempSync(path.join(os.tmpdir(), 'ledgr-verify-'))
+app.setPath('userData', user)
+const handlers = new Map(); const orig = ipcMain.handle.bind(ipcMain)
+ipcMain.handle = (ch, fn) => { handlers.set(ch, fn); return orig(ch, fn) }
+await import(MAINJS)
+const results = []; const facts = {}
+const check = (name, ok, detail) => results.push({ name, ok: !!ok, ...(ok ? {} : { detail }) })
+const call = (ch, ...a) => handlers.get(ch)({}, ...a)
+const fails = async (fn) => { try { await fn(); return null } catch (e) { return e.message } }
+
+app.whenReady().then(async () => {
+  await new Promise(r => setTimeout(r, 800))
+  const Database = createRequire(MAINJS)('better-sqlite3')
+  // An unrelated company that the demo must never touch.
+  await call('companies:upsert', { id: 'other', name: 'PT Lain', legal_name: null, npwp: null, address: null, phone: null, email: null, pph_scheme: null, currency: 'IDR', fiscal_year_start: 1, tax_rate: 11, created_at: '2025-01-01', updated_at: '2025-01-01', is_active: 1 })
+
+  const before = (await call('companies:list')).map(c => JSON.stringify(c))
+  const seeded = await call('demo:seed')
+  const C = seeded.companyId
+  facts.summary = seeded
+  check('seed ok; summary has every module', seeded.ok && seeded.accounts === 33 && seeded.parties === 16 && seeded.entries > 200 && seeded.settlements > 60 && seeded.recurringTemplates === 3 && seeded.assets === 4 && seeded.budgetLines === 16 * 12 && seeded.closedPeriods === 9, seeded)
+  check('seeding twice is refused with a clear message', /sudah ada/.test(await fails(() => call('demo:seed')) ?? ''))
+  const afterList = (await call('companies:list')).map(c => JSON.stringify(c))
+  check('exactly one company was added; every existing company is byte-identical', afterList.length === before.length + 1 && before.every(b => afterList.includes(b)), [before.length, afterList.length])
+
+  const db = new Database(path.join(user, 'data', 'ledgr.db'), { readonly: true })
+  const one = (sql, ...p) => db.prepare(sql).get(...p)
+  const all = (sql, ...p) => db.prepare(sql).all(...p)
+
+  // ── structural integrity ──────────────────────────────────────────────
+  const unbalanced = all(`SELECT je.entry_number, SUM(CASE jl.type WHEN 'DEBIT' THEN jl.amount ELSE -jl.amount END) AS d FROM journal_entries je JOIN journal_lines jl ON jl.entry_id = je.id WHERE je.company_id = ? GROUP BY je.id HAVING ABS(d) > 0.005`, C)
+  check('every journal entry balances', unbalanced.length === 0, unbalanced.slice(0, 3))
+  check('dates are ISO and inside 2026-01-01 … 2026-11-30', one(`SELECT COUNT(*) c FROM journal_entries WHERE company_id = ? AND (date NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' OR date < '2026-01-01' OR date > '2026-11-30')`, C).c === 0)
+  check('every journal line points at a real account of this company', one(`SELECT COUNT(*) c FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE je.company_id = ? AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = jl.account_id AND a.company_id = je.company_id)`, C).c === 0)
+  const je = all(`SELECT entry_number, date FROM journal_entries WHERE company_id = ? AND entry_number LIKE 'JE-%' ORDER BY entry_number`, C)
+  check('JE numbers are sequential (JE-2026-001 …) and chronological', je.every((e, i) => e.entry_number === `JE-2026-${String(i + 1).padStart(3, '0')}`) && je.every((e, i) => i === 0 || je[i - 1].date <= e.date), je.slice(0, 3))
+  check('every posted entry has CREATE + POST in the audit log, every draft only CREATE', one(`SELECT COUNT(*) c FROM journal_entries je WHERE je.company_id = ? AND ((je.is_posted = 1 AND (SELECT COUNT(*) FROM audit_log a WHERE a.entity_id = je.id AND a.action IN ('CREATE','POST')) != 2) OR (je.is_posted = 0 AND (SELECT COUNT(*) FROM audit_log a WHERE a.entity_id = je.id) != 1))`, C).c === 0)
+  const bad = all(`SELECT name, npwp FROM parties WHERE company_id = ? AND npwp IS NOT NULL`, C).filter(p => ![15, 16].includes(p.npwp.replace(/\D/g, '').length))
+  check('every party NPWP has 15 or 16 digits (one vendor deliberately has none)', bad.length === 0 && one('SELECT COUNT(*) c FROM parties WHERE company_id = ? AND npwp IS NULL', C).c === 1, bad)
+  check('settlements never exceed what a line holds', all(`SELECT jl.id FROM journal_lines jl WHERE (SELECT COALESCE(SUM(amount),0) FROM settlements s WHERE s.origin_line_id = jl.id OR s.settling_line_id = jl.id) > jl.amount + 0.005`).length === 0)
+  check('every settlement joins two posted entries of one party', one(`SELECT COUNT(*) c FROM settlements s JOIN journal_lines o ON o.id = s.origin_line_id JOIN journal_entries oe ON oe.id = o.entry_id JOIN journal_lines st ON st.id = s.settling_line_id JOIN journal_entries se ON se.id = st.entry_id WHERE s.company_id = ? AND (oe.is_posted = 0 OR se.is_posted = 0 OR o.party_id != st.party_id OR s.party_id != o.party_id)`, C).c === 0)
+
+  // ── cash never goes negative ──────────────────────────────────────────
+  const cash = all(`SELECT a.code, je.date, SUM(CASE jl.type WHEN 'DEBIT' THEN jl.amount ELSE -jl.amount END) d FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ? AND a.sub_type = 'CASH_BANK' GROUP BY a.id, je.date ORDER BY a.code, je.date`, C)
+  const run = {}; let neg = null
+  for (const r of cash) { run[r.code] = (run[r.code] ?? 0) + r.d; if (run[r.code] < 0 && !neg) neg = { code: r.code, date: r.date, bal: run[r.code] } }
+  facts.cashBalances = run
+  check('no bank/cash account is ever overdrawn', neg === null, neg)
+
+  // ── reports ───────────────────────────────────────────────────────────
+  const tb = await call('reports:trial-balance', C, '2026-01-01', '2026-11-30')
+  const tbD = tb.reduce((s, r) => s + r.total_debit, 0), tbC = tb.reduce((s, r) => s + r.total_credit, 0)
+  check('trial balance: total debit = total credit', Math.abs(tbD - tbC) < 0.01 && tbD > 1e9, { tbD, tbC })
+  const bs = await call('reports:balance-sheet', C, 11, 2026)
+  facts.balanceSheet = { assets: bs.totalAssets, liabEquity: bs.totalLiabilitiesEquity }
+  check('balance sheet balances (assets = liabilities + equity)', Math.abs(bs.totalAssets - bs.totalLiabilitiesEquity) < 0.01 && bs.totalAssets > 0, Object.keys(bs))
+  // Estimated PPh Badan (Pasal 31E, turnover under Rp4,8 miliar => 11% of the whole profit) is netted
+  // against the PPh 23 the customers withheld this year; recomputed here straight from the ledger.
+  const yr = one(`SELECT SUM(CASE WHEN a.type='INCOME' THEN CASE jl.type WHEN 'CREDIT' THEN jl.amount ELSE -jl.amount END END) rev, SUM(CASE WHEN a.type='EXPENSE' THEN CASE jl.type WHEN 'DEBIT' THEN jl.amount ELSE -jl.amount END END) exp FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ? AND je.date <= '2026-11-30'`, C)
+  const credit = one(`SELECT SUM(CASE jl.type WHEN 'DEBIT' THEN jl.amount ELSE -jl.amount END) c FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ? AND a.sub_type = 'PPH_PREPAID' AND je.date <= '2026-11-30'`, C).c
+  const taxEst = Math.round((yr.rev - yr.exp) * 0.11)
+  check('balance sheet: estimated PPh Badan is the 11% Pasal 31E figure, net of PPh 23 credits', bs.pph?.estimate === taxEst && bs.pph.creditsApplied === Math.min(taxEst, credit) && bs.pph.payable === taxEst - bs.pph.creditsApplied && bs.pph.notes.length === 0, bs.pph)
+  const taxLine = bs.currentLiabilities.find(l => l.name.startsWith('Utang PPh Badan'))
+  const contra = bs.currentAssets.find(a => a.amount < 0 && a.name.includes('dikreditkan'))
+  check('balance sheet: the tax liability line shows the payable amount and a matching contra-asset line is present', taxLine?.amount === bs.pph.payable && contra?.amount === -bs.pph.creditsApplied, { taxLine, contra })
+  // The other schemes must stay balanced too: 22% is netted like 31E (and flagged, since turnover is under
+  // Rp50 miliar); the final UMKM tax is not creditable, so nothing is netted and the PPh 23 asset stays whole.
+  const demoRow = (await call('companies:list')).find(c => c.id === C)
+  const withScheme = async (scheme, fn) => { await call('companies:upsert', { ...demoRow, pph_scheme: scheme }); try { return await fn() } finally { await call('companies:upsert', demoRow) } }
+  await withScheme('NORMAL_22', async () => {
+    const b = await call('reports:balance-sheet', C, 11, 2026)
+    check('scheme 22%: 22% of profit, netted against credits, balanced, flagged for 31E', b.pph.estimate === Math.round((yr.rev - yr.exp) * 0.22) && b.pph.creditsApplied === Math.min(b.pph.estimate, credit) && Math.abs(b.totalAssets - b.totalLiabilitiesEquity) < 0.01 && b.pph.notes.length === 1, b.pph)
+  })
+  await withScheme('UMKM_FINAL_0_5', async () => {
+    const b = await call('reports:balance-sheet', C, 11, 2026)
+    check('scheme final 0,5%: tax on turnover, nothing netted, balanced', b.pph.estimate === Math.round(yr.rev * 0.005) && b.pph.creditsApplied === 0 && b.pph.payable === b.pph.estimate && Math.abs(b.totalAssets - b.totalLiabilitiesEquity) < 0.01, b.pph)
+  })
+  const plMonth = await call('reports:profit-loss', C, 11, 2026)
+  check('profit & loss uses the same Pasal 31E rule (11% of that month\'s profit while turnover < Rp4,8 miliar)', plMonth.pph.amount === Math.round(plMonth.netIncome * 0.11) && plMonth.pph.notes.length === 0, plMonth.pph)
+  const pl = await call('reports:profit-loss', C, 11, 2026)
+  const plYtd = await call('reports:profit-loss', C, 11, 2026)
+  facts.profitLoss = { revenueNov: pl.totalIncome, netNov: pl.netIncome }
+  check('profit & loss for November has revenue and expenses', pl.totalIncome > 0 && pl.totalExpenses > 0)
+  const ytd = one(`SELECT SUM(CASE WHEN a.type='INCOME' THEN CASE jl.type WHEN 'CREDIT' THEN jl.amount ELSE -jl.amount END END) rev, SUM(CASE WHEN a.type='EXPENSE' THEN CASE jl.type WHEN 'DEBIT' THEN jl.amount ELSE -jl.amount END END) exp FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ?`, C)
+  facts.ytd = { revenue: ytd.rev, expenses: ytd.exp, net: ytd.rev - ytd.exp }
+  check('year-to-date: profitable and in a realistic range for a mid-size SME', ytd.rev > 1.5e9 && ytd.rev < 4e9 && ytd.rev - ytd.exp > 0 && (ytd.rev - ytd.exp) / ytd.rev > 0.05 && (ytd.rev - ytd.exp) / ytd.rev < 0.6, facts.ytd)
+  void plYtd
+
+  // ── receivable / payable sub-ledger ───────────────────────────────────
+  const ar = await call('subledger:aging', C, 'AR', '2026-11-30')
+  const ap = await call('subledger:aging', C, 'AP', '2026-11-30')
+  facts.arTotals = ar.totals; facts.apTotals = ap.totals
+  check('AR aging ties to the ledger and fills EVERY age bucket', ar.difference === 0 && ar.controlAccounts === 1 && ['current', 'd1_30', 'd31_60', 'd61_90', 'd90plus'].every(k => ar.totals[k] > 0), ar.totals)
+  check('AR aging has no "no party" lines (all history is attributed)', ar.rows.every(r => r.party !== null))
+  check('AP aging ties to the ledger and has overdue items', ap.difference === 0 && ap.totals.total > 0 && (ap.totals.d1_30 + ap.totals.d31_60 + ap.totals.d61_90 + ap.totals.d90plus) > 0, ap.totals)
+  let badTie = null
+  for (let m = 1; m <= 11; m++) {
+    const d = `2026-${String(m).padStart(2, '0')}-${m === 2 ? '28' : [4, 6, 9, 11].includes(m) ? '30' : '31'}`
+    for (const k of ['AR', 'AP']) { const r = await call('subledger:aging', C, k, d); if (r.difference !== 0) { badTie = { d, k, diff: r.difference }; break } }
+  }
+  check('sub-ledgers tie to the ledger at every month-end, both sides', badTie === null, badTie)
+  const se = (await call('parties:list', C)).find(p => p.name.includes('Sinar Edukasi'))
+  const card = await call('subledger:party-card', C, se.id, '2026-11-30')
+  check('party card for a customer shows open invoices and allocation history', card.sections.length === 1 && card.sections[0].origins.length >= 2 && card.sections[0].allocations.length >= 2, card.sections.map(s => [s.kind, s.origins.length, s.allocations.length]))
+  const unassigned = await call('parties:unassigned', C)
+  check('nothing waits in the "no party" work list', unassigned.length === 0, unassigned.length)
+
+  // ── PPh withholding ───────────────────────────────────────────────────
+  let diffs = []; let tot = { WITHHELD: 0, RECEIVED: 0 }
+  for (let m = 1; m <= 11; m++) for (const dir of ['WITHHELD', 'RECEIVED']) {
+    const masa = `2026-${String(m).padStart(2, '0')}`
+    const s = await call('withholding:summary', C, dir, masa)
+    tot[dir] += s.totalTax
+    if (s.difference !== 0 || s.accountsTagged !== 1) diffs.push([masa, dir, s.difference, s.accountsTagged])
+  }
+  facts.pphTotals = tot
+  check('PPh records tie to the tax accounts in every month, both directions', diffs.length === 0, diffs.slice(0, 4))
+  check('PPh 23 withheld and received both have a realistic volume', tot.WITHHELD > 1e6 && tot.RECEIVED > 20e6, tot)
+  const jun = await call('withholding:list', C, 'WITHHELD', '2026-06')
+  const pandu = jun.find(r => r.party_name === 'CV Pandu Kreatif Studio')
+  check('a vendor without NPWP is withheld at double the rate (4%)', pandu && pandu.rate === 4 && pandu.tax === 600000 && pandu.party_npwp === null, jun.map(r => [r.party_name, r.rate]))
+  const w3 = await call('withholding:summary', C, 'WITHHELD', '2026-03'), w10 = await call('withholding:summary', C, 'WITHHELD', '2026-10'), r10 = await call('withholding:summary', C, 'RECEIVED', '2026-10')
+  check('proof numbers: early months complete, October onwards still missing', w3.withoutProof === 0 && r10.withoutProof > 0 && (await call('withholding:summary', C, 'RECEIVED', '2026-11')).withoutProof > 0, [w3.withoutProof, w10.withoutProof, r10.withoutProof])
+  check('the PPh 23 payable account is fully settled up to September (deposits made)', one(`SELECT ROUND(SUM(CASE jl.type WHEN 'CREDIT' THEN jl.amount ELSE -jl.amount END),2) b FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ? AND a.sub_type = 'PPH_PAYABLE' AND je.date <= '2026-10-31'`, C).b === 0)
+  const types = await call('withholding:types', C)
+  check('catalog untouched by seeding (11 types, tax object codes left empty)', types.length === 11 && types.every(t => t.tax_object_code === null))
+
+  // ── PPN ───────────────────────────────────────────────────────────────
+  const ppn = await call('reports:ppn', C, 9, 2026)
+  check('PPN report works on the demo data (output VAT present, accounts tagged)', ppn.totalKeluaran > 0 && ppn.hasAccountsTagged, ppn)
+
+  // ── recurring journals ────────────────────────────────────────────────
+  const rl = await call('recurring:list', C, '2026-11-30')
+  check('3 recurring templates, each with exactly one pending (November) occurrence', rl.length === 3 && rl.every(t => t.pendingCount === 1 && t.blockedCount === 0), rl.map(t => [t.name, t.pendingCount, t.runCount]))
+  check('run history: rent 10, insurance 10, subscription 9', rl.find(t => t.name.includes('Sewa')).runCount === 10 && rl.find(t => t.name.includes('asuransi')).runCount === 10 && rl.find(t => t.name.includes('Langganan')).runCount === 9)
+  check('banner would offer 3 journals', (await call('recurring:summary', C, '2026-11-30')).ready === 3)
+  const gen = await call('recurring:generate', C, '2026-11-30')
+  check('generating creates exactly the 3 November journals (so seeded runs match the generator), no failures', gen.created.length === 3 && gen.failed.length === 0 && gen.created.map(c => c.date).sort().join() === '2026-11-01,2026-11-05,2026-11-30', gen)
+  check('…and is idempotent afterwards', (await call('recurring:generate', C, '2026-11-30')).created.length === 0)
+  check('the October subscription is still a draft, the rest posted', one(`SELECT COUNT(*) c FROM journal_entries WHERE company_id = ? AND entry_type = 'RECURRING' AND is_posted = 0`, C).c >= 1)
+
+  // ── fixed assets ──────────────────────────────────────────────────────
+  const fa = await call('fixed-assets:list', C)
+  const accum = Object.fromEntries(fa.map(a => [a.name.split(' ')[0], a.accumulatedDepreciation]))
+  check('4 assets with the expected accumulated depreciation to October', fa.length === 4 && accum.Laptop === 30_000_000 && accum.Server === 14_000_000 && accum.Meja === 1_875_000 && accum.Monitor === 1_500_000, accum)
+  const reg = one(`SELECT SUM(amount) s FROM depreciation_entries WHERE asset_id IN (SELECT id FROM fixed_assets WHERE company_id = ?)`, C).s
+  const glAcc = one(`SELECT SUM(CASE jl.type WHEN 'CREDIT' THEN jl.amount ELSE -jl.amount END) s FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ? AND a.code IN ('1-2110','1-2210')`, C).s
+  const glCost = one(`SELECT SUM(CASE jl.type WHEN 'DEBIT' THEN jl.amount ELSE -jl.amount END) s FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ? AND a.code IN ('1-2100','1-2200')`, C).s
+  check('the fixed-asset register reconciles with the ledger (cost and accumulated depreciation)', glAcc === reg && glCost === fa.reduce((s, a) => s + a.acquisition_cost, 0), { glAcc, reg, glCost })
+  const dep = await call('fixed-assets:generate-depreciation', C, 11, 2026)
+  check('November depreciation generates for all 4 assets (seeded history matches the generator)', dep.generated.length === 4 && dep.skipped.length === 0, dep)
+
+  // ── budget ────────────────────────────────────────────────────────────
+  const grid = await call('budgets:list-grid', C, 2026)
+  check('budget grid: every revenue/expense account has all 12 months', grid.length === 16 && grid.every(r => r.months.length === 12 && r.months.some(v => v > 0)), grid.length)
+  const bv = await call('budgets:variance', C, 10, 2026)
+  check('budget vs actual for October has real actuals', bv.length > 0 && bv.some(r => r.actual > 0 && r.budget > 0), bv.slice(0, 2))
+
+  // ── bank reconciliation ───────────────────────────────────────────────
+  const cashAccts = await call('bank-recon:cash-accounts', C)
+  const bca = cashAccts.find(a => a.name.includes('BCA'))
+  const sum = await call('bank-recon:summary', C, bca.id, '2026-10-01', '2026-11-30')
+  const stLines = one('SELECT COUNT(*) total, SUM(matched_line_id IS NOT NULL) matched FROM bank_statement_lines WHERE company_id = ? AND account_id = ?', C, bca.id)
+  check('3 cash/bank accounts available; October statement reconciled, November fresh', cashAccts.length === 3 && stLines.total > 20 && stLines.matched > 10 && stLines.matched < stLines.total, { cashAccts: cashAccts.length, ...stLines })
+  const am = await call('bank-recon:auto-match', C, bca.id)
+  const after = one('SELECT COUNT(*) total, SUM(matched_line_id IS NULL) unmatched FROM bank_statement_lines WHERE company_id = ? AND account_id = ?', C, bca.id)
+  check('auto-match finds the November items, and leaves genuine exceptions (unbooked fees, next-day clearing)', am.matchedCount >= 3 && after.unmatched >= 3 && after.unmatched < 15, { matched: am.matchedCount, unmatchedLeft: after.unmatched })
+  void sum
+
+  // ── periods ───────────────────────────────────────────────────────────
+  const periods = await call('periods:list', C)
+  check('12 periods, January–September closed', periods.length === 12 && periods.filter(p => p.is_closed).length === 9)
+  check('a journal dated inside a closed period is refused', /ditutup/.test(await fails(() => call('journal:upsert', { id: 'x', company_id: C, period_id: null, entry_number: 'X', date: '2026-03-10', description: 'x', reference: null, posted_at: null, entry_type: 'MANUAL', is_posted: 0, created_at: '', updated_at: '' }, [{ id: 'xa', entry_id: 'x', account_id: tb[0] && one('SELECT id FROM accounts WHERE company_id = ? LIMIT 1', C).id, type: 'DEBIT', amount: 1, description: '', sort_order: 0 }, { id: 'xb', entry_id: 'x', account_id: one('SELECT id FROM accounts WHERE company_id = ? LIMIT 1 OFFSET 1', C).id, type: 'CREDIT', amount: 1, description: '', sort_order: 1 }])) ?? ''))
+
+  // ── the app's own list handlers see everything ────────────────────────
+  const listed = await call('journal:list', C)
+  check('journal:list returns all entries (including the 3 generated afterwards)', listed.length === seeded.entries + 3 + 4, [listed.length, seeded.entries])
+  const dash = await call('dashboard:summary', C, 'year')
+  check('dashboard summary works on the demo data', dash && typeof dash === 'object')
+  facts.entriesTotal = listed.length
+  db.close()
+
+  // ── deleting the demo company removes it all and nothing else ─────────
+  check('deleting the demo company succeeds', (await fails(() => call('companies:delete', C))) === null)
+  const db2 = new Database(path.join(user, 'data', 'ledgr.db'), { readonly: true })
+  const tables = ['accounts', 'parties', 'journal_entries', 'periods', 'fixed_assets', 'budget_lines', 'bank_statement_lines', 'recurring_templates', 'withholding_types', 'withholdings', 'settlements']
+  const left = tables.map(t => [t, db2.prepare(`SELECT COUNT(*) c FROM ${t} WHERE company_id = ?`).get(C).c]).filter(([, n]) => n > 0)
+  check('nothing of the demo company is left in any table', left.length === 0, left)
+  check('no orphan rows anywhere (lines, settlements, depreciation, runs)', db2.prepare('SELECT (SELECT COUNT(*) FROM journal_lines jl WHERE NOT EXISTS (SELECT 1 FROM journal_entries e WHERE e.id = jl.entry_id)) + (SELECT COUNT(*) FROM settlements s WHERE NOT EXISTS (SELECT 1 FROM journal_lines l WHERE l.id = s.origin_line_id)) + (SELECT COUNT(*) FROM depreciation_entries d WHERE NOT EXISTS (SELECT 1 FROM fixed_assets f WHERE f.id = d.asset_id)) + (SELECT COUNT(*) FROM recurring_runs r WHERE NOT EXISTS (SELECT 1 FROM recurring_templates t WHERE t.id = r.template_id)) AS n').get().n === 0)
+  check('FK integrity clean', db2.pragma('foreign_key_check').length === 0, db2.pragma('foreign_key_check').slice(0, 3))
+  const finalList = (await call('companies:list')).map(c => JSON.stringify(c))
+  check('after deleting, the company list is exactly what it was before seeding', finalList.length === before.length && before.every(b => finalList.includes(b)), [before.length, finalList.length])
+  db2.close()
+
+  const failed = results.filter(r => !r.ok)
+  for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.ok ? '' : '\n      ' + JSON.stringify(r.detail)}`)
+  console.log(`\n${results.length} checks, ${failed.length} failed`)
+  console.log('Figures (YTD):', JSON.stringify(facts.ytd), '| cash', JSON.stringify(facts.cashBalances))
+  app.exit(failed.length ? 1 : 0)
+}).catch(e => { console.error(e.stack); app.exit(2) })
