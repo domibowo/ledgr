@@ -10,6 +10,9 @@
 // ledger every month, recurring journals and depreciation can be generated for November without
 // clashing with the seeded history, budget, bank reconciliation and period locking behave, and
 // deleting the company leaves nothing behind.
+//
+// With BPPU_TEMPLATE="/path/to/BPPU Excel to XML v.3.xlsx" (DJP's converter, from pajak.go.id) it also fills
+// that workbook with the PPh withheld and checks the result against the template's own schema rules.
 import electron from 'electron'
 import os from 'node:os'
 import path from 'node:path'
@@ -141,8 +144,64 @@ app.whenReady().then(async () => {
   const w3 = await call('withholding:summary', C, 'WITHHELD', '2026-03'), w10 = await call('withholding:summary', C, 'WITHHELD', '2026-10'), r10 = await call('withholding:summary', C, 'RECEIVED', '2026-10')
   check('proof numbers: early months complete, October onwards still missing', w3.withoutProof === 0 && r10.withoutProof > 0 && (await call('withholding:summary', C, 'RECEIVED', '2026-11')).withoutProof > 0, [w3.withoutProof, w10.withoutProof, r10.withoutProof])
   check('the PPh 23 payable account is fully settled up to September (deposits made)', one(`SELECT ROUND(SUM(CASE jl.type WHEN 'CREDIT' THEN jl.amount ELSE -jl.amount END),2) b FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ? AND a.sub_type = 'PPH_PAYABLE' AND je.date <= '2026-10-31'`, C).b === 0)
+
+  // ── Coretax: fill DJP's official BPPU workbook (only when the template file is supplied) ────
+  //   BPPU_TEMPLATE="/path/to/BPPU Excel to XML v.3.xlsx" yarn verify:demo
+  if (process.env.BPPU_TEMPLATE) {
+    const ExcelJS = createRequire(MAINJS)('exceljs')
+    const templatePath = path.resolve(process.env.BPPU_TEMPLATE)
+    const outPath = path.join(user, 'bppu-out.xlsx')
+    const pick = (open, save) => { electron.dialog.showOpenDialog = async () => ({ canceled: !open, filePaths: open ? [open] : [] }); electron.dialog.showSaveDialog = async () => ({ canceled: !save, filePath: save }) }
+    const wh = (m) => call('withholding:list', C, 'WITHHELD', m)
+    const clearProofs = async (m) => { for (const r of await wh(m)) await call('withholding:set-proof', r.id, null, null) }
+
+    pick(templatePath, outPath)
+    const proofed = await call('withholding:export-coretax', C, '2026-06')
+    check('coretax: a masa whose bukti potong were all issued is refused (no duplicate issuance)', proofed.ok === false && /sudah punya nomor/.test(proofed.reason ?? ''), proofed)
+
+    await clearProofs('2026-03'); await clearProofs('2026-06')
+    const r3 = await call('withholding:export-coretax', C, '2026-03')
+    check('coretax: March exports both PPh 23 withholdings with their own DJP codes', r3.ok && r3.exported === 2 && r3.issues.length === 0, r3)
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(outPath)
+    const ws = wb.getWorksheet('DATA')
+    const val = (a) => { const v = ws.getCell(a).value; return v && typeof v === 'object' && 'result' in v ? v.result : v }
+    const tinCompany = String(val('C1'))
+    check('coretax: the withholder TIN is the company NPWP as 16 digits', /^\d{16}$/.test(tinCompany) && tinCompany === '0095127743014000', tinCompany)
+    const got = [4, 5].map(r => ({ tin: val('D' + r), tku: val('E' + r), code: val('G' + r), dpp: val('H' + r), rate: val('I' + r), doc: val('K' + r), wTku: val('M' + r), tax: val('R' + r), month: val('B' + r), year: val('C' + r) }))
+    const codes = got.map(g => g.code).sort()
+    check('coretax: rows carry the REF codes (akuntansi 24-104-06, konsultan 24-104-03), rate from REF, TKU = TIN + 000000', JSON.stringify(codes) === JSON.stringify(['24-104-03', '24-104-06']) && got.every(g => g.rate === 2 && String(g.tku) === String(g.tin) + '000000' && String(g.wTku) === tinCompany + '000000' && g.month === 3 && g.year === 2026 && g.tax === g.dpp * 0.02), got)
+    check('coretax: nothing past the last data row (sample rows are gone)', ws.getCell('B6').value === null, ws.getCell('B6').value)
+    check('coretax: REF and BPPU sheets are still there', !!wb.getWorksheet('REF') && !!wb.getWorksheet('BPPU') && wb.getWorksheet('REF').rowCount > 150)
+
+    // Emulate Excel's "Export XML" through the workbook's own schema rules and check every element is valid.
+    const bpu = [4, 5].map(r => ({ TaxPeriodMonth: val('B' + r), TaxPeriodYear: val('C' + r), CounterpartTin: String(val('D' + r)), IDPlaceOfBusinessActivityOfIncomeRecipient: String(val('E' + r)), TaxCertificate: val('F' + r), TaxObjectCode: val('G' + r), TaxBase: val('H' + r), Rate: val('I' + r), Document: val('J' + r), DocumentNumber: val('K' + r), DocumentDate: val('L' + r), IDPlaceOfBusinessActivity: String(val('M' + r)), GovTreasurerOpt: val('N' + r), WithholdingDate: val('P' + r) }))
+    const isDate = d => d instanceof Date && !Number.isNaN(d.getTime())
+    const valid = bpu.every(b => Number.isInteger(b.TaxPeriodMonth) && Number.isInteger(b.TaxPeriodYear) && /^\d{15,16}$/.test(b.CounterpartTin) && b.IDPlaceOfBusinessActivityOfIncomeRecipient.length === 22 && b.TaxCertificate === 'N/A' && /^\d\d-\d{3}-\d\d$/.test(b.TaxObjectCode) && b.TaxBase > 0 && b.Rate >= 0 && b.Document === 'CommercialInvoice' && String(b.DocumentNumber).length > 0 && isDate(b.DocumentDate) && b.IDPlaceOfBusinessActivity.length === 22 && b.GovTreasurerOpt === 'N/A' && isDate(b.WithholdingDate) && b.WithholdingDate >= new Date('2026-03-01'))
+    check('coretax: every exported element satisfies the template schema (types, patterns, required fields)', valid, bpu)
+
+    const r6 = await call('withholding:export-coretax', C, '2026-06')
+    check('coretax: a vendor without NPWP is skipped with a reason, the valid one still goes', r6.ok && r6.exported === 1 && r6.issues.length === 1 && /NPWP\/NIK/.test(r6.issues[0].problem) && /Desain|desain|Pandu|pandu/i.test(r6.issues[0].label), r6)
+    check('coretax: saving over the DJP template itself is refused', /nama lain/.test(await (async () => { pick(templatePath, templatePath); return fails(() => call('withholding:export-coretax', C, '2026-03')) })() ?? ''))
+    pick(null, null)
+    check('coretax: cancelling the file picker is a clean no-op', (await call('withholding:export-coretax', C, '2026-03')).ok === false)
+    await call('withholding:export-coretax', C, '2026-12').catch(() => {})
+    check('coretax: a masa with no withholding says so', /Tidak ada PPh/.test(await fails(() => call('withholding:export-coretax', C, '2026-12')) ?? ''))
+  } else {
+    facts.coretax = 'skipped — set BPPU_TEMPLATE to the DJP "BPPU Excel to XML" file to exercise it'
+  }
+
   const types = await call('withholding:types', C)
-  check('catalog untouched by seeding (11 types, tax object codes left empty)', types.length === 11 && types.every(t => t.tax_object_code === null))
+  check('catalog seeded once: 17 types, DJP codes on the specific ones only, rent of land/building at 10%', types.length === 17 && types.filter(t => t.tax_object_code).length === 15 && types.filter(t => !t.tax_object_code).length === 2 && types.find(t => t.name.includes('Sewa tanah')).rate === 10, types.map(t => [t.name, t.tax_object_code, t.rate]))
+  // A catalog created before the codes were confirmed gets the empty ones filled; what the user typed is kept.
+  {
+    const rent = types.find(t => t.name.includes('Sewa tanah')), kons = types.find(t => t.name.includes('Jasa konsultan'))
+    await call('withholding:type-upsert', { ...rent, rate: null, tax_object_code: '' })
+    await call('withholding:type-upsert', { ...kons, tax_object_code: '24-104-99' })
+    const again = await call('withholding:types', C)
+    const rent2 = again.find(t => t.id === rent.id), kons2 = again.find(t => t.id === kons.id)
+    check('catalog backfill: empty code/rate on seeded types are restored, a code the user entered is kept', rent2.tax_object_code === '28-403-02' && rent2.rate === 10 && kons2.tax_object_code === '24-104-99', [rent2.tax_object_code, rent2.rate, kons2.tax_object_code])
+    await call('withholding:type-upsert', { ...kons2, tax_object_code: '24-104-03' })
+  }
 
   // ── PPN ───────────────────────────────────────────────────────────────
   const ppn = await call('reports:ppn', C, 9, 2026)

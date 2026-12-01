@@ -247,6 +247,14 @@ export const withholdingDb = {
                 bridge().withholdingSummary(companyId, direction, masa) as Promise<WithholdingSummary>,
   exportRecap: (companyId: string, direction: WithholdingDirection, masa: string) =>
                 bridge().exportWithholdingRecap(companyId, direction, masa),
+  /** Fills DJP's official BPPU Excel-to-XML workbook (picked by the user) with the PPh withheld in a masa. */
+  exportCoretax: (companyId: string, masa: string) =>
+                bridge().exportWithholdingCoretax(companyId, masa) as Promise<CoretaxExportResult>,
+}
+
+export type CoretaxExportResult = {
+  ok: boolean; filePath?: string; exported?: number; totalTax?: number; reason?: string
+  notes?: string[]; issues?: { recordId: string; label: string; problem: string }[]
 }
 
 // ── Demo data ──────────────────────────────────────────────────────────────

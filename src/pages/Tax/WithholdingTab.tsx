@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Download } from 'lucide-react'
-import { withholdingDb } from '../../lib/db'
+import { Download, FileUp } from 'lucide-react'
+import { withholdingDb, type CoretaxExportResult } from '../../lib/db'
 import { ipcErrorMessage } from '../../lib/ipcError'
 import { formatIDR } from '../../utils/currency'
 import { formatDate, localToday } from '../../utils/date'
@@ -20,6 +20,7 @@ export function WithholdingTab({ companyId, direction }: Props) {
   const [loading, setLoading] = useState(true)
   const [drafts, setDrafts] = useState<Record<string, { n: string; d: string }>>({})
   const [exporting, setExporting] = useState(false)
+  const [coretax, setCoretax] = useState<CoretaxExportResult | null>(null)
   const withheld = direction === 'WITHHELD'
 
   const load = useCallback(async () => {
@@ -42,6 +43,11 @@ export function WithholdingTab({ companyId, direction }: Props) {
     try { await withholdingDb.exportRecap(companyId, direction, masa) } catch (err) { setError(ipcErrorMessage(err)) } finally { setExporting(false) }
   }
 
+  async function exportCoretax() {
+    setExporting(true); setCoretax(null)
+    try { const res = await withholdingDb.exportCoretax(companyId, masa); if (res.ok || res.reason) setCoretax(res); setError(null) } catch (err) { setError(ipcErrorMessage(err)) } finally { setExporting(false) }
+  }
+
   const th: React.CSSProperties = { padding: '9px 12px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: 'var(--text-hint)', textTransform: 'uppercase', letterSpacing: '0.05em', background: 'var(--page-bg)', borderBottom: '1px solid var(--border)', whiteSpace: 'nowrap' }
   const td: React.CSSProperties = { padding: '9px 12px', fontSize: 13, borderBottom: '1px solid var(--border)', verticalAlign: 'middle' }
   const right: React.CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nums' }
@@ -57,9 +63,32 @@ export function WithholdingTab({ companyId, direction }: Props) {
         <button type="button" onClick={exportRecap} disabled={exporting || records.length === 0} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', border: '1px solid var(--border)', borderRadius: 7, background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, cursor: records.length === 0 ? 'not-allowed' : 'pointer' }}>
           <Download size={14} /> {t('Ekspor rekap (Excel)', 'Export recap (Excel)')}
         </button>
+        {withheld && (
+          <button type="button" onClick={exportCoretax} disabled={exporting || records.length === 0} title={t('Mengisi template resmi DJP "BPPU Excel to XML" yang kamu pilih', 'Fills DJP’s official "BPPU Excel to XML" template that you pick')} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', border: '1px solid var(--brand)', borderRadius: 7, background: 'var(--brand-light)', color: 'var(--brand)', fontSize: 13, fontWeight: 600, cursor: records.length === 0 ? 'not-allowed' : 'pointer' }}>
+            <FileUp size={14} /> {t('Isi template Coretax (BPPU)', 'Fill Coretax template (BPPU)')}
+          </button>
+        )}
       </div>
 
       {error && <div role="alert" style={banner('var(--expense)', 'var(--expense-bg)')}>{error}</div>}
+
+      {coretax && (
+        <div role="status" style={{ ...banner(coretax.ok ? 'var(--income)' : 'var(--pending)', coretax.ok ? 'var(--income-bg)' : 'var(--pending-bg)'), display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <strong>
+            {coretax.ok
+              ? t(`${coretax.exported} baris (PPh ${formatIDR(coretax.totalTax ?? 0)}) diisikan ke template: ${coretax.filePath}`, `${coretax.exported} rows (tax ${formatIDR(coretax.totalTax ?? 0)}) written to the template: ${coretax.filePath}`)
+              : coretax.reason}
+          </strong>
+          {coretax.ok && <span>{t('Buka berkas itu di Excel, lalu ikuti panduan DJP "Cara menggunakan Converter dan Impor Data" untuk membuat XML dan mengimpornya di Coretax. Nomor bukti potong terbit di Coretax; isi di tabel ini sesudahnya.', 'Open it in Excel and follow DJP’s "how to use the converter and import data" guide to produce the XML and import it into Coretax. The proof number is issued by Coretax; enter it in this table afterwards.')}</span>}
+          {(coretax.issues?.length ?? 0) > 0 && (
+            <div>
+              <div>{t(`${coretax.issues!.length} baris TIDAK diisikan:`, `${coretax.issues!.length} rows were NOT included:`)}</div>
+              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{coretax.issues!.map(i => <li key={i.recordId}>{i.label}: {i.problem}</li>)}</ul>
+            </div>
+          )}
+          {coretax.notes?.map(n => <span key={n}>• {n}</span>)}
+        </div>
+      )}
 
       {summary && (
         <>

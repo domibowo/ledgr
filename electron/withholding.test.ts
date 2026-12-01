@@ -95,7 +95,16 @@ describe('SEED_TYPES', () => {
     expect(rate('Pelaksana konstruksi, tanpa sertifikat')).toBe(4)
     expect(rate('Konsultansi konstruksi, bersertifikat')).toBe(3.5)
     expect(rate('Konsultansi konstruksi, tanpa sertifikat')).toBe(6)
-    expect(rate('Sewa tanah')).toBeNull()
+    expect(rate('Sewa tanah')).toBe(10)
+  })
+  it('every code follows the DJP format, is unique, and a code never sits on a type with several possible codes', () => {
+    const coded = SEED_TYPES.filter(t => t.code)
+    for (const t of coded) expect(t.code).toMatch(/^(24|28)-\d{3}-\d{2}$/)
+    expect(new Set(coded.map(t => t.code)).size).toBe(coded.length)
+    expect(coded.filter(t => t.article === 'PPH23').every(t => t.code!.startsWith('24-'))).toBe(true)
+    expect(coded.filter(t => t.article === 'PPH4_2').every(t => t.code!.startsWith('28-'))).toBe(true)
+    expect(SEED_TYPES.find(t => t.name.includes('Bunga, royalti'))!.code).toBeUndefined()
+    expect(SEED_TYPES.find(t => t.name.includes('Jasa teknik'))!.code).toBeUndefined()
   })
   it('PPh 23 carries the non-NPWP surcharge, 4(2) construction does not', () => {
     expect(SEED_TYPES.filter(t => t.article === 'PPH23').every(t => t.multiplier === 2)).toBe(true)

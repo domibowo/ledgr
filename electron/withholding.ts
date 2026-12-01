@@ -79,21 +79,31 @@ export type TypeSeed = {
   rate: number | null
   multiplier: number
   note: string
+  /** DJP tax object code (Coretax "Kode Objek Pajak"); omitted where one type spans several codes. */
+  code?: string
 }
 
-// Starting catalog. ONLY rates confirmed from DJP / regulation sources are filled in; anything
-// else is left empty rather than guessed, and tax object codes are always left for the user
-// (they come from DJP's list and must match what Coretax validates).
+// Starting catalog. ONLY rates and codes confirmed from DJP sources are filled in (the codes and rates
+// below are checked against the REF sheet of DJP's "BPPU Excel to XML v.3" converter); anything else is
+// left empty rather than guessed. A type that spans several DJP codes (the generic service and the
+// interest/royalty types) has no code: add a specific type per code, since Coretax validates the rate
+// against the code.
 export const SEED_TYPES: TypeSeed[] = [
   { article: 'PPH23', name: 'PPh 23 — Jasa teknik, manajemen, konsultan, dan jasa lain', rate: 2, multiplier: 2, note: 'UU PPh Pasal 23; tarif 2% dari jumlah bruto; 100% lebih tinggi bila tanpa NPWP' },
-  { article: 'PPH23', name: 'PPh 23 — Sewa harta selain tanah dan/atau bangunan', rate: 2, multiplier: 2, note: 'Tarif 2% dari jumlah bruto; sewa tanah/bangunan masuk PPh 4(2)' },
+  { article: 'PPH23', name: 'PPh 23 — Jasa konsultan', rate: 2, multiplier: 2, code: '24-104-03', note: 'Kode objek pajak 24-104-03' },
+  { article: 'PPH23', name: 'PPh 23 — Jasa akuntansi, pembukuan, dan atestasi laporan keuangan', rate: 2, multiplier: 2, code: '24-104-06', note: 'Kode objek pajak 24-104-06' },
+  { article: 'PPH23', name: 'PPh 23 — Jasa hukum', rate: 2, multiplier: 2, code: '24-104-07', note: 'Kode objek pajak 24-104-07' },
+  { article: 'PPH23', name: 'PPh 23 — Jasa perancang (design)', rate: 2, multiplier: 2, code: '24-104-10', note: 'Kode objek pajak 24-104-10' },
+  { article: 'PPH23', name: 'PPh 23 — Jasa software, hardware, atau sistem komputer (termasuk perawatan)', rate: 2, multiplier: 2, code: '24-104-24', note: 'Kode objek pajak 24-104-24' },
+  { article: 'PPH23', name: 'PPh 23 — Jasa pembuatan dan/atau pengelolaan website', rate: 2, multiplier: 2, code: '24-104-25', note: 'Kode objek pajak 24-104-25' },
+  { article: 'PPH23', name: 'PPh 23 — Sewa harta selain tanah dan/atau bangunan', rate: 2, multiplier: 2, code: '24-100-02', note: 'Tarif 2% dari jumlah bruto; sewa tanah/bangunan masuk PPh 4(2)' },
   { article: 'PPH23', name: 'PPh 23 — Bunga, royalti, hadiah/penghargaan, dividen (penerima badan)', rate: 15, multiplier: 2, note: 'Tarif 15% dari jumlah bruto; dividen ke orang pribadi masuk PPh 4(2)' },
-  { article: 'PPH4_2', name: 'PPh 4(2) — Pelaksana konstruksi, kualifikasi kecil', rate: 1.75, multiplier: 1, note: 'PP 9/2022' },
-  { article: 'PPH4_2', name: 'PPh 4(2) — Pelaksana konstruksi, kualifikasi menengah/besar/spesialis', rate: 2.65, multiplier: 1, note: 'PP 9/2022' },
-  { article: 'PPH4_2', name: 'PPh 4(2) — Pelaksana konstruksi, tanpa sertifikat', rate: 4, multiplier: 1, note: 'PP 9/2022' },
-  { article: 'PPH4_2', name: 'PPh 4(2) — Konstruksi terintegrasi, bersertifikat badan usaha', rate: 2.65, multiplier: 1, note: 'PP 9/2022' },
-  { article: 'PPH4_2', name: 'PPh 4(2) — Konstruksi terintegrasi, tanpa sertifikat', rate: 4, multiplier: 1, note: 'PP 9/2022' },
-  { article: 'PPH4_2', name: 'PPh 4(2) — Konsultansi konstruksi, bersertifikat', rate: 3.5, multiplier: 1, note: 'PP 9/2022' },
-  { article: 'PPH4_2', name: 'PPh 4(2) — Konsultansi konstruksi, tanpa sertifikat', rate: 6, multiplier: 1, note: 'PP 9/2022' },
-  { article: 'PPH4_2', name: 'PPh 4(2) — Sewa tanah dan/atau bangunan', rate: null, multiplier: 1, note: 'Tarif belum diisi: isi sesuai peraturan yang berlaku' },
+  { article: 'PPH4_2', name: 'PPh 4(2) — Pelaksana konstruksi, kualifikasi kecil', rate: 1.75, multiplier: 1, code: '28-409-22', note: 'PP 9/2022' },
+  { article: 'PPH4_2', name: 'PPh 4(2) — Pelaksana konstruksi, kualifikasi menengah/besar/spesialis', rate: 2.65, multiplier: 1, code: '28-409-24', note: 'PP 9/2022' },
+  { article: 'PPH4_2', name: 'PPh 4(2) — Pelaksana konstruksi, tanpa sertifikat', rate: 4, multiplier: 1, code: '28-409-23', note: 'PP 9/2022' },
+  { article: 'PPH4_2', name: 'PPh 4(2) — Konstruksi terintegrasi, bersertifikat badan usaha', rate: 2.65, multiplier: 1, code: '28-409-25', note: 'PP 9/2022' },
+  { article: 'PPH4_2', name: 'PPh 4(2) — Konstruksi terintegrasi, tanpa sertifikat', rate: 4, multiplier: 1, code: '28-409-26', note: 'PP 9/2022' },
+  { article: 'PPH4_2', name: 'PPh 4(2) — Konsultansi konstruksi, bersertifikat', rate: 3.5, multiplier: 1, code: '28-409-27', note: 'PP 9/2022' },
+  { article: 'PPH4_2', name: 'PPh 4(2) — Konsultansi konstruksi, tanpa sertifikat', rate: 6, multiplier: 1, code: '28-409-28', note: 'PP 9/2022' },
+  { article: 'PPH4_2', name: 'PPh 4(2) — Sewa tanah dan/atau bangunan', rate: 10, multiplier: 1, code: '28-403-02', note: 'Persewaan tanah dan/atau bangunan, tarif 10% dari jumlah bruto (REF DJP)' },
 ]

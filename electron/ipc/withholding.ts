@@ -1,9 +1,11 @@
 import { ipcMain, dialog } from 'electron'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
+import path from 'node:path'
 import ExcelJS from 'exceljs'
 import { getDb } from '../db'
 import { isIsoDate } from '../subledger'
+import { buildBppuRows, fillBppuTemplate, readBppuRef, toTin16, type Issue, type WithholdingRecord } from '../coretax'
 import { newSheet, addTitleBlock, addColumnHeaders, addGrandTotal, CURRENCY_FMT } from '../excel-style'
 import {
   ARTICLES, PPH_PAYABLE, PPH_PREPAID, SEED_TYPES, directionOf, impliedRate, isValidMasa, masaOf, masaRange, sideOf,
@@ -23,9 +25,20 @@ export function ensureCatalog(db: Db, companyId: string): TypeRow[] {
   if (have === 0) {
     const ins = db.prepare(`
       INSERT INTO withholding_types (id, company_id, article, name, rate, non_npwp_multiplier, tax_object_code, note, is_active, sort_order)
-      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 1, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
     `)
-    db.transaction(() => SEED_TYPES.forEach((t, i) => ins.run(randomUUID(), companyId, t.article, t.name, t.rate, t.multiplier, t.note, i)))()
+    db.transaction(() => SEED_TYPES.forEach((t, i) => ins.run(randomUUID(), companyId, t.article, t.name, t.rate, t.multiplier, t.code ?? null, t.note, i)))()
+  } else {
+    // Catalogs created before the DJP codes were confirmed: fill what is still empty on the seeded
+    // types. Anything the user has already entered is left alone.
+    const fillCode = db.prepare('UPDATE withholding_types SET tax_object_code = ? WHERE company_id = ? AND name = ? AND tax_object_code IS NULL')
+    const fillRate = db.prepare('UPDATE withholding_types SET rate = ? WHERE company_id = ? AND name = ? AND rate IS NULL')
+    db.transaction(() => {
+      for (const t of SEED_TYPES) {
+        if (t.code) fillCode.run(t.code, companyId, t.name)
+        if (t.rate !== null) fillRate.run(t.rate, companyId, t.name)
+      }
+    })()
   }
   return db.prepare('SELECT * FROM withholding_types WHERE company_id = ? ORDER BY sort_order, name').all(companyId) as TypeRow[]
 }
@@ -208,5 +221,60 @@ export function registerWithholdingHandlers() {
     if (canceled || !filePath) return { ok: false }
     fs.writeFileSync(filePath, Buffer.from(await wb.xlsx.writeBuffer()))
     return { ok: true, filePath }
+  })
+
+  // Fills DJP's official "BPPU Excel to XML" workbook (chosen by the user) with the PPh withheld in a
+  // masa. Only posted entries whose bukti potong has not been issued yet are exported: a record that
+  // already has a proof number was imported before, and importing it again would issue a second one.
+  ipcMain.handle('withholding:export-coretax', async (_e, companyId: string, masa: string) => {
+    if (!isValidMasa(masa)) throw new Error('Masa pajak tidak valid.')
+    const company = db().prepare('SELECT npwp FROM companies WHERE id = ?').get(companyId) as { npwp: string | null } | undefined
+    if (!company) throw new Error('Perusahaan tidak ditemukan.')
+    const tin = toTin16(company.npwp)
+    if (!tin) throw new Error('NPWP perusahaan belum diisi atau bukan 15/16 digit. Lengkapi di menu Perusahaan: Coretax mewajibkan NPWP pemotong.')
+
+    const all = db().prepare(`
+      SELECT w.id, w.date, w.masa, w.base, w.rate, w.tax, w.party_name, w.party_npwp, w.type_name, w.proof_number, je.is_posted,
+             COALESCE(w.tax_object_code, t.tax_object_code) AS tax_object_code, je.entry_number, je.reference AS entry_reference
+      FROM withholdings w
+      JOIN journal_entries je ON je.id = w.entry_id
+      LEFT JOIN withholding_types t ON t.id = w.type_id
+      WHERE w.company_id = ? AND w.direction = 'WITHHELD' AND w.masa = ?
+      ORDER BY w.date, je.entry_number, w.id
+    `).all(companyId, masa) as (WithholdingRecord & { proof_number: string | null; is_posted: number })[]
+    if (all.length === 0) throw new Error(`Tidak ada PPh yang dipotong pada masa ${masa}.`)
+    const drafts = all.filter(r => !r.is_posted).length
+    const issued = all.filter(r => r.is_posted && r.proof_number?.trim()).length
+    const records = all.filter(r => r.is_posted && !r.proof_number?.trim())
+
+    const notes: string[] = []
+    if (drafts) notes.push(`${drafts} pemotongan dari jurnal draf tidak disertakan (posting jurnalnya dulu).`)
+    if (issued) notes.push(`${issued} pemotongan sudah punya nomor bukti potong dan tidak disertakan agar tidak terbit dua kali.`)
+    if (records.length === 0) return { ok: false, exported: 0, issues: [] as Issue[], notes, reason: 'Semua pemotongan pada masa ini sudah punya nomor bukti potong atau masih draf.' }
+
+    const picked = await dialog.showOpenDialog({
+      title: 'Pilih template "BPPU Excel to XML" dari DJP (pajak.go.id)', properties: ['openFile'],
+      filters: [{ name: 'Excel', extensions: ['xlsx'] }],
+    })
+    if (picked.canceled || !picked.filePaths[0]) return { ok: false }
+    const templatePath = picked.filePaths[0]
+    const template = fs.readFileSync(templatePath)
+
+    const ref = await readBppuRef(template)
+    const { rows, issues } = buildBppuRows(records, tin, ref)
+    if (rows.length === 0) return { ok: false, exported: 0, issues, notes, reason: 'Tidak ada baris yang lolos pemeriksaan. Perbaiki hal berikut lalu coba lagi.' }
+    const filled = await fillBppuTemplate(template, tin, rows)
+
+    const saved = await dialog.showSaveDialog({
+      title: 'Simpan template yang sudah terisi', defaultPath: path.join(path.dirname(templatePath), `BPPU_${masa}.xlsx`),
+      filters: [{ name: 'Excel', extensions: ['xlsx'] }],
+    })
+    if (saved.canceled || !saved.filePath) return { ok: false }
+    if (path.resolve(saved.filePath) === path.resolve(templatePath)) throw new Error('Simpan dengan nama lain agar template asli dari DJP tidak tertimpa.')
+    fs.writeFileSync(saved.filePath, filled)
+
+    notes.push('ID TKU pemotong dan penerima diisi NPWP/NIK + 000000 (kantor pusat/tanpa cabang). Ubah di berkas hasil jika memakai cabang.')
+    notes.push('Jenis dokumen referensi diisi "CommercialInvoice" dengan nomor referensi jurnal. Ubah bila dasar pemotongannya faktur pajak atau kontrak.')
+    return { ok: true, filePath: saved.filePath, exported: rows.length, totalTax: rows.reduce((t, r) => t + r.tax, 0), issues, notes }
   })
 }

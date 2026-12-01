@@ -99,6 +99,8 @@ contextBridge.exposeInMainWorld('db', {
                       ipcRenderer.invoke('withholding:summary', companyId, direction, masa),
   exportWithholdingRecap: (companyId: string, direction: string, masa: string) =>
                       ipcRenderer.invoke('withholding:export-recap', companyId, direction, masa),
+  exportWithholdingCoretax: (companyId: string, masa: string) =>
+                      ipcRenderer.invoke('withholding:export-coretax', companyId, masa),
 
   // Demo data
   seedDemoCompany:  ()                                         => ipcRenderer.invoke('demo:seed'),

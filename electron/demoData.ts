@@ -101,6 +101,8 @@ type Ctx = {
   acc: Record<string, string>
   party: Record<string, { id: string; terms: number; spec: PartySpec }>
   jasaTypeId: string
+  /** Vendors whose service has its own DJP tax object code (vendor key -> withholding type id). */
+  whTypeByVendor: Record<string, string>
   seq: number
   refs: Record<string, Entry>
   remaining: Map<string, number>
@@ -143,7 +145,7 @@ function addEntry(c: Ctx, s: Spec): Entry {
     insLine.run(lid, id, accountId, type, amount, l.desc ?? null, i, controlled && p ? p.id : null, controlled && p ? addDays(s.date, p.terms) : null)
     if (l.key) lines[l.key] = lid
     if (l.acc === 'bca') c.bca.push({ date: s.date, type, amount, lineId: lid, entryId: id, desc: s.desc })
-    forSync.push({ id: lid, account_id: accountId, type, amount, wh: l.wh ? { type_id: c.jasaTypeId, base: l.wh.base, party_id: (l.wh.party ? c.party[l.wh.party] : p)?.id ?? null } : null })
+    forSync.push({ id: lid, account_id: accountId, type, amount, wh: l.wh ? { type_id: (l.wh.party && c.whTypeByVendor[l.wh.party]) || c.jasaTypeId, base: l.wh.base, party_id: (l.wh.party ? c.party[l.wh.party] : p)?.id ?? null } : null })
   })
   syncWithholdings(c.db, { id, company_id: c.companyId, date: s.date }, forSync)
   s.lines.forEach((l, i) => {
@@ -516,7 +518,14 @@ export function seedDemoCompany(db: Db): DemoSummary {
   `)
   for (const p of DEMO_PARTIES) { const id = randomUUID(); party[p.key] = { id, terms: p.terms, spec: p }; insParty.run(id, companyId, p.type, p.name, p.npwp, p.address, p.email, p.phone, p.terms, now, now) }
 
-  const jasa = ensureCatalog(db, companyId).find(t => t.name.includes('Jasa teknik'))
+  const catalog = ensureCatalog(db, companyId)
+  const jasa = catalog.find(t => t.name.includes('Jasa teknik'))
+  const typeNamed = (needle: string) => catalog.find(t => t.name.includes(needle))?.id
+  const whTypeByVendor: Record<string, string> = {}
+  for (const [vendor, needle] of [['kap', 'Jasa akuntansi'], ['pajak', 'Jasa konsultan'], ['pandu', 'Jasa perancang']] as const) {
+    const id = typeNamed(needle)
+    if (id) whTypeByVendor[vendor] = id
+  }
   if (!jasa) throw new Error('Katalog pemotongan PPh tidak ditemukan.')
 
   // Recurring templates (their past runs are created by the plan below).
@@ -539,7 +548,7 @@ export function seedDemoCompany(db: Db): DemoSummary {
 
   // Replay the plan chronologically (stable: same-day items run by priority, then plan order).
   const plan = buildPlan()
-  const ctx: Ctx = { db, companyId, acc, party, jasaTypeId: jasa.id, seq: 0, refs: {}, remaining: new Map(), bca: [], counts: { entries: 0, posted: 0, drafts: 0, settlements: 0, withheld: 0, received: 0 } }
+  const ctx: Ctx = { db, companyId, acc, party, jasaTypeId: jasa.id, whTypeByVendor, seq: 0, refs: {}, remaining: new Map(), bca: [], counts: { entries: 0, posted: 0, drafts: 0, settlements: 0, withheld: 0, received: 0 } }
   plan.events.sort((a, b) => a.date.localeCompare(b.date) || a.prio - b.prio || a.n - b.n).forEach(e => e.run(ctx))
 
   // Budget lines for the whole year.
