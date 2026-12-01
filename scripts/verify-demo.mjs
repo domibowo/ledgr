@@ -13,6 +13,7 @@
 //
 // With BPPU_TEMPLATE="/path/to/BPPU Excel to XML v.3.xlsx" (DJP's converter, from pajak.go.id) it also fills
 // that workbook with the PPh withheld and checks the result against the template's own schema rules.
+// Likewise BPMP_TEMPLATE and BPA1_TEMPLATE (together) exercise the PPh 21 monthly and year-end slip workbooks.
 import electron from 'electron'
 import os from 'node:os'
 import path from 'node:path'
@@ -314,6 +315,64 @@ app.whenReady().then(async () => {
     const novN = (await call('payroll:run-compute', C, '2026-11')).lines.find(l => l.employee_id === newbie.id)
     check('payroll: an opening balance covers its months (no gap warning through October), and November without data is flagged for December', novN?.method === 'TER' && decN?.method === 'LAST_MONTH' && decN.warnings.some(w => /bulan 11 /.test(w)) && !decN.warnings.some(w => /bulan 3|bulan 10/.test(w.replace('bulan 11', ''))), decN?.warnings)
     check('payroll: an employee that has no payroll lines can be deleted', (await fails(() => call('payroll:employee-delete', newbie.id))) === null)
+  }
+
+  // ── Coretax PPh 21: BPMP (monthly) and BPA1 (last month) workbooks, when DJP's templates are supplied ──
+  //   BPMP_TEMPLATE="/path/BPMP Excel to XML v.3.xlsx" BPA1_TEMPLATE="/path/BPA1 Excel to XML.xlsx" yarn verify:demo
+  if (process.env.BPMP_TEMPLATE && process.env.BPA1_TEMPLATE) {
+    const ExcelJS = createRequire(MAINJS)('exceljs')
+    const pick = (open, save) => { electron.dialog.showOpenDialog = async () => ({ canceled: !open, filePaths: open ? [open] : [] }); electron.dialog.showSaveDialog = async () => ({ canceled: !save, filePath: save }) }
+    const cellVal = (ws, a) => { const v = ws.getCell(a).value; return v && typeof v === 'object' && 'result' in v ? v.result : v }
+    const isDate = d => d instanceof Date && !Number.isNaN(d.getTime())
+    const runs = await call('payroll:runs', C)
+    const run = (m) => runs.find(r => r.masa === m)
+    const outB = path.join(user, 'bpmp-out.xlsx'), outA = path.join(user, 'bpa1-out.xlsx')
+
+    // BPMP for September: all ten people are in a TER month (the leaver is paid until October).
+    pick(path.resolve(process.env.BPMP_TEMPLATE), outB)
+    const sep = await call('payroll:export-bpmp', C, '2026-09')
+    check('bpmp: September exports all ten employees, none skipped', sep.ok && sep.exported === 10 && sep.issues.length === 0, sep)
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(outB)
+    const ws = wb.getWorksheet('DATA')
+    const sepRun = await call('payroll:run-get', run('2026-09').id)
+    const byName = Object.fromEntries(sepRun.lines.map(l => [l.employee_name, l]))
+    const rows = Array.from({ length: 10 }, (_, i) => 5 + i).map(r => ({ tin: String(cellVal(ws, 'D' + r)), opt: cellVal(ws, 'D' + r), tinCol: String(cellVal(ws, 'E' + r)), ptkp: cellVal(ws, 'G' + r), pos: cellVal(ws, 'H' + r), code: cellVal(ws, 'J' + r), gross: cellVal(ws, 'K' + r), rate: cellVal(ws, 'L' + r), tku: String(cellVal(ws, 'M' + r)), date: cellVal(ws, 'N' + r), m: cellVal(ws, 'B' + r), y: cellVal(ws, 'C' + r) }))
+    const ledgerRows = sepRun.lines.map(l => `${l.tin}|${l.gross}|${l.ter_rate}`).sort()
+    const fileRows = rows.map(r => `${r.tinCol}|${r.gross}|${r.rate}`).sort()
+    check('bpmp: every row equals its payroll line (NIK, gross, TER rate), withholder TIN in B1, row 15 and beyond are empty', JSON.stringify(ledgerRows) === JSON.stringify(fileRows) && String(cellVal(ws, 'B1')) === '0095127743014000' && ws.getCell('B15').value === null, [ledgerRows.slice(0, 2), fileRows.slice(0, 2)])
+    check('bpmp: every element satisfies the template schema (Resident, PTKP list, object code, gross > 0, rate >= 0, TKU 22 digits, dates)', rows.every(r => r.opt === 'Resident' && /^\d{15,16}$/.test(r.tinCol) && ['TK/0', 'TK/1', 'K/0', 'K/1', 'K/2', 'K/3'].includes(r.ptkp) && String(r.pos).length > 0 && r.code === '21-100-01' && r.gross > 0 && r.rate >= 0 && r.tku.length === 22 && isDate(r.date) && r.m === 9 && r.y === 2026), rows[0])
+    check('bpmp: the TER categories follow the status (K/1 on category B, K/3 on category C)', rows.some(r => r.ptkp === 'K/3') && Object.values(byName).filter(l => l.ptkp_status === 'K/3').every(l => l.category === 'C'))
+    check('bpmp: REF and BPMP sheets survive', !!wb.getWorksheet('REF') && !!wb.getWorksheet('BPMP'))
+
+    // October: the leaver is in his last month -> A1, not BPMP.
+    const oct = await call('payroll:export-bpmp', C, '2026-10')
+    check('bpmp: in October the leaver is left out (A1 instead) and the rest are exported', oct.ok && oct.exported === 9 && oct.notes.some(n => /bulan terakhir/.test(n)), oct)
+    // A proof number keeps a line out of the next export.
+    const aline = byName['Andini Kusumawati']
+    await call('payroll:set-proof', aline.id, 'BPMP-0001', '2026-10-05')
+    const again = await call('payroll:export-bpmp', C, '2026-09')
+    check('bpmp: a line that already has a proof number is not exported again', again.ok && again.exported === 9 && again.notes.some(n => /sudah punya nomor/.test(n)), again)
+    await call('payroll:set-proof', aline.id, null, null)
+    check('bpmp: an unposted month is refused; cancelling the picker is a no-op', /belum diposting/.test(await fails(() => call('payroll:export-bpmp', C, '2026-12')) ?? '') && (pick(null, null), (await call('payroll:export-bpmp', C, '2026-09')).ok === false))
+
+    // BPA1 for 2026: only the leaver has a last month; the nine others have no December payroll yet.
+    pick(path.resolve(process.env.BPA1_TEMPLATE), outA)
+    const a1 = await call('payroll:export-a1', C, 2026)
+    check('bpa1: the leaver is exported; the nine others are listed as waiting for the December payroll', a1.ok && a1.exported === 1 && a1.issues.length === 9 && a1.issues.every(i => /2026-12 belum diposting/.test(i.problem)), a1.issues?.slice(0, 2))
+    const wa = new ExcelJS.Workbook(); await wa.xlsx.readFile(outA)
+    const sa = wa.getWorksheet('DATA')
+    const jokoRows = one(`SELECT SUM(l.base_salary) sal, SUM(l.allowance + l.overtime) oth, SUM(l.employer_insurance) ins, SUM(l.bonus) bon, SUM(l.employee_pension) pen, SUM(l.zakat) zak FROM payroll_lines l JOIN payroll_runs r ON r.id = l.run_id JOIN employees e ON e.id = l.employee_id WHERE e.name = 'Joko Santoso' AND r.status = 'POSTED'`)
+    const got = { opt: cellVal(sa, 'F4'), tin: String(cellVal(sa, 'H4')), ptkp: cellVal(sa, 'I4'), pos: cellVal(sa, 'J4'), code: cellVal(sa, 'K4'), status: cellVal(sa, 'L4'), months: cellVal(sa, 'M4'), start: cellVal(sa, 'C4'), end: cellVal(sa, 'D4'), year: cellVal(sa, 'E4'), sal: cellVal(sa, 'N4'), oth: cellVal(sa, 'Q4'), ins: cellVal(sa, 'S4'), bon: cellVal(sa, 'U4'), pen: cellVal(sa, 'V4'), zak: cellVal(sa, 'W4'), pph: cellVal(sa, 'Z4'), tku: String(cellVal(sa, 'AA4')), date: cellVal(sa, 'AB4') }
+    check('bpa1: the leaver\'s row is Annualized over ten months with the year\'s components summed from the ledger, tax withheld field 0', got.status === 'Annualized' && got.months === 10 && got.start === 1 && got.end === 10 && got.year === 2026 && got.sal === jokoRows.sal && got.oth === jokoRows.oth && got.ins === jokoRows.ins && got.bon === jokoRows.bon && got.pen === jokoRows.pen && got.zak === 0 && got.pph === 0 && got.tin === '3172110707890010' && got.ptkp === 'K/0' && got.pos === 'Office Support' && got.code === '21-100-01' && got.tku.length === 22 && isDate(got.date), got)
+    check('bpa1: the comparison lists Ledgr\'s yearly PPh 21 for the exported employee', a1.comparison.length === 1 && a1.comparison[0].name === 'Joko Santoso' && a1.comparison[0].taxDue > 0, a1.comparison)
+    const jokoLine = (await call('payroll:run-get', run('2026-10').id)).lines.find(l => l.employee_name === 'Joko Santoso')
+    await call('payroll:set-proof', jokoLine.id, 'A1-0001', '2026-11-05')
+    const issued = await call('payroll:export-a1', C, 2026)
+    check('bpa1: with its proof number entered, the slip is not exported again', issued.ok === false && issued.notes.some(n => /sudah punya nomor bukti potong A1/.test(n)), issued)
+    await call('payroll:set-proof', jokoLine.id, null, null)
+    check('bpa1: a year without payroll exports nothing', (await call('payroll:export-a1', C, 2025)).ok === false)
+  } else {
+    facts.coretaxPph21 = 'skipped — set BPMP_TEMPLATE and BPA1_TEMPLATE to DJP\'s "BPMP Excel to XML" and "BPA1 Excel to XML" files'
   }
   db.close()
 

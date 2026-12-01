@@ -46,13 +46,14 @@ export function EmployeesTab({ companyId }: { companyId: string }) {
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr>
-                <th style={th}>{t('Nama', 'Name')}</th><th style={th}>NPWP/NIK</th><th style={th}>PTKP</th><th style={th}>{t('Mulai – berhenti', 'Start – end')}</th>
+                <th style={th}>{t('Nama', 'Name')}</th><th style={th}>{t('Posisi', 'Position')}</th><th style={th}>NPWP/NIK</th><th style={th}>PTKP</th><th style={th}>{t('Mulai – berhenti', 'Start – end')}</th>
                 <th style={{ ...th, textAlign: 'right' }}>{t('Gaji pokok', 'Base salary')}</th><th style={{ ...th, textAlign: 'right' }}>{t('Tunjangan', 'Allowance')}</th><th style={th}></th>
               </tr></thead>
               <tbody>
                 {rows.map(x => (
                   <tr key={x.id} style={{ opacity: x.is_active === 1 ? 1 : 0.55 }}>
                     <td style={td}><div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{x.name}</div>{x.is_active === 0 && <div style={{ fontSize: 11, color: 'var(--text-hint)' }}>{t('nonaktif', 'inactive')}</div>}</td>
+                    <td style={td}>{x.position ?? <span style={{ color: 'var(--pending)' }}>{t('belum diisi', 'not set')}</span>}</td>
                     <td style={{ ...td, fontFamily: 'monospace', fontSize: 12 }}>{x.tin ?? <span style={{ color: 'var(--pending)' }}>{t('belum diisi', 'not set')}</span>}</td>
                     <td style={td}>{x.ptkp_status}</td>
                     <td style={td}>{formatDate(x.start_date)}{x.end_date ? ` – ${formatDate(x.end_date)}` : ''}</td>
@@ -79,6 +80,7 @@ function EmployeeForm({ companyId, employee, onClose, onSaved }: { companyId: st
   const op = employee?.opening?.[0]
   const [f, setF] = useState({
     name: employee?.name ?? '', tin: employee?.tin ?? '', ptkp: (employee?.ptkp_status ?? 'TK/0') as PtkpStatus,
+    position: employee?.position ?? '', foreign: employee?.foreign_national === 1, passport: employee?.passport ?? '',
     start: employee?.start_date ?? localToday(), end: employee?.end_date ?? '', newResident: employee?.new_resident === 1,
     base: String(employee?.base_salary ?? ''), allowance: String(employee?.fixed_allowance ?? ''), insurance: String(employee?.employer_insurance ?? ''),
     pension: String(employee?.employee_pension ?? ''), zakat: String(employee?.zakat ?? ''), other: String(employee?.other_deduction ?? ''),
@@ -95,6 +97,7 @@ function EmployeeForm({ companyId, employee, onClose, onSaved }: { companyId: st
     try {
       await payrollDb.saveEmployee({
         id: employee?.id, company_id: companyId, name: f.name.trim(), tin: f.tin.trim() || null, ptkp_status: f.ptkp,
+        position: f.position.trim() || null, foreign_national: f.foreign ? 1 : 0, passport: f.passport.trim() || null,
         start_date: f.start, end_date: f.end || null, new_resident: f.newResident ? 1 : 0,
         base_salary: n(f.base), fixed_allowance: n(f.allowance), employer_insurance: n(f.insurance), employee_pension: n(f.pension), zakat: n(f.zakat), other_deduction: n(f.other),
         is_active: f.active ? 1 : 0, note: null,
@@ -121,10 +124,13 @@ function EmployeeForm({ companyId, employee, onClose, onSaved }: { companyId: st
           {field(t('Nama *', 'Name *'), <input type="text" value={f.name} onChange={e => set('name', e.target.value)} style={input} autoFocus />, 2)}
           {field(t('Status PTKP', 'PTKP status'), <select value={f.ptkp} onChange={e => set('ptkp', e.target.value as PtkpStatus)} style={input}>{PTKP_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}</select>)}
           {field('NPWP / NIK', <input type="text" value={f.tin} onChange={e => set('tin', e.target.value)} placeholder={t('15 atau 16 digit', '15 or 16 digits')} style={input} />, 2)}
+          {field(t('Posisi / jabatan', 'Position'), <input type="text" value={f.position} onChange={e => set('position', e.target.value)} placeholder={t('wajib untuk bukti potong Coretax', 'required for Coretax slips')} style={input} />, 2)}
+          {field(t('No. paspor (karyawan asing)', 'Passport no. (foreign employee)'), <input type="text" value={f.passport} onChange={e => set('passport', e.target.value)} style={input} />)}
           {field(t('Mulai bekerja *', 'Start date *'), <input type="date" value={f.start} onChange={e => set('start', e.target.value)} style={input} />)}
           {field(t('Berhenti (jika ada)', 'End date (if any)'), <input type="date" value={f.end} onChange={e => set('end', e.target.value)} style={input} />)}
           <div style={{ gridColumn: 'span 3', display: 'flex', gap: 18, flexWrap: 'wrap' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--text-secondary)' }}><input type="checkbox" checked={f.newResident} onChange={e => set('newResident', e.target.checked)} /> {t('Baru menjadi subjek pajak dalam negeri tahun ini (mis. baru menetap di Indonesia)', 'Became a tax resident this year (e.g. newly settled in Indonesia)')}</label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--text-secondary)' }}><input type="checkbox" checked={f.foreign} onChange={e => set('foreign', e.target.checked)} /> {t('Warga negara asing', 'Foreign national')}</label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--text-secondary)' }}><input type="checkbox" checked={f.active} onChange={e => set('active', e.target.checked)} /> {t('Aktif', 'Active')}</label>
           </div>
           {field(t('Gaji pokok / bulan', 'Base salary / month'), money('base'))}

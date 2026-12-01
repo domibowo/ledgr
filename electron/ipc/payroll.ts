@@ -1,4 +1,5 @@
 import { ipcMain, dialog } from 'electron'
+import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import ExcelJS from 'exceljs'
@@ -8,13 +9,15 @@ import { PPH_PAYABLE, PPH_PREPAID } from '../withholding'
 import { isPtkpStatus, PTKP_STATUSES } from '../pph21'
 import { computeLine, isActiveIn, isMasa, type Employee, type PayInputs, type Prior, type PayrollResult } from '../payroll'
 import { snapshotEntry, logAudit } from './journal'
+import { toTin16, type Issue } from '../coretax'
+import { buildA1Rows, buildBpmpRows, fillBpa1Template, fillBpmpTemplate, type A1Input, type BpmpInput } from '../coretaxPph21'
 import { findLockingPeriod } from './periods'
 import { newSheet, addTitleBlock, addColumnHeaders, addGrandTotal, CURRENCY_FMT } from '../excel-style'
 
 type Db = ReturnType<typeof getDb>
 
 type EmployeeRow = Employee & {
-  company_id: string; base_salary: number; fixed_allowance: number; employer_insurance: number; employee_pension: number
+  company_id: string; foreign_national: number; passport: string | null; position: string | null; base_salary: number; fixed_allowance: number; employer_insurance: number; employee_pension: number
   zakat: number; other_deduction: number; is_active: number; note: string | null
 }
 type DbEmployee = Omit<EmployeeRow, 'new_resident'> & { new_resident: number }
@@ -199,6 +202,35 @@ export function postRun(database: Db, runId: string, opts?: { now?: string }) {
     return { ok: true, entryId, entryNumber }
 }
 
+export type CoretaxFileResult = {
+  ok: boolean; filePath?: string; exported?: number; reason?: string; issues?: Issue[]; notes?: string[]
+  /** Yearly PPh 21 per employee as Ledgr calculated it, to compare with what Coretax computes from the A1 components. */
+  comparison?: { name: string; taxYear: number; taxDue: number; withheldBefore: number; lastMonth: number }[]
+}
+
+/** Asks for DJP's converter workbook, fills it and asks where to save the result (never over the template itself). */
+async function pickFillSave(templateTitle: string, defaultName: string, fill: (template: Buffer) => Promise<Buffer>): Promise<{ filePath: string } | null> {
+  const picked = await dialog.showOpenDialog({ title: templateTitle, properties: ['openFile'], filters: [{ name: 'Excel', extensions: ['xlsx'] }] })
+  if (picked.canceled || !picked.filePaths[0]) return null
+  const templatePath = picked.filePaths[0]
+  const filled = await fill(fs.readFileSync(templatePath))
+  const saved = await dialog.showSaveDialog({ title: 'Simpan template yang sudah terisi', defaultPath: path.join(path.dirname(templatePath), defaultName), filters: [{ name: 'Excel', extensions: ['xlsx'] }] })
+  if (saved.canceled || !saved.filePath) return null
+  if (path.resolve(saved.filePath) === path.resolve(templatePath)) throw new Error('Simpan dengan nama lain agar template asli dari DJP tidak tertimpa.')
+  fs.writeFileSync(saved.filePath, filled)
+  return { filePath: saved.filePath }
+}
+
+function withholderTin(database: Db, companyId: string): string {
+  const company = database.prepare('SELECT npwp FROM companies WHERE id = ?').get(companyId) as { npwp: string | null } | undefined
+  if (!company) throw new Error('Perusahaan tidak ditemukan.')
+  const tin = toTin16(company.npwp)
+  if (!tin) throw new Error('NPWP perusahaan belum diisi atau bukan 15/16 digit. Lengkapi di menu Perusahaan: Coretax mewajibkan NPWP pemotong.')
+  return tin
+}
+
+const NOTE_TKU = 'ID TKU pemotong diisi NPWP + 000000 (kantor pusat/tanpa cabang). Ubah di berkas hasil jika memakai cabang.'
+
 export function registerPayrollHandlers() {
   const db = () => getDb()
 
@@ -220,6 +252,9 @@ export function registerPayrollHandlers() {
     if (end && (!isIsoDate(end) || end < start)) throw new Error('Tanggal berhenti tidak valid atau lebih awal dari tanggal mulai.')
     const tin = String(row.tin ?? '').replace(/\D/g, '') || null
     if (tin && tin.length !== 15 && tin.length !== 16) throw new Error('NPWP harus 15 atau 16 digit, atau NIK 16 digit.')
+    const foreign = row.foreign_national ? 1 : 0
+    const passport = String(row.passport ?? '').trim() || null
+    const position = String(row.position ?? '').trim() || null
     const id = String(row.id || randomUUID())
     const exists = db().prepare('SELECT company_id FROM employees WHERE id = ?').get(id) as { company_id: string } | undefined
     if (exists && exists.company_id !== companyId) throw new Error('Karyawan berasal dari perusahaan lain.')
@@ -239,15 +274,15 @@ export function registerPayrollHandlers() {
     db().transaction(() => {
       if (exists) {
         db().prepare(`
-          UPDATE employees SET name=?, tin=?, ptkp_status=?, start_date=?, end_date=?, new_resident=?, base_salary=?, fixed_allowance=?, employer_insurance=?,
+          UPDATE employees SET name=?, tin=?, ptkp_status=?, start_date=?, end_date=?, new_resident=?, foreign_national=?, passport=?, position=?, base_salary=?, fixed_allowance=?, employer_insurance=?,
             employee_pension=?, zakat=?, other_deduction=?, is_active=?, note=? WHERE id=?
-        `).run(name, tin, row.ptkp_status, start, end, row.new_resident ? 1 : 0, v.base_salary, v.fixed_allowance, v.employer_insurance, v.employee_pension, v.zakat, v.other_deduction, row.is_active === 0 ? 0 : 1, String(row.note ?? '').trim() || null, id)
+        `).run(name, tin, row.ptkp_status, start, end, row.new_resident ? 1 : 0, foreign, passport, position, v.base_salary, v.fixed_allowance, v.employer_insurance, v.employee_pension, v.zakat, v.other_deduction, row.is_active === 0 ? 0 : 1, String(row.note ?? '').trim() || null, id)
       } else {
         db().prepare(`
-          INSERT INTO employees (id, company_id, name, tin, ptkp_status, start_date, end_date, new_resident, base_salary, fixed_allowance, employer_insurance,
+          INSERT INTO employees (id, company_id, name, tin, ptkp_status, start_date, end_date, new_resident, foreign_national, passport, position, base_salary, fixed_allowance, employer_insurance,
             employee_pension, zakat, other_deduction, is_active, note)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(id, companyId, name, tin, row.ptkp_status, start, end, row.new_resident ? 1 : 0, v.base_salary, v.fixed_allowance, v.employer_insurance, v.employee_pension, v.zakat, v.other_deduction, row.is_active === 0 ? 0 : 1, String(row.note ?? '').trim() || null)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(id, companyId, name, tin, row.ptkp_status, start, end, row.new_resident ? 1 : 0, foreign, passport, position, v.base_salary, v.fixed_allowance, v.employer_insurance, v.employee_pension, v.zakat, v.other_deduction, row.is_active === 0 ? 0 : 1, String(row.note ?? '').trim() || null)
       }
       if (opening !== undefined) {
         db().prepare('DELETE FROM employee_opening WHERE employee_id = ?').run(id)
@@ -255,6 +290,19 @@ export function registerPayrollHandlers() {
       }
     })()
     return { ok: true, id }
+  })
+
+  // The bukti potong number is issued by Coretax; entering it here also keeps the line out of the next export.
+  ipcMain.handle('payroll:set-proof', (_e, lineId: string, proofNumber: string | null, proofDate: string | null) => {
+    const number = (proofNumber ?? '').trim() || null
+    const date = (proofDate ?? '').trim() || null
+    if (date && !isIsoDate(date)) throw new Error('Tanggal bukti potong tidak valid.')
+    if (date && !number) throw new Error('Isi nomor bukti potong bersama tanggalnya.')
+    const line = db().prepare('SELECT l.id, r.status FROM payroll_lines l JOIN payroll_runs r ON r.id = l.run_id WHERE l.id = ?').get(lineId) as { id: string; status: string } | undefined
+    if (!line) throw new Error('Baris penggajian tidak ditemukan.')
+    if (line.status !== 'POSTED') throw new Error('Nomor bukti potong hanya bisa diisi setelah penggajian diposting.')
+    db().prepare('UPDATE payroll_lines SET proof_number = ?, proof_date = ? WHERE id = ?').run(number, date, lineId)
+    return { ok: true }
   })
 
   ipcMain.handle('payroll:employee-delete', (_e, id: string) => {
@@ -320,6 +368,100 @@ export function registerPayrollHandlers() {
   })
 
   ipcMain.handle('payroll:run-post', (_e, runId: string) => postRun(db(), runId))
+
+  // ── Coretax: BPMP (monthly slips, TER) and BPA1 (last month of the year) ────────
+  ipcMain.handle('payroll:export-bpmp', async (_e, companyId: string, masa: string): Promise<CoretaxFileResult> => {
+    if (!isMasa(masa)) throw new Error('Masa pajak tidak valid.')
+    const tin = withholderTin(db(), companyId)
+    const run = db().prepare("SELECT id, pay_date FROM payroll_runs WHERE company_id = ? AND masa = ? AND status = 'POSTED'").get(companyId, masa) as { id: string; pay_date: string } | undefined
+    if (!run) throw new Error(`Penggajian masa ${masa} belum diposting. Posting dulu agar angkanya final.`)
+    const lines = db().prepare(`
+      SELECT l.id, l.employee_name, l.tin, l.ptkp_status, l.gross, l.ter_rate, l.method, l.proof_number,
+             e.foreign_national, e.passport, e.position
+      FROM payroll_lines l JOIN employees e ON e.id = l.employee_id WHERE l.run_id = ? ORDER BY l.employee_name COLLATE NOCASE
+    `).all(run.id) as { id: string; employee_name: string; tin: string | null; ptkp_status: string; gross: number; ter_rate: number | null; method: string; proof_number: string | null; foreign_national: number; passport: string | null; position: string | null }[]
+
+    const notes: string[] = []
+    const lastMonth = lines.filter(l => l.method !== 'TER').length
+    const issued = lines.filter(l => l.method === 'TER' && l.proof_number?.trim()).length
+    if (lastMonth) notes.push(`${lastMonth} karyawan berada di bulan terakhir (perhitungan setahun): bukti potongnya A1, bukan BPMP.`)
+    if (issued) notes.push(`${issued} baris sudah punya nomor bukti potong dan tidak disertakan agar tidak terbit dua kali.`)
+    const todo = lines.filter(l => l.method === 'TER' && !l.proof_number?.trim())
+    if (todo.length === 0) return { ok: false, exported: 0, issues: [], notes, reason: 'Tidak ada baris BPMP yang perlu dibuat pada masa ini.' }
+
+    const inputs: BpmpInput[] = todo.map(l => ({
+      lineId: l.id, name: l.employee_name, tin: l.tin, foreign: !!l.foreign_national, passport: l.passport, ptkp: l.ptkp_status, position: l.position,
+      masa, gross: l.gross, rate: l.ter_rate ?? 0, payDate: run.pay_date,
+    }))
+    const { rows, issues } = buildBpmpRows(inputs, tin)
+    if (rows.length === 0) return { ok: false, exported: 0, issues, notes, reason: 'Tidak ada baris yang lolos pemeriksaan. Perbaiki hal berikut lalu coba lagi.' }
+    const out = await pickFillSave('Pilih template "BPMP Excel to XML" dari DJP (pajak.go.id)', `BPMP_${masa}.xlsx`, t => fillBpmpTemplate(t, tin, rows))
+    if (!out) return { ok: false }
+    notes.push(NOTE_TKU)
+    notes.push('Tarif adalah tarif TER dari tabel PP 58/2023; Coretax mengalikannya dengan penghasilan kotor.')
+    return { ok: true, filePath: out.filePath, exported: rows.length, issues, notes }
+  })
+
+  ipcMain.handle('payroll:export-a1', async (_e, companyId: string, year: number): Promise<CoretaxFileResult> => {
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new Error('Tahun pajak tidak valid.')
+    const tin = withholderTin(db(), companyId)
+    const employees = (db().prepare('SELECT * FROM employees WHERE company_id = ? ORDER BY name COLLATE NOCASE').all(companyId) as (DbEmployee & { foreign_national: number; passport: string | null; position: string | null })[])
+    const notes: string[] = []
+    const inputs: A1Input[] = []
+    const issues: Issue[] = []
+    const comparison = new Map<string, NonNullable<CoretaxFileResult['comparison']>[number]>()
+    let issued = 0
+
+    for (const e of employees) {
+      if (e.start_date.slice(0, 4) > String(year) || (e.end_date && e.end_date.slice(0, 4) < String(year))) continue
+      const endsThisYear = !!e.end_date && e.end_date.slice(0, 4) === String(year)
+      const last = endsThisYear ? Number((e.end_date as string).slice(5, 7)) : 12
+      const first = e.start_date.slice(0, 4) === String(year) ? Number(e.start_date.slice(5, 7)) : 1
+      const lastMasa = `${year}-${String(last).padStart(2, '0')}`
+      const rows = db().prepare(`
+        SELECT r.masa, r.pay_date, l.* FROM payroll_lines l JOIN payroll_runs r ON r.id = l.run_id
+        WHERE l.employee_id = ? AND r.status = 'POSTED' AND r.masa BETWEEN ? AND ? ORDER BY r.masa
+      `).all(e.id, `${year}-01`, lastMasa) as { masa: string; pay_date: string; id: string; base_salary: number; allowance: number; overtime: number; bonus: number; employer_insurance: number; employee_pension: number; zakat: number; proof_number: string | null; method: string; detail: string | null }[]
+      const lastLine = rows.find(r => r.masa === lastMasa)
+      if (!lastLine) { issues.push({ recordId: e.id, label: `${e.name} (A1 ${year})`, problem: `penggajian masa ${lastMasa} belum diposting` }); continue }
+      if (lastLine.proof_number?.trim()) { issued++; continue }
+
+      const opening = db().prepare('SELECT * FROM employee_opening WHERE employee_id = ? AND year = ?').get(e.id, year) as { through_month: number; gross: number; pension: number; zakat: number } | undefined
+      const covered = new Set<number>()
+      if (opening) for (let m = 1; m <= opening.through_month; m++) covered.add(m)
+      let salary = 0, other = 0, insurance = 0, bonus = 0, pension = 0, zakat = 0
+      for (const r of rows) {
+        const m = Number(r.masa.slice(5, 7))
+        if (opening && m <= opening.through_month) continue
+        covered.add(m)
+        salary += r.base_salary; other += r.allowance + r.overtime; insurance += r.employer_insurance; bonus += r.bonus; pension += r.employee_pension; zakat += r.zakat
+      }
+      if (opening) { salary += opening.gross; pension += opening.pension; zakat += opening.zakat }
+      const gaps: number[] = []
+      for (let m = first; m <= last; m++) if (!covered.has(m)) gaps.push(m)
+      if (gaps.length) { issues.push({ recordId: e.id, label: `${e.name} (A1 ${year})`, problem: `data bulan ${gaps.join(', ')} belum ada (penggajian yang diposting atau saldo awal)` }); continue }
+      if (opening) notes.push(`${e.name}: penghasilan dari saldo awal dimasukkan ke kolom Gaji karena rinciannya tidak tersimpan.`)
+
+      inputs.push({
+        employeeId: e.id, name: e.name, tin: e.tin, foreign: !!e.foreign_national, passport: e.passport, ptkp: e.ptkp_status, position: e.position,
+        year, firstMonth: first, lastMonth: last, annualise: !!e.new_resident || last < 12,
+        salary, otherBenefit: other, insurance, bonus, pension, zakat, payDate: lastLine.pay_date,
+      })
+      const d = lastLine.detail ? JSON.parse(lastLine.detail) as Record<string, number> : null
+      if (d && typeof d.taxYear === 'number') comparison.set(e.id, { name: e.name, taxYear: d.taxYear, taxDue: d.taxDue, withheldBefore: d.withheldBefore, lastMonth: last })
+    }
+    if (issued) notes.push(`${issued} karyawan sudah punya nomor bukti potong A1 dan tidak disertakan agar tidak terbit dua kali.`)
+
+    const built = buildA1Rows(inputs, tin)
+    issues.push(...built.issues)
+    if (built.rows.length === 0) return { ok: false, exported: 0, issues, notes, reason: 'Tidak ada karyawan yang siap dibuatkan A1. Perbaiki hal berikut lalu coba lagi.' }
+    const out = await pickFillSave('Pilih template "BPA1 Excel to XML" dari DJP (pajak.go.id)', `BPA1_${year}.xlsx`, t => fillBpa1Template(t, tin, built.rows))
+    if (!out) return { ok: false }
+    notes.push(NOTE_TKU)
+    notes.push('"PPh Pasal 21 yang telah dipotong" diisi 0 sesuai petunjuk DJP pada template; Coretax menghitung PPh setahun dari komponen penghasilan. Bandingkan dengan hitungan Ledgr di bawah.')
+    const excluded = new Set(built.issues.map(i => i.recordId))
+    return { ok: true, filePath: out.filePath, exported: built.rows.length, issues, notes, comparison: [...comparison].filter(([id]) => !excluded.has(id)).map(([, c]) => c) }
+  })
 
   // ── Recap for the monthly PPh 21 return ─────────────────────────────────────
   ipcMain.handle('payroll:export-run', async (_e, runId: string) => {

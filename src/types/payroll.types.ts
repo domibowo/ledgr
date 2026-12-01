@@ -6,6 +6,7 @@ export type EmployeeOpening = { employee_id: string; year: number; through_month
 export type Employee = {
   id: string; company_id: string; name: string; tin: string | null; ptkp_status: PtkpStatus
   start_date: string; end_date: string | null; new_resident: number
+  foreign_national: number; passport: string | null; position: string | null
   base_salary: number; fixed_allowance: number; employer_insurance: number; employee_pension: number; zakat: number; other_deduction: number
   is_active: number; note: string | null; opening: EmployeeOpening[]
 }
@@ -43,6 +44,7 @@ export type SavedPayrollRun = PayrollRunSummary & {
   lines: (PayInputs & {
     id: string; employee_id: string; employee_name: string; tin: string | null; ptkp_status: string; category: string
     gross: number; method: 'TER' | 'LAST_MONTH'; ter_rate: number | null; pph21: number; net_pay: number
+    proof_number: string | null; proof_date: string | null
     detail: (Record<string, number | boolean | string[]> & { warnings?: string[] }) | null
   })[]
 }

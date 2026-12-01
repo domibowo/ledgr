@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Plus } from 'lucide-react'
-import { accountDb, payrollDb } from '../../lib/db'
+import { Download, FileUp, Plus } from 'lucide-react'
+import { accountDb, payrollDb, type PayrollCoretaxResult } from '../../lib/db'
 import { ipcErrorMessage } from '../../lib/ipcError'
 import { formatIDR } from '../../utils/currency'
 import { formatDate, localToday } from '../../utils/date'
@@ -33,6 +33,14 @@ export function RunsTab({ companyId }: { companyId: string }) {
   const [masa, setMasa] = useState<string | null>(null)
   const [newMasa, setNewMasa] = useState(localToday().slice(0, 7))
   const [showSettings, setShowSettings] = useState(false)
+  const [a1Year, setA1Year] = useState(new Date().getFullYear())
+  const [coretax, setCoretax] = useState<PayrollCoretaxResult | null>(null)
+  const [coretaxBusy, setCoretaxBusy] = useState(false)
+
+  async function runCoretax(action: () => Promise<PayrollCoretaxResult>) {
+    setCoretaxBusy(true); setCoretax(null)
+    try { const res = await action(); if (res.ok || res.reason) setCoretax(res); setError(null); await load() } catch (err) { setError(ipcErrorMessage(err)) } finally { setCoretaxBusy(false) }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -67,6 +75,16 @@ export function RunsTab({ companyId }: { companyId: string }) {
           <Plus size={15} /> {t('Hitung / buka penggajian', 'Calculate / open payroll')}
         </button>
       </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{t('Bukti potong A1 tahun', 'A1 slips for year')}</label>
+        <input type="number" min={2000} max={2100} value={a1Year} onChange={e => setA1Year(Number(e.target.value))} style={{ ...input, width: 84, padding: '6px 10px', fontSize: 13 }} />
+        <button type="button" disabled={coretaxBusy} onClick={() => runCoretax(() => payrollDb.exportA1(companyId, a1Year))} title={t('Mengisi template resmi DJP "BPA1 Excel to XML" yang kamu pilih', 'Fills DJP’s official "BPA1 Excel to XML" template that you pick')}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', border: '1px solid var(--brand)', borderRadius: 7, background: 'var(--brand-light)', color: 'var(--brand)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+          <FileUp size={14} /> {t('Isi template Coretax (A1)', 'Fill Coretax template (A1)')}
+        </button>
+      </div>
+      {coretax && <CoretaxPanel result={coretax} kind="A1" />}
 
       <div style={{ ...card, overflow: 'hidden' }}>
         {loading ? <p style={{ padding: 20, margin: 0, color: 'var(--text-hint)', fontSize: 13 }}>{t('Memuat data…', 'Loading data…')}</p>
@@ -145,6 +163,19 @@ function RunEditor({ companyId, masa, onClose, onChanged }: { companyId: string;
   const [busy, setBusy] = useState(false)
   const [savedRows, setSavedRows] = useState<Awaited<ReturnType<typeof payrollDb.run>>['lines']>([])
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [coretax, setCoretax] = useState<PayrollCoretaxResult | null>(null)
+  const [proofs, setProofs] = useState<Record<string, { n: string; d: string }>>({})
+
+  async function runBpmp() {
+    setBusy(true); setCoretax(null); setError(null)
+    try { const res = await payrollDb.exportBpmp(companyId, masa); if (res.ok || res.reason) setCoretax(res) } catch (err) { setError(ipcErrorMessage(err)) } finally { setBusy(false) }
+  }
+  async function saveProof(lineId: string) {
+    const p = proofs[lineId]
+    const line = savedRows.find(l => l.id === lineId)
+    if (!p || !line || (p.n === (line.proof_number ?? '') && p.d === (line.proof_date ?? ''))) return
+    try { await payrollDb.setProof(lineId, p.n || null, p.d || null); await load() } catch (err) { setError(ipcErrorMessage(err)) }
+  }
 
   const toInputs = (d: Draft) => Object.entries(d).map(([employee_id, v]) => ({ employee_id, ...v }))
 
@@ -215,6 +246,7 @@ function RunEditor({ companyId, masa, onClose, onChanged }: { companyId: string;
           </label>
         )}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+          {posted && <button type="button" onClick={() => runBpmp()} disabled={busy} title={t('Mengisi template resmi DJP "BPMP Excel to XML" yang kamu pilih', 'Fills DJP’s official "BPMP Excel to XML" template that you pick')} style={{ display: 'flex', alignItems: 'center', gap: 6, ...secondary, borderColor: 'var(--brand)', color: 'var(--brand)', background: 'var(--brand-light)' }}><FileUp size={14} /> {t('Isi template Coretax (BPMP)', 'Fill Coretax template (BPMP)')}</button>}
           {runId && <button type="button" onClick={() => payrollDb.exportRun(runId).catch(err => setError(ipcErrorMessage(err)))} style={{ display: 'flex', alignItems: 'center', gap: 6, ...secondary }}><Download size={14} /> {t('Ekspor rekap', 'Export recap')}</button>}
           {!posted && runId && <button type="button" onClick={remove} style={{ ...secondary, color: 'var(--expense)' }}>{t('Hapus draf', 'Delete draft')}</button>}
           {!posted && <button type="button" onClick={saveDraft} disabled={busy || !comp || comp.lines.length === 0} style={secondary}>{t('Simpan draf', 'Save draft')}</button>}
@@ -224,6 +256,7 @@ function RunEditor({ companyId, masa, onClose, onChanged }: { companyId: string;
       </div>
 
       {error && <div role="alert" style={banner('var(--expense)', 'var(--expense-bg)')}>{error}</div>}
+      {coretax && <CoretaxPanel result={coretax} kind="BPMP" />}
       {warnings.length > 0 && (
         <div style={banner('var(--pending)', 'var(--pending-bg)')}>
           <ul style={{ margin: 0, paddingLeft: 18 }}>{warnings.map(w => <li key={w}>{w}</li>)}</ul>
@@ -233,13 +266,15 @@ function RunEditor({ companyId, masa, onClose, onChanged }: { companyId: string;
       {posted ? (
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead><tr><th style={th}>{t('Nama', 'Name')}</th><th style={th}>PTKP</th><th style={th}>{t('Metode', 'Method')}</th><th style={{ ...th, textAlign: 'right' }}>{t('Bruto', 'Gross')}</th><th style={{ ...th, textAlign: 'right' }}>PPh 21</th><th style={{ ...th, textAlign: 'right' }}>{t('Gaji bersih', 'Net pay')}</th></tr></thead>
+            <thead><tr><th style={th}>{t('Nama', 'Name')}</th><th style={th}>PTKP</th><th style={th}>{t('Metode', 'Method')}</th><th style={{ ...th, textAlign: 'right' }}>{t('Bruto', 'Gross')}</th><th style={{ ...th, textAlign: 'right' }}>PPh 21</th><th style={{ ...th, textAlign: 'right' }}>{t('Gaji bersih', 'Net pay')}</th><th style={th}>{t('No. bukti potong', 'Proof no.')}</th><th style={th}>{t('Tanggal', 'Date')}</th></tr></thead>
             <tbody>
               {savedRows.map(l => (
                 <tr key={l.id}>
                   <td style={td}>{l.employee_name}</td><td style={td}>{l.ptkp_status}</td>
                   <td style={td}>{l.method === 'TER' ? `TER ${l.category} · ${l.ter_rate}%` : t('Perhitungan setahun', 'Annual calculation')}</td>
                   <td style={{ ...td, ...right }}>{formatIDR(l.gross)}</td><td style={{ ...td, ...right }}>{formatIDR(l.pph21)}</td><td style={{ ...td, ...right }}>{formatIDR(l.net_pay)}</td>
+                  <td style={{ ...td, padding: '4px 6px' }}><input type="text" value={proofs[l.id]?.n ?? l.proof_number ?? ''} onChange={e => setProofs(p => ({ ...p, [l.id]: { n: e.target.value, d: p[l.id]?.d ?? l.proof_date ?? '' } }))} onBlur={() => saveProof(l.id)} placeholder={l.method === 'TER' ? 'BPMP' : 'A1'} style={{ ...input, width: 150 }} /></td>
+                  <td style={{ ...td, padding: '4px 6px' }}><input type="date" value={proofs[l.id]?.d ?? l.proof_date ?? ''} onChange={e => setProofs(p => ({ ...p, [l.id]: { n: p[l.id]?.n ?? l.proof_number ?? '', d: e.target.value } }))} onBlur={() => saveProof(l.id)} style={input} /></td>
                 </tr>
               ))}
             </tbody>
@@ -287,3 +322,28 @@ function RunEditor({ companyId, masa, onClose, onChanged }: { companyId: string;
 }
 
 const secondary: React.CSSProperties = { padding: '7px 14px', border: '1px solid var(--border)', borderRadius: 7, background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }
+
+function CoretaxPanel({ result, kind }: { result: PayrollCoretaxResult; kind: 'BPMP' | 'A1' }) {
+  const { t } = useTranslation()
+  return (
+    <div role="status" style={{ ...banner(result.ok ? 'var(--income)' : 'var(--pending)', result.ok ? 'var(--income-bg)' : 'var(--pending-bg)'), display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <strong>
+        {result.ok ? t(`${result.exported} baris ${kind} diisikan ke template: ${result.filePath}`, `${result.exported} ${kind} rows written to the template: ${result.filePath}`) : result.reason}
+      </strong>
+      {result.ok && <span>{t('Buka berkas itu di Excel, lalu ikuti panduan DJP "Cara menggunakan Converter dan Impor Data" untuk membuat XML dan mengimpornya di Coretax. Nomor bukti potong terbit di Coretax; isi di tabel penggajian sesudahnya.', 'Open it in Excel and follow DJP’s "how to use the converter and import data" guide. The proof number is issued by Coretax; enter it in the payroll table afterwards.')}</span>}
+      {(result.issues?.length ?? 0) > 0 && (
+        <div>
+          <div>{t(`${result.issues!.length} baris TIDAK diisikan:`, `${result.issues!.length} rows were NOT included:`)}</div>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{result.issues!.map(i => <li key={i.recordId}>{i.label}: {i.problem}</li>)}</ul>
+        </div>
+      )}
+      {(result.comparison?.length ?? 0) > 0 && (
+        <div>
+          <div>{t('PPh 21 setahun menurut hitungan Ledgr (bandingkan dengan hasil Coretax):', 'Yearly PPh 21 as Ledgr calculated it (compare with Coretax):')}</div>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{result.comparison!.map(c => <li key={c.name}>{c.name}: {formatIDR(c.taxDue)} ({t('sudah dipotong', 'already withheld')} {formatIDR(c.withheldBefore)})</li>)}</ul>
+        </div>
+      )}
+      {result.notes?.map(n => <span key={n}>• {n}</span>)}
+    </div>
+  )
+}

@@ -106,6 +106,7 @@ contextBridge.exposeInMainWorld('db', {
   listEmployees:      (companyId: string)                   => ipcRenderer.invoke('payroll:employees', companyId),
   upsertEmployee:     (row: unknown)                        => ipcRenderer.invoke('payroll:employee-upsert', row),
   deleteEmployee:     (id: string)                          => ipcRenderer.invoke('payroll:employee-delete', id),
+  setPayrollProof:    (lineId: string, proofNumber: string | null, proofDate: string | null) => ipcRenderer.invoke('payroll:set-proof', lineId, proofNumber, proofDate),
   getPayrollSettings: (companyId: string)                   => ipcRenderer.invoke('payroll:settings-get', companyId),
   setPayrollSettings: (companyId: string, s: unknown)       => ipcRenderer.invoke('payroll:settings-set', companyId, s),
   computePayrollRun:  (companyId: string, masa: string, inputs?: unknown) => ipcRenderer.invoke('payroll:run-compute', companyId, masa, inputs),
@@ -115,6 +116,8 @@ contextBridge.exposeInMainWorld('db', {
   deletePayrollRun:   (runId: string)                       => ipcRenderer.invoke('payroll:run-delete', runId),
   postPayrollRun:     (runId: string)                       => ipcRenderer.invoke('payroll:run-post', runId),
   exportPayrollRun:   (runId: string)                       => ipcRenderer.invoke('payroll:export-run', runId),
+  exportPayrollBpmp:  (companyId: string, masa: string)     => ipcRenderer.invoke('payroll:export-bpmp', companyId, masa),
+  exportPayrollA1:    (companyId: string, year: number)     => ipcRenderer.invoke('payroll:export-a1', companyId, year),
 
   // Demo data
   seedDemoCompany:  ()                                         => ipcRenderer.invoke('demo:seed'),

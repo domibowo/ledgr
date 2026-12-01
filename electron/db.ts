@@ -546,6 +546,18 @@ function migrate(db: Database.Database) {
         CREATE INDEX IF NOT EXISTS idx_payroll_lines_employee ON payroll_lines(employee_id);
       `,
     },
+    {
+      // What the Coretax PPh 21 files need that payroll did not keep yet: nationality/passport and position of an
+      // employee, and the bukti potong number (issued by Coretax) of a payroll line.
+      name: '021_payroll_coretax',
+      sql: `
+        ALTER TABLE employees ADD COLUMN foreign_national INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE employees ADD COLUMN passport TEXT;
+        ALTER TABLE employees ADD COLUMN position TEXT;
+        ALTER TABLE payroll_lines ADD COLUMN proof_number TEXT;
+        ALTER TABLE payroll_lines ADD COLUMN proof_date TEXT;
+      `,
+    },
   ]
 
   const insertMigration = db.prepare('INSERT INTO migrations (name) VALUES (?)')

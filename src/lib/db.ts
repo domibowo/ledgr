@@ -275,6 +275,17 @@ export const payrollDb = {
   deleteRun:   (runId: string) => bridge().deletePayrollRun(runId),
   postRun:     (runId: string) => bridge().postPayrollRun(runId),
   exportRun:   (runId: string) => bridge().exportPayrollRun(runId),
+  setProof:    (lineId: string, proofNumber: string | null, proofDate: string | null) => bridge().setPayrollProof(lineId, proofNumber, proofDate),
+  /** Fills DJP's BPMP workbook (picked by the user) with the monthly PPh 21 slips of a posted run. */
+  exportBpmp:  (companyId: string, masa: string) => bridge().exportPayrollBpmp(companyId, masa) as Promise<PayrollCoretaxResult>,
+  /** Fills DJP's BPA1 workbook with the year-end (last month) slips. */
+  exportA1:    (companyId: string, year: number) => bridge().exportPayrollA1(companyId, year) as Promise<PayrollCoretaxResult>,
+}
+
+export type PayrollCoretaxResult = {
+  ok: boolean; filePath?: string; exported?: number; reason?: string
+  issues?: { recordId: string; label: string; problem: string }[]; notes?: string[]
+  comparison?: { name: string; taxYear: number; taxDue: number; withheldBefore: number; lastMonth: number }[]
 }
 
 // ── Demo data ──────────────────────────────────────────────────────────────

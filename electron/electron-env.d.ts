@@ -84,6 +84,7 @@ interface Window {
     listEmployees:      (companyId: string)                                      => Promise<unknown[]>
     upsertEmployee:     (row: unknown)                                           => Promise<{ ok: boolean; id: string }>
     deleteEmployee:     (id: string)                                             => Promise<{ ok: boolean }>
+    setPayrollProof:    (lineId: string, proofNumber: string | null, proofDate: string | null) => Promise<{ ok: boolean }>
     getPayrollSettings: (companyId: string)                                      => Promise<unknown>
     setPayrollSettings: (companyId: string, s: unknown)                          => Promise<{ ok: boolean }>
     computePayrollRun:  (companyId: string, masa: string, inputs?: unknown)      => Promise<unknown>
@@ -93,6 +94,8 @@ interface Window {
     deletePayrollRun:   (runId: string)                                          => Promise<{ ok: boolean }>
     postPayrollRun:     (runId: string)                                          => Promise<{ ok: boolean; entryId: string; entryNumber: string }>
     exportPayrollRun:   (runId: string)                                          => Promise<{ ok: boolean; filePath?: string }>
+    exportPayrollBpmp:  (companyId: string, masa: string)                        => Promise<unknown>
+    exportPayrollA1:    (companyId: string, year: number)                        => Promise<unknown>
     seedDemoCompany:   ()                                                        => Promise<unknown>
     // Attachments
     listAttachments:   (entryId: string)                                         => Promise<unknown[]>

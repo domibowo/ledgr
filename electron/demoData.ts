@@ -120,18 +120,18 @@ type Event = { date: string; prio: number; n: number; run: (c: Ctx) => void }
 // Fictional people (the NIK numbers have a valid shape but belong to nobody). Salaries sum to roughly the
 // Rp86 juta a month the books are tuned for; one person is hired in May, one leaves at the end of October,
 // and March carries a THR, so every payroll path (TER, last month of a leaver) shows up in the data.
-type EmployeeSpec = { key: string; name: string; tin: string; ptkp: string; start: string; end?: string; base: number; allowance: number; overtime?: Record<number, number> }
+type EmployeeSpec = { key: string; name: string; position: string; tin: string; ptkp: string; start: string; end?: string; base: number; allowance: number; overtime?: Record<number, number> }
 export const DEMO_EMPLOYEES: EmployeeSpec[] = [
-  { key: 'andini', name: 'Andini Kusumawati', tin: '3174026503880001', ptkp: 'K/1', start: '2023-02-01', base: 12_000_000, allowance: 2_000_000 },
-  { key: 'bagas', name: 'Bagas Pratama', tin: '3175031201860002', ptkp: 'K/2', start: '2022-01-10', base: 15_000_000, allowance: 2_500_000 },
-  { key: 'citra', name: 'Citra Maharani', tin: '3173044707920003', ptkp: 'TK/0', start: '2023-06-01', base: 10_000_000, allowance: 1_000_000, overtime: { 6: 750_000, 9: 600_000 } },
-  { key: 'dimas', name: 'Dimas Anggoro', tin: '3171052305900004', ptkp: 'K/0', start: '2024-03-01', base: 8_000_000, allowance: 500_000, overtime: { 4: 900_000, 8: 450_000 } },
-  { key: 'eka', name: 'Eka Safitri', tin: '3172066110950005', ptkp: 'TK/0', start: '2024-08-15', base: 7_000_000, allowance: 500_000 },
-  { key: 'fajar', name: 'Fajar Nugroho', tin: '3174071809910006', ptkp: 'K/1', start: '2024-11-01', base: 6_000_000, allowance: 500_000 },
-  { key: 'gita', name: 'Gita Permata', tin: '3175082204970007', ptkp: 'TK/0', start: '2025-02-03', base: 5_000_000, allowance: 500_000 },
-  { key: 'hendra', name: 'Hendra Wijaya', tin: '3173091512840008', ptkp: 'K/3', start: '2022-09-01', base: 6_000_000, allowance: 500_000 },
-  { key: 'indah', name: 'Indah Lestari', tin: '3171101403980009', ptkp: 'TK/1', start: '2026-05-01', base: 8_000_000, allowance: 500_000 },
-  { key: 'joko', name: 'Joko Santoso', tin: '3172110707890010', ptkp: 'K/0', start: '2021-04-01', end: '2026-10-31', base: 5_500_000, allowance: 500_000 },
+  { key: 'andini', name: 'Andini Kusumawati', position: 'Finance Manager', tin: '3174026503880001', ptkp: 'K/1', start: '2023-02-01', base: 12_000_000, allowance: 2_000_000 },
+  { key: 'bagas', name: 'Bagas Pratama', position: 'CTO', tin: '3175031201860002', ptkp: 'K/2', start: '2022-01-10', base: 15_000_000, allowance: 2_500_000 },
+  { key: 'citra', name: 'Citra Maharani', position: 'Senior Developer', tin: '3173044707920003', ptkp: 'TK/0', start: '2023-06-01', base: 10_000_000, allowance: 1_000_000, overtime: { 6: 750_000, 9: 600_000 } },
+  { key: 'dimas', name: 'Dimas Anggoro', position: 'Developer', tin: '3171052305900004', ptkp: 'K/0', start: '2024-03-01', base: 8_000_000, allowance: 500_000, overtime: { 4: 900_000, 8: 450_000 } },
+  { key: 'eka', name: 'Eka Safitri', position: 'Developer', tin: '3172066110950005', ptkp: 'TK/0', start: '2024-08-15', base: 7_000_000, allowance: 500_000 },
+  { key: 'fajar', name: 'Fajar Nugroho', position: 'Customer Success', tin: '3174071809910006', ptkp: 'K/1', start: '2024-11-01', base: 6_000_000, allowance: 500_000 },
+  { key: 'gita', name: 'Gita Permata', position: 'Office Administrator', tin: '3175082204970007', ptkp: 'TK/0', start: '2025-02-03', base: 5_000_000, allowance: 500_000 },
+  { key: 'hendra', name: 'Hendra Wijaya', position: 'Marketing Executive', tin: '3173091512840008', ptkp: 'K/3', start: '2022-09-01', base: 6_000_000, allowance: 500_000 },
+  { key: 'indah', name: 'Indah Lestari', position: 'Business Analyst', tin: '3171101403980009', ptkp: 'TK/1', start: '2026-05-01', base: 8_000_000, allowance: 500_000 },
+  { key: 'joko', name: 'Joko Santoso', position: 'Office Support', tin: '3172110707890010', ptkp: 'K/0', start: '2021-04-01', end: '2026-10-31', base: 5_500_000, allowance: 500_000 },
 ]
 const THR_MONTH = 3
 
@@ -624,13 +624,13 @@ export function seedDemoCompany(db: Db): DemoSummary {
   // Employees and the accounts payroll posts to.
   const employeeIds: Record<string, string> = {}
   const insEmp = db.prepare(`
-    INSERT INTO employees (id, company_id, name, tin, ptkp_status, start_date, end_date, new_resident, base_salary, fixed_allowance, employer_insurance, employee_pension, zakat, other_deduction, is_active, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?, 1, ?)
+    INSERT INTO employees (id, company_id, name, position, tin, ptkp_status, start_date, end_date, new_resident, base_salary, fixed_allowance, employer_insurance, employee_pension, zakat, other_deduction, is_active, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?, 1, ?)
   `)
   for (const e of DEMO_EMPLOYEES) {
     const id = randomUUID(); employeeIds[e.key] = id
     const p = demoPay(e, 1)
-    insEmp.run(id, companyId, e.name, e.tin, e.ptkp, e.start, e.end ?? null, e.base, e.allowance, p.employer_insurance, p.employee_pension, p.other_deduction, `${e.start}T08:00:00.000Z`)
+    insEmp.run(id, companyId, e.name, e.position, e.tin, e.ptkp, e.start, e.end ?? null, e.base, e.allowance, p.employer_insurance, p.employee_pension, p.other_deduction, `${e.start}T08:00:00.000Z`)
   }
   db.prepare('INSERT INTO payroll_settings (company_id, expense_account_id, pph21_account_id, deduction_account_id, pay_account_id) VALUES (?, ?, ?, ?, ?)')
     .run(companyId, acc.expSalary, acc.pph21, acc.bpjsPay, acc.mandiri)

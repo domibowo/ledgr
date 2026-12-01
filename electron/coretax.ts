@@ -12,6 +12,7 @@
 // refused rather than guessed.
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
+import { assertTemplate, fillTemplate, type FilledCell, type TemplateLayout } from './excelTemplate'
 
 export const BPPU_HEADERS = [
   'Masa Pajak', 'Tahun Pajak', 'NPWP', 'ID TKU Penerima Penghasilan', 'Fasilitas', 'Kode Objek Pajak', 'DPP', 'Tarif',
@@ -19,7 +20,6 @@ export const BPPU_HEADERS = [
   'Nomor SP2D (IP)', 'Tanggal Pemotongan',
 ] as const
 
-const FIRST_ROW = 4
 const DEFAULT_DOC_TYPE = 'CommercialInvoice'
 const HEAD_OFFICE_SUFFIX = '000000'
 
@@ -140,103 +140,23 @@ export function buildBppuRows(records: WithholdingRecord[], withholderTin: strin
   return { rows, issues }
 }
 
-// ── Workbook patching ────────────────────────────────────────────────────────
+// ── Workbook patching (the shared engine lives in ./excelTemplate) ───────────────────────────
 
-// XML 1.0 cannot carry most control characters, so they are dropped (tab, LF and CR are legal).
-const stripControl = (s: string) => Array.from(s).filter(ch => { const c = ch.charCodeAt(0); return c >= 0x20 || c === 0x09 || c === 0x0a || c === 0x0d }).join('')
-const xmlEscape = (s: string) => stripControl(s)
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-
-const excelSerial = (iso: string) => {
-  const [y, m, d] = iso.split('-').map(Number)
-  return Math.round(Date.UTC(y, m - 1, d) / 86_400_000) + 25569
+const BPPU_LAYOUT: TemplateLayout = {
+  name: 'BPPU Excel to XML (versi 3)', headers: BPPU_HEADERS, headerRow: 3, firstRow: 4, tinCell: 'C1', tableCols: ['B', 'P'], lastCol: 'S',
+  xmlRoot: 'BpuBulk', lastXmlPath: '/BpuBulk/ListOfBpu/Bpu/WithholdingDate',
 }
 
-const read = async (zip: JSZip, name: string) => {
-  const f = zip.file(name)
-  if (!f) throw new Error(`Berkas template tidak lengkap: ${name} tidak ditemukan. Gunakan berkas asli "BPPU Excel to XML" dari pajak.go.id.`)
-  return f.async('string')
-}
-
-/**
- * Checks that the workbook is the layout this code was written for (the DATA sheet's Table1 with the
- * 15 BPPU columns mapped to /BpuBulk/ListOfBpu/Bpu, and the TIN cell at C1) before anything is written.
- */
-export async function assertBppuTemplate(zip: JSZip): Promise<void> {
-  const notRecognised = 'Berkas ini bukan template "BPPU Excel to XML" DJP yang dikenali (versi 3). Unduh yang terbaru dari pajak.go.id, atau minta pembaruan Ledgr jika DJP mengubah formatnya.'
-  const table = await read(zip, 'xl/tables/table1.xml')
-  const maps = await read(zip, 'xl/xmlMaps.xml')
-  const cols = [...table.matchAll(/<tableColumn [^>]*?\bname="([^"]*)"/g)].map(m => m[1])
-  const ok = /name="Table1"/.test(table) && /ref="B3:P\d+"/.test(table)
-    && cols.length === BPPU_HEADERS.length && BPPU_HEADERS.every((h, i) => cols[i] === h)
-    && /xpath="\/BpuBulk\/ListOfBpu\/Bpu\/WithholdingDate"/.test(table) && /name="BpuBulk"/.test(maps)
-    && /<singleXmlCell [^>]*r="C1"/.test(await read(zip, 'xl/tables/tableSingleCells1.xml'))
-  if (!ok) throw new Error(notRecognised)
-}
-
-type CellStyles = Record<string, string>
-
-function stylesOfFirstRow(sheet: string): CellStyles {
-  const row = sheet.match(new RegExp(`<row r="${FIRST_ROW}"[^>]*>(.*?)</row>`, 's'))
-  const out: CellStyles = {}
-  if (!row) return out
-  for (const m of row[1].matchAll(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>)/g)) {
-    const s = m[2].match(/\bs="(\d+)"/)
-    if (s) out[m[1]] = s[1]
-  }
-  return out
-}
+export const assertBppuTemplate = (zip: JSZip) => assertTemplate(zip, BPPU_LAYOUT)
 
 export async function fillBppuTemplate(template: Buffer, withholderTin: string, rows: BppuRow[]): Promise<Buffer> {
-  if (rows.length === 0) throw new Error('Tidak ada baris untuk diisikan.')
-  const zip = await JSZip.loadAsync(template)
-  await assertBppuTemplate(zip)
-
-  let sheet = await read(zip, 'xl/worksheets/sheet1.xml')
-  const style = stylesOfFirstRow(sheet)
-  const sAttr = (col: string) => (style[col] ? ` s="${style[col]}"` : '')
-  const str = (col: string, r: number, v: string) => `<c r="${col}${r}"${sAttr(col)} t="inlineStr"><is><t xml:space="preserve">${xmlEscape(v)}</t></is></c>`
-  const num = (col: string, r: number, v: number) => `<c r="${col}${r}"${sAttr(col)}><v>${v}</v></c>`
-  const blank = (col: string, r: number) => `<c r="${col}${r}"${sAttr(col)}/>`
-
-  const body = rows.map((x, i) => {
-    const r = FIRST_ROW + i
-    return `<row r="${r}" spans="1:19">`
-      + num('B', r, x.month) + num('C', r, x.year)
-      + str('D', r, x.counterpartTin) + str('E', r, x.recipientTku) + str('F', r, x.facility) + str('G', r, x.objectCode)
-      + num('H', r, x.base)
-      + `<c r="I${r}"${sAttr('I')}><f>VLOOKUP(G${r},REF!$A$2:$C$250,3,0)</f><v>${x.rate}</v></c>`
-      + str('J', r, x.docType) + str('K', r, x.docNumber) + num('L', r, excelSerial(x.docDate))
-      + str('M', r, x.withholderTku) + str('N', r, x.paymentOption) + blank('O', r)
-      + num('P', r, excelSerial(x.withholdingDate))
-      + `<c r="R${r}"><f>Table1[[#This Row],[DPP]]*Table1[[#This Row],[Tarif]]/100</f><v>${x.tax}</v></c>`
-      + `</row>`
-  }).join('')
-  const last = FIRST_ROW + rows.length - 1
-
-  const cut = sheet.search(new RegExp(`<row r="${FIRST_ROW}"`))
-  const end = sheet.indexOf('</sheetData>')
-  if (cut < 0 || end < 0) throw new Error('Struktur lembar DATA pada template tidak dikenali.')
-  sheet = sheet.slice(0, cut) + body + sheet.slice(end)
-
-  if (!/<c r="C1"[^>]*>.*?<\/c>/.test(sheet)) throw new Error('Sel NPWP Pemotong (C1) pada template tidak ditemukan.')
-  sheet = sheet.replace(/<c r="C1"([^>]*?)\s+t="s"([^>]*)>.*?<\/c>/, (_m, a: string, b: string) => `<c r="C1"${a}${b} t="inlineStr"><is><t>${xmlEscape(withholderTin)}</t></is></c>`)
-  sheet = sheet.replace(/<dimension ref="[^"]*"\/>/, `<dimension ref="A1:S${last}"/>`)
-  // dropdown validations cover the data rows only
-  sheet = sheet.replace(/<xm:sqref>([A-Z]+)4:([A-Z]+)\d+<\/xm:sqref>/g, (_m, a: string, b: string) => `<xm:sqref>${a}4:${b}${last}</xm:sqref>`)
-  zip.file('xl/worksheets/sheet1.xml', sheet)
-
-  const table = (await read(zip, 'xl/tables/table1.xml')).replace(/ref="B3:P\d+"/g, `ref="B3:P${last}"`)
-  zip.file('xl/tables/table1.xml', table)
-
-  // The cached calculation chain would point at cells that no longer exist; Excel rebuilds it.
-  zip.remove('xl/calcChain.xml')
-  const types = zip.file('[Content_Types].xml')
-  if (types) zip.file('[Content_Types].xml', (await types.async('string')).replace(/<Override [^>]*calcChain[^>]*\/>/, ''))
-  const rels = zip.file('xl/_rels/workbook.xml.rels')
-  if (rels) zip.file('xl/_rels/workbook.xml.rels', (await rels.async('string')).replace(/<Relationship [^>]*calcChain[^>]*\/>/, ''))
-  const wb = await read(zip, 'xl/workbook.xml')
-  zip.file('xl/workbook.xml', wb.replace(/<calcPr ([^>]*?)\/>/, (m, a: string) => (/fullCalcOnLoad/.test(a) ? m : `<calcPr ${a} fullCalcOnLoad="1"/>`)))
-
-  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+  const cells = rows.map((x): FilledCell[] => [
+    { col: 'B', kind: 'num', value: x.month }, { col: 'C', kind: 'num', value: x.year },
+    { col: 'D', kind: 'str', value: x.counterpartTin }, { col: 'E', kind: 'str', value: x.recipientTku }, { col: 'F', kind: 'str', value: x.facility }, { col: 'G', kind: 'str', value: x.objectCode },
+    { col: 'H', kind: 'num', value: x.base }, { col: 'I', kind: 'formula', cached: x.rate },
+    { col: 'J', kind: 'str', value: x.docType }, { col: 'K', kind: 'str', value: x.docNumber }, { col: 'L', kind: 'date', value: x.docDate },
+    { col: 'M', kind: 'str', value: x.withholderTku }, { col: 'N', kind: 'str', value: x.paymentOption }, { col: 'O', kind: 'blank' },
+    { col: 'P', kind: 'date', value: x.withholdingDate }, { col: 'R', kind: 'formula', cached: x.tax },
+  ])
+  return fillTemplate(template, BPPU_LAYOUT, withholderTin, cells)
 }
