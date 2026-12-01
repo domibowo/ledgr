@@ -95,6 +95,9 @@ interface Window {
     postPayrollRun:     (runId: string)                                          => Promise<{ ok: boolean; entryId: string; entryNumber: string }>
     exportPayrollRun:   (runId: string)                                          => Promise<{ ok: boolean; filePath?: string }>
     exportPayrollBpmp:  (companyId: string, masa: string)                        => Promise<unknown>
+    sptMasaPph21:       (companyId: string, masa: string, today: string)         => Promise<unknown>
+    recordPph21Deposit: (companyId: string, masa: string, date: string, amount: number, bankAccountId: string | null, reference: string | null, today: string) => Promise<{ ok: boolean; entryId: string; entryNumber: string }>
+    exportSptMasaPph21: (companyId: string, masa: string, today: string)         => Promise<{ ok: boolean; filePath?: string }>
     exportPayrollA1:    (companyId: string, year: number)                        => Promise<unknown>
     seedDemoCompany:   ()                                                        => Promise<unknown>
     // Attachments

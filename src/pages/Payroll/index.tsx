@@ -4,8 +4,9 @@ import { isElectron } from '../../lib/useDb'
 import { useTranslation } from '../../lib/i18n'
 import { RunsTab } from './RunsTab'
 import { EmployeesTab } from './EmployeesTab'
+import { SptTab } from './SptTab'
 
-type Tab = 'runs' | 'employees'
+type Tab = 'runs' | 'employees' | 'spt'
 
 export function Payroll() {
   const { t } = useTranslation()
@@ -14,6 +15,7 @@ export function Payroll() {
   const tabs: { key: Tab; id: string; en: string }[] = [
     { key: 'runs', id: 'Penggajian', en: 'Payroll runs' },
     { key: 'employees', id: 'Karyawan', en: 'Employees' },
+    { key: 'spt', id: 'SPT Masa', en: 'Monthly return' },
   ]
 
   return (
@@ -41,7 +43,7 @@ export function Payroll() {
               </button>
             ))}
           </div>
-          {tab === 'employees' ? <EmployeesTab companyId={activeCompanyId} /> : <RunsTab companyId={activeCompanyId} />}
+          {tab === 'employees' ? <EmployeesTab companyId={activeCompanyId} /> : tab === 'spt' ? <SptTab companyId={activeCompanyId} /> : <RunsTab companyId={activeCompanyId} />}
         </>
       )}
     </div>

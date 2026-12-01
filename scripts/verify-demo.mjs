@@ -374,6 +374,55 @@ app.whenReady().then(async () => {
   } else {
     facts.coretaxPph21 = 'skipped — set BPMP_TEMPLATE and BPA1_TEMPLATE to DJP\'s "BPMP Excel to XML" and "BPA1 Excel to XML" files'
   }
+
+  // ── Monthly PPh 21 return (SPT Masa) workpaper ────────────────────────────
+  {
+    const TODAY = '2026-11-30'
+    const rep = (m) => call('payroll:spt-masa', C, m, TODAY)
+    const months = Array.from({ length: 11 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`)
+    const all11 = []; for (const m of months) all11.push(await rep(m))
+    check('spt masa: January–October are paid in full and on time, each against its own due date (the 10th of the next month)', all11.slice(0, 10).every((r, i) => r.payment.status === 'PAID_ON_TIME' && r.payment.outstanding === 0 && r.dueDeposit === `2026-${String(i + 2).padStart(2, '0')}-10` && r.dueReport.endsWith('-20')), all11.slice(0, 10).map(r => [r.masa, r.payment.status]))
+    const nov = all11[10]
+    check('spt masa: November is open (due 2026-12-10), not yet late, and equals the payroll tax', nov.payment.status === 'OPEN' && nov.payment.outstanding === nov.tax && nov.tax > 0 && nov.dueDeposit === '2026-12-10', [nov.payment, nov.tax])
+    check('spt masa: the PPh 21 ledger tie-out is exact every month, and no stray credits sit on the account', all11.every(r => r.ledger.configured && r.ledger.difference === 0 && r.ledger.otherCredits === 0), all11.map(r => r.ledger.difference))
+    const paidTotal = all11.reduce((t, r) => t + r.payment.paid, 0), depositTotal = one(`SELECT SUM(jl.amount) t FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ? AND a.code = '2-1300' AND jl.type = 'DEBIT'`, C).t
+    check('spt masa: the deposits allocated to the months add up to every deposit made on the account', Math.abs(paidTotal - depositTotal) < 0.01 && all11.every(r => r.payment.unallocatedCredit === 0), [paidTotal, depositTotal])
+    const sep = all11[8]
+    check('spt masa: the slip counts match the run and the missing proof numbers are called out', sep.slips.bpmp.count === 10 && sep.slips.a1.count === 0 && sep.slips.bpmp.issued === 0 && sep.notes.some(n => /bukti potong belum bernomor/.test(n)), sep.slips)
+    check('spt masa: October counts the leaver as an A1 slip', all11[9].slips.a1.count === 1 && all11[9].slips.bpmp.count === 9)
+    check('spt masa: a month without a payroll says so, and a bad masa is refused', (await rep('2026-12')).runStatus === null && /Belum ada penggajian/.test((await rep('2026-12')).notes.join(' ')) && /tidak valid/.test(await fails(() => rep('2026-13')) ?? ''))
+
+    // Deposits: record part of November, refuse an excess, then finish it late.
+    const part = await call('payroll:record-deposit', C, '2026-11', '2026-12-01', 1_000_000, null, 'NTPN-TEST-1', TODAY)
+    const r1 = await rep('2026-11')
+    check('spt masa: a recorded deposit reduces the balance, posts a journal and counts toward the month', part.ok && /^SETOR21-202611-01$/.test(part.entryNumber) && r1.payment.paid === 1_000_000 && r1.payment.outstanding === nov.tax - 1_000_000 && r1.ledger.otherCredits === 0, [part, r1.payment])
+    check('spt masa: depositing more than is owed is refused', /melebihi sisa/.test(await fails(() => call('payroll:record-deposit', C, '2026-11', '2026-12-02', nov.tax, null, null, TODAY)) ?? ''))
+    check('spt masa: a deposit into a closed period is refused', /ditutup/.test(await fails(() => call('payroll:record-deposit', C, '2026-11', '2026-03-05', 1000, null, null, TODAY)) ?? ''))
+    await call('payroll:record-deposit', C, '2026-11', '2026-12-12', nov.tax - 1_000_000, null, null, TODAY)
+    const r2 = await rep('2026-11')
+    check('spt masa: finishing after the 10th is flagged as late', r2.payment.status === 'PAID_LATE' && r2.payment.outstanding === 0 && r2.payment.lastPaymentDate === '2026-12-12' && r2.notes.some(n => /Disetor setelah 2026-12-10/.test(n)), r2.payment)
+    // The deposit journals are posted, balanced and in the audit trail.
+    const dj = all(`SELECT je.entry_number, je.is_posted, (SELECT COUNT(*) FROM audit_log al WHERE al.entity_id = je.id) a, (SELECT SUM(CASE jl.type WHEN 'DEBIT' THEN jl.amount ELSE -jl.amount END) FROM journal_lines jl WHERE jl.entry_id = je.id) bal FROM journal_entries je WHERE je.company_id = ? AND je.entry_number LIKE 'SETOR21-%'`, C)
+    check('spt masa: the deposit journals are posted, balanced and audited', dj.length === 2 && dj.every(j => j.is_posted === 1 && Math.abs(j.bal) < 0.005 && j.a === 2), dj)
+
+    // Tie-out: tamper with the November payroll journal through a second connection and see it flagged, then restore.
+    const wdb = new Database(path.join(user, 'data', 'ledgr.db'))
+    const line = wdb.prepare(`SELECT jl.id, jl.amount FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ? AND je.entry_number = 'GAJI-202611' AND a.code = '2-1300'`).get(C)
+    try {
+      wdb.prepare('UPDATE journal_lines SET amount = amount + 5000 WHERE id = ?').run(line.id)
+      const bad = await rep('2026-11')
+      check('spt masa: a payroll journal edited after posting is flagged as a ledger difference', bad.ledger.difference === 5000 && bad.notes.some(n => /berubah setelah diposting/.test(n)), bad.ledger)
+    } finally { wdb.prepare('UPDATE journal_lines SET amount = ? WHERE id = ?').run(line.amount, line.id); wdb.close() }
+    check('spt masa: restored, the tie-out is exact again', (await rep('2026-11')).ledger.difference === 0)
+
+    // Workpaper file.
+    const outS = path.join(user, 'spt-out.xlsx')
+    electron.dialog.showSaveDialog = async () => ({ canceled: false, filePath: outS })
+    const exp = await call('payroll:export-spt', C, '2026-09', TODAY)
+    const ExcelJSs = createRequire(MAINJS)('exceljs'); const wbs = new ExcelJSs.Workbook(); await wbs.xlsx.readFile(outS)
+    const text = []; wbs.worksheets[0].eachRow(row => text.push(row.values.slice(1).map(v => (v && typeof v === 'object' && 'result' in v ? v.result : v)).join('|')))
+    check('spt masa: the workpaper file has the key figures and every employee line', exp.ok && text.some(l => l.startsWith('Jatuh tempo setor|2026-10-10')) && text.filter(l => l.includes('|BPMP (TER)|')).length === 10 && text.some(l => l.startsWith('Status setoran|Lunas, tepat waktu')), text.slice(0, 12))
+  }
   db.close()
 
   // ── deleting the demo company removes it all and nothing else ─────────

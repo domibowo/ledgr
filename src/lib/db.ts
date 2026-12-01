@@ -1,4 +1,4 @@
-import type { Employee, EmployeeInput, PayInputs, PayrollComputation, PayrollRunSummary, PayrollSettings, SavedPayrollRun } from '../types/payroll.types'
+import type { Employee, EmployeeInput, PayInputs, PayrollComputation, PayrollRunSummary, PayrollSettings, SavedPayrollRun, SptMasaReport } from '../types/payroll.types'
 import type { Company } from '../types/company.types'
 import type { Account } from '../types/account.types'
 import type { JournalEntry, JournalLine } from '../types/transaction.types'
@@ -280,6 +280,11 @@ export const payrollDb = {
   exportBpmp:  (companyId: string, masa: string) => bridge().exportPayrollBpmp(companyId, masa) as Promise<PayrollCoretaxResult>,
   /** Fills DJP's BPA1 workbook with the year-end (last month) slips. */
   exportA1:    (companyId: string, year: number) => bridge().exportPayrollA1(companyId, year) as Promise<PayrollCoretaxResult>,
+  /** Workpaper for the monthly PPh 21 return: tax per payroll, slips issued, ledger tie-out and deposits. */
+  sptMasa:     (companyId: string, masa: string, today: string) => bridge().sptMasaPph21(companyId, masa, today) as Promise<SptMasaReport>,
+  recordDeposit: (companyId: string, masa: string, date: string, amount: number, bankAccountId: string | null, reference: string | null, today: string) =>
+                 bridge().recordPph21Deposit(companyId, masa, date, amount, bankAccountId, reference, today),
+  exportSptMasa: (companyId: string, masa: string, today: string) => bridge().exportSptMasaPph21(companyId, masa, today),
 }
 
 export type PayrollCoretaxResult = {

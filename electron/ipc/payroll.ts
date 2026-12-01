@@ -94,12 +94,12 @@ const totals = (lines: { gross: number; cash?: number; pph21: number; netPay?: n
 
 export type PayrollSettings = { expense_account_id: string | null; pph21_account_id: string | null; deduction_account_id: string | null; pay_account_id: string | null }
 
-function getSettings(db: Db, companyId: string): PayrollSettings {
+export function getSettings(db: Db, companyId: string): PayrollSettings {
   return (db.prepare('SELECT expense_account_id, pph21_account_id, deduction_account_id, pay_account_id FROM payroll_settings WHERE company_id = ?').get(companyId) as PayrollSettings | undefined)
     ?? { expense_account_id: null, pph21_account_id: null, deduction_account_id: null, pay_account_id: null }
 }
 
-function accountOk(db: Db, companyId: string, id: string | null, label: string, kind: 'expense' | 'pph21' | 'liability' | 'pay'): string | null {
+export function accountOk(db: Db, companyId: string, id: string | null, label: string, kind: 'expense' | 'pph21' | 'liability' | 'pay'): string | null {
   if (!id) return null
   const a = db.prepare('SELECT type, sub_type, is_active, is_header, name FROM accounts WHERE id = ? AND company_id = ?').get(id, companyId) as
     { type: string; sub_type: string | null; is_active: number; is_header: number; name: string } | undefined

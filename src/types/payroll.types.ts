@@ -48,3 +48,15 @@ export type SavedPayrollRun = PayrollRunSummary & {
     detail: (Record<string, number | boolean | string[]> & { warnings?: string[] }) | null
   })[]
 }
+
+export type DepositStatus = 'NOTHING_DUE' | 'PAID_ON_TIME' | 'PAID_LATE' | 'OPEN' | 'OVERDUE'
+
+export type SptMasaReport = {
+  masa: string; runStatus: 'DRAFT' | 'POSTED' | null; payDate: string | null; dueDeposit: string; dueReport: string; employees: number
+  slips: { bpmp: { count: number; gross: number; tax: number; issued: number }; a1: { count: number; gross: number; tax: number; issued: number } }
+  gross: number; tax: number; refunds: number
+  ledger: { configured: boolean; postedTax: number; difference: number; otherCredits: number }
+  payment: { status: DepositStatus; paid: number; outstanding: number; lastPaymentDate: string | null; deposits: { date: string; entryNumber: string | null; amount: number; applied: number }[]; unallocatedCredit: number }
+  lines: { name: string; ptkp: string; method: 'TER' | 'LAST_MONTH'; gross: number; tax: number; proofNumber: string | null }[]
+  notes: string[]
+}

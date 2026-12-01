@@ -117,6 +117,9 @@ contextBridge.exposeInMainWorld('db', {
   postPayrollRun:     (runId: string)                       => ipcRenderer.invoke('payroll:run-post', runId),
   exportPayrollRun:   (runId: string)                       => ipcRenderer.invoke('payroll:export-run', runId),
   exportPayrollBpmp:  (companyId: string, masa: string)     => ipcRenderer.invoke('payroll:export-bpmp', companyId, masa),
+  sptMasaPph21:       (companyId: string, masa: string, today: string) => ipcRenderer.invoke('payroll:spt-masa', companyId, masa, today),
+  recordPph21Deposit: (companyId: string, masa: string, date: string, amount: number, bankAccountId: string | null, reference: string | null, today: string) => ipcRenderer.invoke('payroll:record-deposit', companyId, masa, date, amount, bankAccountId, reference, today),
+  exportSptMasaPph21: (companyId: string, masa: string, today: string) => ipcRenderer.invoke('payroll:export-spt', companyId, masa, today),
   exportPayrollA1:    (companyId: string, year: number)     => ipcRenderer.invoke('payroll:export-a1', companyId, year),
 
   // Demo data
