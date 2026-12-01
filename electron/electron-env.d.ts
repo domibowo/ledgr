@@ -80,6 +80,9 @@ interface Window {
     withholdingSummary:    (companyId: string, direction: string, masa: string)  => Promise<unknown>
     exportWithholdingRecap: (companyId: string, direction: string, masa: string) => Promise<{ ok: boolean; filePath?: string }>
     exportWithholdingCoretax: (companyId: string, masa: string) => Promise<{ ok: boolean; filePath?: string; exported?: number; totalTax?: number; reason?: string; notes?: string[]; issues?: { recordId: string; label: string; problem: string }[] }>
+    sptMasaUnifikasi:   (companyId: string, masa: string, today: string)         => Promise<unknown>
+    recordUnifikasiDeposit: (companyId: string, masa: string, date: string, amount: number, bankAccountId: string, reference: string | null, today: string) => Promise<{ ok: boolean; entryId: string; entryNumber: string }>
+    exportSptMasaUnifikasi: (companyId: string, masa: string, today: string)     => Promise<{ ok: boolean; filePath?: string }>
     // Demo data
     listEmployees:      (companyId: string)                                      => Promise<unknown[]>
     upsertEmployee:     (row: unknown)                                           => Promise<{ ok: boolean; id: string }>

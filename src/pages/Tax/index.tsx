@@ -4,8 +4,9 @@ import { isElectron } from '../../lib/useDb'
 import { useTranslation } from '../../lib/i18n'
 import { WithholdingTab } from './WithholdingTab'
 import { CatalogTab } from './CatalogTab'
+import { SptUnifikasiTab } from './SptUnifikasiTab'
 
-type Tab = 'withheld' | 'received' | 'catalog'
+type Tab = 'withheld' | 'received' | 'spt' | 'catalog'
 
 export function Tax() {
   const { t } = useTranslation()
@@ -15,6 +16,7 @@ export function Tax() {
   const tabs: { key: Tab; id: string; en: string }[] = [
     { key: 'withheld', id: 'PPh Dipotong', en: 'Tax Withheld' },
     { key: 'received', id: 'Dipotong Pelanggan', en: 'Withheld by Customers' },
+    { key: 'spt', id: 'SPT Masa Unifikasi', en: 'Monthly return' },
     { key: 'catalog', id: 'Jenis & Tarif', en: 'Types & Rates' },
   ]
 
@@ -42,6 +44,8 @@ export function Tax() {
           </div>
           {tab === 'catalog'
             ? <CatalogTab companyId={activeCompanyId} />
+            : tab === 'spt'
+            ? <SptUnifikasiTab companyId={activeCompanyId} />
             : <WithholdingTab key={tab} companyId={activeCompanyId} direction={tab === 'withheld' ? 'WITHHELD' : 'RECEIVED'} />}
         </>
       )}

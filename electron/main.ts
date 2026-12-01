@@ -16,6 +16,7 @@ import { registerWithholdingHandlers } from './ipc/withholding'
 import { registerDemoHandlers } from './ipc/demo'
 import { registerPayrollHandlers } from './ipc/payroll'
 import { registerSptMasaHandlers } from './ipc/sptMasa'
+import { registerUnifikasiHandlers } from './ipc/unifikasi'
 import { registerFixedAssetHandlers } from './ipc/fixedAssets'
 import { registerBudgetHandlers } from './ipc/budgets'
 import { registerBankReconciliationHandlers } from './ipc/bankReconciliation'
@@ -114,6 +115,7 @@ app.whenReady().then(() => {
   registerDemoHandlers()
   registerPayrollHandlers()
   registerSptMasaHandlers()
+  registerUnifikasiHandlers()
   registerFixedAssetHandlers()
   registerBudgetHandlers()
   registerBankReconciliationHandlers()

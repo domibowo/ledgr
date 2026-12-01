@@ -101,6 +101,9 @@ contextBridge.exposeInMainWorld('db', {
                       ipcRenderer.invoke('withholding:export-recap', companyId, direction, masa),
   exportWithholdingCoretax: (companyId: string, masa: string) =>
                       ipcRenderer.invoke('withholding:export-coretax', companyId, masa),
+  sptMasaUnifikasi:   (companyId: string, masa: string, today: string) => ipcRenderer.invoke('unifikasi:spt-masa', companyId, masa, today),
+  recordUnifikasiDeposit: (companyId: string, masa: string, date: string, amount: number, bankAccountId: string, reference: string | null, today: string) => ipcRenderer.invoke('unifikasi:record-deposit', companyId, masa, date, amount, bankAccountId, reference, today),
+  exportSptMasaUnifikasi: (companyId: string, masa: string, today: string) => ipcRenderer.invoke('unifikasi:export-spt', companyId, masa, today),
 
   // Payroll (PPh 21)
   listEmployees:      (companyId: string)                   => ipcRenderer.invoke('payroll:employees', companyId),

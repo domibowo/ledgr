@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, allocateDeposits, depositStatus, dueDates } from './sptMasa'
+import { addMonths, allocateDeposits, depositStatus, dueDates, splitProportionally } from './sptMasa'
 
 describe('deadlines', () => {
   it('deposit on the 10th and the return on the 20th of the following month, across a year end', () => {
@@ -46,5 +46,18 @@ describe('depositStatus', () => {
   })
   it('nothing to deposit when the month has no tax', () => {
     expect(depositStatus(s({ due: 0, outstanding: 0, lastPaymentDate: null }), '2026-03', '2026-06-01')).toBe('NOTHING_DUE')
+  })
+})
+
+describe('splitProportionally', () => {
+  it('splits in proportion and always adds back to the amount to the cent', () => {
+    const r = splitProportionally(100, [{ key: 'a', weight: 1 }, { key: 'b', weight: 1 }, { key: 'c', weight: 1 }])
+    expect(r.reduce((t, p) => t + p.amount, 0)).toBeCloseTo(100, 10)
+    expect(r.map(p => p.amount).sort()).toEqual([33.33, 33.33, 33.34])
+    expect(splitProportionally(1_000_000, [{ key: 'pph23', weight: 920_000 }, { key: 'pph42', weight: 80_000 }]).map(p => p.amount)).toEqual([920_000, 80_000])
+  })
+  it('a single key takes everything; no weight is refused', () => {
+    expect(splitProportionally(12_345.67, [{ key: 'x', weight: 5 }])).toEqual([{ key: 'x', amount: 12_345.67 }])
+    expect(() => splitProportionally(10, [{ key: 'x', weight: 0 }])).toThrow()
   })
 })

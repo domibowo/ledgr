@@ -3,7 +3,7 @@ import type { Company } from '../types/company.types'
 import type { Account } from '../types/account.types'
 import type { JournalEntry, JournalLine } from '../types/transaction.types'
 import type { Party, PartyWithBalance, ControlKind } from '../types/party.types'
-import type { WithholdingDirection, WithholdingRecord, WithholdingSummary, WithholdingType } from '../types/withholding.types'
+import type { UnifikasiReport, WithholdingDirection, WithholdingRecord, WithholdingSummary, WithholdingType } from '../types/withholding.types'
 
 // Detect whether we're running inside Electron with the db bridge available.
 const isElectron = typeof window !== 'undefined' && 'db' in window
@@ -251,6 +251,11 @@ export const withholdingDb = {
   /** Fills DJP's official BPPU Excel-to-XML workbook (picked by the user) with the PPh withheld in a masa. */
   exportCoretax: (companyId: string, masa: string) =>
                 bridge().exportWithholdingCoretax(companyId, masa) as Promise<CoretaxExportResult>,
+  /** Workpaper for the monthly PPh Unifikasi return (PPh 23 / 4(2) withheld): tax per records, slips, ledger tie-out and deposits. */
+  sptMasa:     (companyId: string, masa: string, today: string) => bridge().sptMasaUnifikasi(companyId, masa, today) as Promise<UnifikasiReport>,
+  recordDeposit: (companyId: string, masa: string, date: string, amount: number, bankAccountId: string, reference: string | null, today: string) =>
+                bridge().recordUnifikasiDeposit(companyId, masa, date, amount, bankAccountId, reference, today),
+  exportSptMasa: (companyId: string, masa: string, today: string) => bridge().exportSptMasaUnifikasi(companyId, masa, today),
 }
 
 export type CoretaxExportResult = {

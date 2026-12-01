@@ -48,3 +48,13 @@ export type WithholdingSummary = {
   difference: number
   accountsTagged: number
 }
+
+export type UnifikasiReport = {
+  masa: string; dueDeposit: string; dueReport: string
+  groups: { article: string; typeName: string; code: string | null; count: number; base: number; tax: number; issued: number }[]
+  count: number; base: number; tax: number; issued: number; drafts: number
+  ledger: { accountsTagged: number; postedCredits: number; difference: number }
+  payment: { status: 'NOTHING_DUE' | 'PAID_ON_TIME' | 'PAID_LATE' | 'OPEN' | 'OVERDUE'; paid: number; outstanding: number; lastPaymentDate: string | null; deposits: { date: string; entryNumber: string | null; amount: number; applied: number }[]; unallocatedCredit: number }
+  records: { id: string; date: string; party: string | null; npwpOk: boolean; type: string; article: string; code: string | null; base: number; rate: number; tax: number; proofNumber: string | null }[]
+  notes: string[]
+}

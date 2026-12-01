@@ -67,3 +67,14 @@ export function depositStatus(s: { due: number; outstanding: number; lastPayment
   if (s.outstanding > 0) return today > deposit ? 'OVERDUE' : 'OPEN'
   return s.lastPaymentDate && s.lastPaymentDate > deposit ? 'PAID_LATE' : 'PAID_ON_TIME'
 }
+
+/** Splits an amount over keys in proportion to their weights, to the cent; the rounding drift goes to the largest share. */
+export function splitProportionally<K>(amount: number, weights: { key: K; weight: number }[]): { key: K; amount: number }[] {
+  const total = weights.reduce((t, w) => t + w.weight, 0)
+  if (!(total > 0)) throw new Error('Tidak ada bobot untuk membagi jumlah.')
+  const parts = weights.map(w => ({ key: w.key, amount: Math.round(amount * w.weight / total * 100) / 100 }))
+  const drift = Math.round((amount - parts.reduce((t, p) => t + p.amount, 0)) * 100) / 100
+  const largest = parts.reduce((best, p, i) => (p.amount > parts[best].amount ? i : best), 0)
+  parts[largest].amount = Math.round((parts[largest].amount + drift) * 100) / 100
+  return parts
+}
