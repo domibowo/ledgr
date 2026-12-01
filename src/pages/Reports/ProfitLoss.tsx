@@ -25,6 +25,7 @@ export function ProfitLoss({ period, month, year, companyId }: Props) {
       title={t('Laporan Laba Rugi', 'Profit & Loss Statement')}
       period={period}
       onExport={isElectron && companyId ? () => reportDb.exportReport(companyId, 'PROFIT_LOSS', period, month, year) : undefined}
+      onExportPdf={isElectron && companyId ? () => reportDb.exportReport(companyId, 'PROFIT_LOSS', period, month, year, 'pdf') : undefined}
     >
       <div style={sectionHeaderStyle}>{t('Pendapatan', 'Revenue')}</div>
       {d.income.map(item => (

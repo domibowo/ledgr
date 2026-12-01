@@ -63,6 +63,7 @@ export function TrialBalance({ period, month, year, companyId }: Props) {
       title={t('Neraca Saldo (Trial Balance)', 'Trial Balance')}
       period={period}
       onExport={isElectron && companyId ? () => reportDb.exportReport(companyId, 'TRIAL_BALANCE', period, month, year) : undefined}
+      onExportPdf={isElectron && companyId ? () => reportDb.exportReport(companyId, 'TRIAL_BALANCE', period, month, year, 'pdf') : undefined}
     >
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>

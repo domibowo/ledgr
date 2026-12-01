@@ -469,6 +469,47 @@ app.whenReady().then(async () => {
     const text = []; wbu.worksheets[0].eachRow(row => text.push(row.values.slice(1).map(v => (v && typeof v === 'object' && 'result' in v ? v.result : v)).join('|')))
     check('unifikasi: the workpaper file has the key figures and every withholding', exp.ok && text.some(l => l.startsWith('Jatuh tempo setor|2026-04-10')) && text.some(l => l.startsWith('Status setoran|Lunas, tepat waktu')) && text.some(l => l.includes('Jasa akuntansi')), text.slice(4, 12))
   }
+
+  // ── PDF export of the reports (printed by Chromium, read back with pdfjs) ───
+  {
+    const pdfjs = createRequire(MAINJS)('pdfjs-dist/legacy/build/pdf.js')
+    const idr = (n) => { const r = Math.round(n); if (r === 0) return '-'; const b = String(Math.abs(r)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return r < 0 ? `(${b})` : b }
+    const exportPdf = async (type, name) => {
+      const out = path.join(user, `${name}.pdf`)
+      electron.dialog.showSaveDialog = async () => ({ canceled: false, filePath: out })
+      const res = await call('reports:export', C, type, 'November 2026', 11, 2026, 'pdf')
+      if (!res.ok) return { res }
+      const buf = fs.readFileSync(out)
+      const doc = await pdfjs.getDocument({ data: new Uint8Array(buf), useSystemFonts: true }).promise
+      let text = ''; const sizes = []
+      for (let i = 1; i <= doc.numPages; i++) { const pg = await doc.getPage(i); const vp = pg.getViewport({ scale: 1 }); sizes.push([Math.round(vp.width), Math.round(vp.height)]); text += (await pg.getTextContent()).items.map(it => it.str).join(' ') + '\n' }
+      return { res, head: buf.subarray(0, 5).toString(), pages: doc.numPages, sizes, text: text.replace(/\s+/g, ' ') }
+    }
+    const bs = await call('reports:balance-sheet', C, 11, 2026)
+    const pBs = await exportPdf('BALANCE_SHEET', 'neraca')
+    check('pdf: the balance sheet is a real PDF (A4 portrait, 2 pages: statement + changes in equity) and shows the totals and the contra asset in brackets', pBs.head === '%PDF-' && pBs.pages === 2 && pBs.sizes[0][0] < pBs.sizes[0][1] && Math.abs(pBs.sizes[0][0] - 595) <= 2 && pBs.text.includes(idr(bs.totalAssets)) && pBs.text.includes(idr(bs.totalLiabilitiesEquity)) && /\(\d[\d.]*\)/.test(pBs.text) && pBs.text.includes('Akumulasi'), { head: pBs.head, pages: pBs.pages, sizes: pBs.sizes, hasAssets: pBs.text?.includes(idr(bs.totalAssets)) })
+    check('pdf: the balance sheet carries the PPh netting note', bs.pph.creditsApplied > 0 && pBs.text.includes(idr(bs.pph.creditsApplied)) && /kredit pajak/.test(pBs.text), bs.pph)
+    const pl = await call('reports:profit-loss', C, 11, 2026)
+    const pPl = await exportPdf('PROFIT_LOSS', 'labarugi')
+    check('pdf: the profit & loss shows revenue, expenses, estimated tax and net income', pPl.pages >= 1 && pPl.text.includes('LAPORAN LABA RUGI') && pPl.text.includes(idr(pl.totalIncome)) && pPl.text.includes(idr(pl.totalExpenses)) && pPl.text.includes(idr(pl.netIncome - pl.pph.amount)) && pPl.text.includes(idr(pl.pph.amount)), { inc: idr(pl.totalIncome) })
+    const tb = await call('reports:trial-balance-summary', C, 11, 2026)
+    const pTb = await exportPdf('TRIAL_BALANCE', 'saldo')
+    const sumD = tb.reduce((t, r) => t + r.debit, 0)
+    check('pdf: the trial balance lists accounts by type and its total equals the sum of the debits', pTb.text.includes('NERACA SALDO') && pTb.text.includes(idr(sumD)) && pTb.text.includes('PENDAPATAN') && tb.slice(0, 3).every(r => pTb.text.includes(r.name)), { sumD })
+    const ar = await call('subledger:aging', C, 'AR', '2026-11-30')
+    const pAr = await exportPdf('AGING', 'aging')
+    check('pdf: the receivable aging is landscape, lists the customers and the total, and states the tie-out', pAr.sizes[0][0] > pAr.sizes[0][1] && pAr.text.includes('LAPORAN AGING PIUTANG USAHA') && pAr.text.includes(idr(ar.totals.total)) && pAr.text.includes('Saldo akun kontrol') && ar.rows.slice(0, 3).every(r => pAr.text.includes((r.party ?? '(Tanpa pihak)').slice(0, 12))), { sizes: pAr.sizes })
+    const pCf = await exportPdf('CASH_FLOW', 'aruskas'), pPpn = await exportPdf('PPN', 'ppn'), pAp = await exportPdf('AGING_AP', 'agingap')
+    check('pdf: cash flow, PPN and payable aging produce their reports too', pCf.text.includes('SALDO KAS AKHIR') && pPpn.text.includes('LAPORAN PPN') && pAp.text.includes('AGING HUTANG USAHA'))
+    const hist = all(`SELECT file_name, report_type FROM report_history WHERE company_id = ? AND file_name LIKE '%.pdf'`, C)
+    check('pdf: every export is recorded in the report history under its .pdf name', hist.length === 7 && hist.some(h => h.report_type === 'BALANCE_SHEET'), hist)
+    // The default (no format) is still Excel.
+    const xl = path.join(user, 'neraca.xlsx'); electron.dialog.showSaveDialog = async () => ({ canceled: false, filePath: xl })
+    await call('reports:export', C, 'BALANCE_SHEET', 'November 2026', 11, 2026)
+    check('pdf: without a format the export is still an Excel file', fs.readFileSync(xl).subarray(0, 2).toString() === 'PK')
+    electron.dialog.showSaveDialog = async () => ({ canceled: true })
+    check('pdf: cancelling the save dialog is a clean no-op', (await call('reports:export', C, 'PPN', 'November 2026', 11, 2026, 'pdf')).ok === false)
+  }
   db.close()
 
   // ── deleting the demo company removes it all and nothing else ─────────

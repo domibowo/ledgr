@@ -81,6 +81,7 @@ export function AgingReport({ period, month, year, companyId, kind }: Props) {
       title={isAr ? t('Aging Piutang Usaha', 'Accounts Receivable Aging') : t('Aging Hutang Usaha', 'Accounts Payable Aging')}
       period={t(`Per ${formatDate(asOf)}`, `As of ${formatDate(asOf)}`)}
       onExport={live ? () => reportDb.exportReport(companyId!, isAr ? 'AGING' : 'AGING_AP', period, month, year) : undefined}
+      onExportPdf={live ? () => reportDb.exportReport(companyId!, isAr ? 'AGING' : 'AGING_AP', period, month, year, 'pdf') : undefined}
     >
       {!live && (
         <div style={banner('var(--pending)', 'var(--pending-bg)')}>

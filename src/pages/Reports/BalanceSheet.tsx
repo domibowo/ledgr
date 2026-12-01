@@ -39,6 +39,7 @@ export function BalanceSheet({ period, month, year, companyId }: Props) {
       title={t('Neraca', 'Balance Sheet')}
       period={period}
       onExport={isElectron && companyId ? () => reportDb.exportReport(companyId, 'BALANCE_SHEET', period, month, year) : undefined}
+      onExportPdf={isElectron && companyId ? () => reportDb.exportReport(companyId, 'BALANCE_SHEET', period, month, year, 'pdf') : undefined}
     >
       <div style={sectionHeaderStyle}>{t('ASET', 'ASSETS')}</div>
 

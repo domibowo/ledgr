@@ -33,6 +33,7 @@ export function PPN({ period, month, year, companyId }: Props) {
       title={t('Laporan PPN', 'VAT Report')}
       period={period}
       onExport={isElectron && companyId ? () => reportDb.exportReport(companyId, 'PPN', period, month, year) : undefined}
+      onExportPdf={isElectron && companyId ? () => reportDb.exportReport(companyId, 'PPN', period, month, year, 'pdf') : undefined}
     >
       {!d.hasAccountsTagged && (
         <div style={{ ...lineStyle, color: 'var(--pending)', borderBottom: '1px solid var(--border)' }}>

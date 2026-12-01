@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import { agingFor } from './subledger'
 import { computeCorporateTax, creditableOffset } from '../corporateTax'
+import { htmlToPdf } from '../pdf'
+import { agingDoc, balanceSheetDoc, cashFlowDoc, combine, equityChangesDoc, ppnDoc, profitLossDoc, renderReportHtml, trialBalanceDoc, type ReportDoc } from '../reportPdf'
 import { PPH_PREPAID } from '../withholding'
 import type { AgingReport } from '../subledger'
 import { COLOR, CURRENCY_FMT, newSheet, addTitleBlock, addColumnHeaders, addSection, addItem, addSubtotal, addGrandTotal } from '../excel-style'
@@ -578,6 +580,32 @@ function buildEquityChanges(wb: ExcelJS.Workbook, sheetName: string, companyName
 
 // ── IPC handlers ──────────────────────────────────────────────────────────────
 
+/** The same report as the Excel export, as a printable document (the figures come from the same queries). */
+function pdfDocFor(db: Database.Database, companyId: string, reportType: string, companyName: string, pphScheme: string | null, periodLabel: string, month: number, year: number): ReportDoc {
+  const { from, to, fyStart } = monthRange(month, year)
+  const equityDoc = () => {
+    const pl = queryProfitLoss(db, companyId, fyStart, to)
+    const pph = estimatePph(db, companyId, pphScheme, pl, to, fyStart)
+    const netAfterTax = pl.netIncome - pph.amount
+    const totalEquity = queryBalanceSheet(db, companyId, to, fyStart, pphScheme).totalEquity
+    return equityChangesDoc(companyName, periodLabel, { openingRetained: totalEquity - netAfterTax, netIncome: netAfterTax, dividends: 0, closingRetained: totalEquity, totalEquity })
+  }
+  switch (reportType) {
+    case 'PROFIT_LOSS': {
+      const pl = queryProfitLoss(db, companyId, from, to)
+      return combine([profitLossDoc(companyName, periodLabel, { ...pl, pph: estimatePph(db, companyId, pphScheme, pl, to, fyStart) }), equityDoc()])
+    }
+    case 'BALANCE_SHEET':
+      return combine([balanceSheetDoc(companyName, periodLabel, queryBalanceSheet(db, companyId, to, fyStart, pphScheme)), equityDoc()])
+    case 'CASH_FLOW': return cashFlowDoc(companyName, periodLabel, queryCashFlow(db, companyId, from, to))
+    case 'PPN': return ppnDoc(companyName, periodLabel, queryPpn(db, companyId, from, to))
+    case 'AGING':
+    case 'AGING_AP': return agingDoc(companyName, to, agingFor(db, companyId, reportType === 'AGING' ? 'AR' : 'AP', to))
+    case 'LEDGER': return trialBalanceDoc(companyName, periodLabel, queryTrialBalanceRows(db, companyId, from, to), 'RINGKASAN BUKU BESAR')
+    default: return trialBalanceDoc(companyName, periodLabel, queryTrialBalanceRows(db, companyId, from, to))
+  }
+}
+
 export function registerReportHandlers() {
   const db = () => getDb()
 
@@ -654,7 +682,7 @@ export function registerReportHandlers() {
     return queryCashFlow(db(), companyId, from, to)
   })
 
-  ipcMain.handle('reports:export', async (_e, companyId: string, reportType: string, periodLabel: string, month?: number, year?: number) => {
+  ipcMain.handle('reports:export', async (_e, companyId: string, reportType: string, periodLabel: string, month?: number, year?: number, format: 'xlsx' | 'pdf' = 'xlsx') => {
     // Look up company name + tax scheme for header / PPh estimate
     const company = db().prepare('SELECT name, pph_scheme FROM companies WHERE id = ?').get(companyId) as { name: string; pph_scheme: string | null } | undefined
     const companyName = company?.name ?? 'Perusahaan'
@@ -662,6 +690,21 @@ export function registerReportHandlers() {
 
     const now = new Date()
     const { from, to, fyStart } = monthRange(month ?? now.getMonth() + 1, year ?? now.getFullYear())
+
+    if (format === 'pdf') {
+      const doc = pdfDocFor(db(), companyId, reportType, companyName, pphScheme, periodLabel, month ?? now.getMonth() + 1, year ?? now.getFullYear())
+      const pdf = await htmlToPdf(renderReportHtml(doc), { footerLeft: `${companyName} — ${doc.title} — dibuat dengan Ledgr` })
+      const pdfSlug = periodLabel.replace(/\s+/g, '_').replace(/[^a-zA-Z0-9_]/g, '')
+      const names: Record<string, string> = { PROFIT_LOSS: 'LabaRugi', BALANCE_SHEET: 'Neraca', CASH_FLOW: 'ArusKas', TRIAL_BALANCE: 'NeracaSaldo', AGING: 'AgingPiutang', AGING_AP: 'AgingHutang', LEDGER: 'BukuBesar', PPN: 'PPN' }
+      const saved = await dialog.showSaveDialog({ title: 'Simpan Laporan (PDF)', defaultPath: `${names[reportType] ?? reportType}_${pdfSlug}.pdf`, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
+      if (saved.canceled || !saved.filePath) return { ok: false }
+      fs.writeFileSync(saved.filePath, pdf)
+      db().prepare(`
+        INSERT INTO report_history (id, company_id, report_type, period_label, file_name, file_path, period_month, period_year, generated_at)
+        VALUES (@id, @company_id, @report_type, @period_label, @file_name, @file_path, @period_month, @period_year, datetime('now'))
+      `).run({ id: randomUUID(), company_id: companyId, report_type: reportType, period_label: periodLabel, file_name: path.basename(saved.filePath), file_path: saved.filePath, period_month: month ?? now.getMonth() + 1, period_year: year ?? now.getFullYear() })
+      return { ok: true, filePath: saved.filePath }
+    }
 
     const wb = new ExcelJS.Workbook()
     wb.creator = 'Ledgr'

@@ -166,8 +166,8 @@ contextBridge.exposeInMainWorld('db', {
   reopenPeriod:   (id: string)                                => ipcRenderer.invoke('periods:reopen', id),
 
   // Reports
-  exportReport:   (companyId: string, reportType: string, periodLabel: string, month?: number, year?: number) =>
-                    ipcRenderer.invoke('reports:export', companyId, reportType, periodLabel, month, year),
+  exportReport:   (companyId: string, reportType: string, periodLabel: string, month?: number, year?: number, format?: 'xlsx' | 'pdf') =>
+                    ipcRenderer.invoke('reports:export', companyId, reportType, periodLabel, month, year, format),
   listReportHistory: (companyId: string)                     => ipcRenderer.invoke('reports:history-list', companyId),
   addReportHistory:  (row: unknown)                          => ipcRenderer.invoke('reports:history-add', row),
   getPL:             (companyId: string, from: string, to: string) => ipcRenderer.invoke('reports:pl', companyId, from, to),

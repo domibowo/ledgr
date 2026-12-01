@@ -136,7 +136,7 @@ interface Window {
     deletePeriod:      (id: string)                                              => Promise<{ ok: boolean }>
     closePeriod:       (id: string)                                              => Promise<{ ok: boolean }>
     reopenPeriod:      (id: string)                                              => Promise<{ ok: boolean }>
-    exportReport:      (companyId: string, reportType: string, periodLabel: string, month?: number, year?: number) => Promise<{ ok: boolean; filePath?: string }>
+    exportReport:      (companyId: string, reportType: string, periodLabel: string, month?: number, year?: number, format?: 'xlsx' | 'pdf') => Promise<{ ok: boolean; filePath?: string }>
     // Reports
     listReportHistory: (companyId: string)                                       => Promise<unknown[]>
     addReportHistory:  (row: unknown)                                            => Promise<{ ok: boolean }>

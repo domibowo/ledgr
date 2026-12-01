@@ -33,6 +33,7 @@ export function CashFlow({ period, month, year, companyId }: Props) {
       title={t('Laporan Arus Kas', 'Cash Flow Statement')}
       period={period}
       onExport={isElectron && companyId ? () => reportDb.exportReport(companyId, 'CASH_FLOW', period, month, year) : undefined}
+      onExportPdf={isElectron && companyId ? () => reportDb.exportReport(companyId, 'CASH_FLOW', period, month, year, 'pdf') : undefined}
     >
       {!d.hasCashAccounts ? (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 16px', background: 'var(--pending-bg)', borderBottom: '1px solid var(--border)', fontSize: 11.5, color: 'var(--pending)', fontWeight: 600 }}>

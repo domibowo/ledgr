@@ -500,8 +500,8 @@ export const reportDb = {
   getTrialBalanceSummary: (companyId: string, month: number, year: number) => bridge().getTrialBalanceSummary(companyId, month, year) as Promise<TrialBalanceRow[]>,
   getPpn: (companyId: string, month: number, year: number) => bridge().getPpn(companyId, month, year) as Promise<PpnData>,
   getCashFlow: (companyId: string, month: number, year: number) => bridge().getCashFlow(companyId, month, year) as Promise<CashFlowData>,
-  exportReport:    (companyId: string, reportType: string, periodLabel: string, month?: number, year?: number) =>
-                     bridge().exportReport(companyId, reportType, periodLabel, month, year) as Promise<{ ok: boolean; filePath?: string }>,
+  exportReport:    (companyId: string, reportType: string, periodLabel: string, month?: number, year?: number, format?: 'xlsx' | 'pdf') =>
+                     bridge().exportReport(companyId, reportType, periodLabel, month, year, format) as Promise<{ ok: boolean; filePath?: string }>,
 }
 
 // ── Dashboard ──────────────────────────────────────────────────────────────
