@@ -40,7 +40,7 @@ app.whenReady().then(async () => {
   const seeded = await call('demo:seed')
   const C = seeded.companyId
   facts.summary = seeded
-  check('seed ok; summary has every module', seeded.ok && seeded.accounts === 33 && seeded.parties === 16 && seeded.entries > 200 && seeded.settlements > 60 && seeded.recurringTemplates === 3 && seeded.assets === 4 && seeded.budgetLines === 16 * 12 && seeded.closedPeriods === 9, seeded)
+  check('seed ok; summary has every module', seeded.ok && seeded.accounts === 34 && seeded.employees === 10 && seeded.payrollRuns === 11 && seeded.parties === 16 && seeded.entries > 200 && seeded.settlements > 60 && seeded.recurringTemplates === 3 && seeded.assets === 4 && seeded.budgetLines === 16 * 12 && seeded.closedPeriods === 9, seeded)
   check('seeding twice is refused with a clear message', /sudah ada/.test(await fails(() => call('demo:seed')) ?? ''))
   const afterList = (await call('companies:list')).map(c => JSON.stringify(c))
   check('exactly one company was added; every existing company is byte-identical', afterList.length === before.length + 1 && before.every(b => afterList.includes(b)), [before.length, afterList.length])
@@ -256,15 +256,74 @@ app.whenReady().then(async () => {
   const dash = await call('dashboard:summary', C, 'year')
   check('dashboard summary works on the demo data', dash && typeof dash === 'object')
   facts.entriesTotal = listed.length
+
+  // ── Payroll & PPh 21 ───────────────────────────────────────────────────
+  {
+    const runs = await call('payroll:runs', C)
+    check('payroll: eleven posted runs Jan–Nov, each tied to its journal', runs.length === 11 && runs.every(r => r.status === 'POSTED' && r.entry_number === `GAJI-${r.masa.replace('-', '')}` && r.count >= 8), runs.map(r => [r.masa, r.status, r.count]))
+    const drift = all(`SELECT r.masa FROM payroll_runs r JOIN journal_entries je ON je.id = r.entry_id WHERE r.company_id = ? AND (je.is_posted != 1 OR je.date != r.pay_date OR ABS((SELECT SUM(CASE jl.type WHEN 'DEBIT' THEN jl.amount ELSE -jl.amount END) FROM journal_lines jl WHERE jl.entry_id = je.id)) > 0.005 OR ABS((SELECT SUM(jl.amount) FROM journal_lines jl WHERE jl.entry_id = je.id AND jl.type = 'DEBIT') - (SELECT SUM(gross) FROM payroll_lines WHERE run_id = r.id)) > 0.005)`, C)
+    check('payroll: every journal is balanced, posted on the pay date, and its debit equals the run gross', drift.length === 0, drift)
+    const sub = (code) => one(`SELECT ROUND(SUM(CASE jl.type WHEN 'CREDIT' THEN jl.amount ELSE -jl.amount END), 2) b FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ? AND a.code = ?`, C, code).b
+    const nov = runs.find(r => r.masa === '2026-11')
+    check('payroll: the PPh 21 payable account holds exactly November\'s tax (October and earlier were deposited)', sub('2-1300') === nov.pph21, [sub('2-1300'), nov.pph21])
+    const novRun = await call('payroll:run-get', nov.id)
+    const novDed = novRun.lines.reduce((t, l) => t + l.employee_pension + l.zakat + l.other_deduction + l.employer_insurance, 0)
+    check('payroll: the contributions account holds exactly November\'s contributions and deductions', Math.abs(sub('2-1400') - novDed) < 0.01, [sub('2-1400'), novDed])
+
+    const names = Object.fromEntries((await call('payroll:employees', C)).map(e => [e.name, e]))
+    const oct = await call('payroll:run-get', runs.find(r => r.masa === '2026-10').id)
+    const joko = oct.lines.find(l => l.employee_name === 'Joko Santoso')
+    check('payroll: the leaver\'s last month (October) uses the annual calculation, others still TER', joko?.method === 'LAST_MONTH' && joko.detail?.annualise === true && joko.detail?.months === 10 && oct.lines.filter(l => l.method === 'TER').length === oct.lines.length - 1, joko)
+    check('payroll: the leaver is off the November run; the May hire is on the run from May only', novRun.lines.every(l => l.employee_name !== 'Joko Santoso') && novRun.lines.some(l => l.employee_name === 'Indah Lestari') && !(await call('payroll:run-get', runs.find(r => r.masa === '2026-04').id)).lines.some(l => l.employee_name === 'Indah Lestari'))
+    const kat = Object.fromEntries(novRun.lines.map(l => [l.employee_name, l.category]))
+    check('payroll: TER categories follow the PTKP status (A: TK/0 K/0 TK/1, B: K/1 K/2, C: K/3)', kat['Citra Maharani'] === 'A' && kat['Andini Kusumawati'] === 'B' && kat['Bagas Pratama'] === 'B' && kat['Hendra Wijaya'] === 'C' && kat['Indah Lestari'] === 'A', kat)
+
+    // December: nobody has left, so everyone is in their last month; recompute the yearly tax independently from the ledger sums.
+    const dec = await call('payroll:run-compute', C, '2026-12')
+    const taxOf = (pkp) => { let t = 0, from = 0; for (const [to, r] of [[60e6, .05], [250e6, .15], [500e6, .25], [5e9, .30], [Infinity, .35]]) { if (pkp <= from) break; t += (Math.min(pkp, to) - from) * r; from = to } return Math.round(t) }
+    const ptkp = { 'TK/0': 54e6, 'TK/1': 58.5e6, 'TK/2': 63e6, 'TK/3': 67.5e6, 'K/0': 58.5e6, 'K/1': 63e6, 'K/2': 67.5e6, 'K/3': 72e6 }
+    let off = []
+    for (const l of dec.lines) {
+      const ytd = one(`SELECT SUM(pl.gross) g, SUM(pl.employee_pension) p, SUM(pl.zakat) z, SUM(pl.pph21) t, COUNT(*) n FROM payroll_lines pl JOIN payroll_runs r ON r.id = pl.run_id WHERE pl.employee_id = ?`, l.employee_id)
+      const e = Object.values(names).find(x => x.id === l.employee_id)
+      const months = 12 - (e.start_date.startsWith('2026') ? Number(e.start_date.slice(5, 7)) - 1 : 0)
+      const gross = ytd.g + l.gross, bj = Math.min(gross * .05, 500000 * months)
+      const neto = gross - bj - ytd.p - l.employee_pension - ytd.z - l.zakat
+      const pkp = Math.max(0, Math.floor((neto - ptkp[e.ptkp_status]) / 1000) * 1000)
+      const expected = taxOf(pkp) - ytd.t
+      if (l.method !== 'LAST_MONTH' || l.pph21 !== expected || l.warnings.some(w => !/kelebihan potong/.test(w))) off.push([l.employee_name, l.pph21, expected, l.warnings])
+    }
+    check('payroll: December (last month) equals the yearly tax recomputed from the ledger sums, for everyone, with no data gaps', dec.lines.length === 9 && off.length === 0, off)
+
+    // Guards.
+    check('payroll: a posted run can be neither re-saved, re-posted, nor deleted', /diposting/.test(await fails(() => call('payroll:run-save', C, '2026-11', null, [])) ?? '') && /sudah diposting/.test(await fails(() => call('payroll:run-post', nov.id)) ?? '') && /tidak bisa dihapus/.test(await fails(() => call('payroll:run-delete', nov.id)) ?? ''))
+    const draft = await call('payroll:run-save', C, '2026-12', '2026-03-15', [])
+    check('payroll: posting into a closed period is refused, and the draft stays a draft', /ditutup/.test(await fails(() => call('payroll:run-post', draft.id)) ?? '') && (await call('payroll:run-get', draft.id)).status === 'DRAFT')
+    await call('payroll:run-delete', draft.id)
+    const set = await call('payroll:settings-get', C)
+    const accs = await call('accounts:list', C)
+    const codeId = (code) => accs.find(a => a.code === code).id
+    const bad = async (patch) => fails(() => call('payroll:settings-set', C, { ...set, ...patch }))
+    check('payroll: settings refuse the PPh 23 account for PPh 21, and an asset as the expense account', /PPh 23/.test(await bad({ pph21_account_id: codeId('2-1310') }) ?? '') && /beban/.test(await bad({ expense_account_id: codeId('1-1210') }) ?? ''))
+    check('payroll: an employee that is on a run cannot be deleted', /tidak bisa dihapus/.test(await fails(() => call('payroll:employee-delete', joko.employee_id)) ?? ''))
+
+    // Opening balance: someone who was on payroll elsewhere/earlier in the year and first appears here in November.
+    const newbie = await call('payroll:employee-upsert', { company_id: C, name: 'Uji Saldo Awal', tin: '3174000000000099', ptkp_status: 'TK/0', start_date: '2026-03-01', base_salary: 9_000_000, fixed_allowance: 0, employer_insurance: 0, employee_pension: 0, zakat: 0, other_deduction: 0,
+      opening: { year: 2026, through_month: 10, gross: 90_000_000, pension: 0, zakat: 0, tax: 1_000_000 } })
+    const decN = (await call('payroll:run-compute', C, '2026-12')).lines.find(l => l.employee_id === newbie.id)
+    const novN = (await call('payroll:run-compute', C, '2026-11')).lines.find(l => l.employee_id === newbie.id)
+    check('payroll: an opening balance covers its months (no gap warning through October), and November without data is flagged for December', novN?.method === 'TER' && decN?.method === 'LAST_MONTH' && decN.warnings.some(w => /bulan 11 /.test(w)) && !decN.warnings.some(w => /bulan 3|bulan 10/.test(w.replace('bulan 11', ''))), decN?.warnings)
+    check('payroll: an employee that has no payroll lines can be deleted', (await fails(() => call('payroll:employee-delete', newbie.id))) === null)
+  }
   db.close()
 
   // ── deleting the demo company removes it all and nothing else ─────────
   check('deleting the demo company succeeds', (await fails(() => call('companies:delete', C))) === null)
   const db2 = new Database(path.join(user, 'data', 'ledgr.db'), { readonly: true })
-  const tables = ['accounts', 'parties', 'journal_entries', 'periods', 'fixed_assets', 'budget_lines', 'bank_statement_lines', 'recurring_templates', 'withholding_types', 'withholdings', 'settlements']
+  const tables = ['accounts', 'parties', 'journal_entries', 'periods', 'fixed_assets', 'budget_lines', 'bank_statement_lines', 'recurring_templates', 'withholding_types', 'withholdings', 'settlements', 'employees', 'payroll_runs', 'payroll_settings']
   const left = tables.map(t => [t, db2.prepare(`SELECT COUNT(*) c FROM ${t} WHERE company_id = ?`).get(C).c]).filter(([, n]) => n > 0)
   check('nothing of the demo company is left in any table', left.length === 0, left)
-  check('no orphan rows anywhere (lines, settlements, depreciation, runs)', db2.prepare('SELECT (SELECT COUNT(*) FROM journal_lines jl WHERE NOT EXISTS (SELECT 1 FROM journal_entries e WHERE e.id = jl.entry_id)) + (SELECT COUNT(*) FROM settlements s WHERE NOT EXISTS (SELECT 1 FROM journal_lines l WHERE l.id = s.origin_line_id)) + (SELECT COUNT(*) FROM depreciation_entries d WHERE NOT EXISTS (SELECT 1 FROM fixed_assets f WHERE f.id = d.asset_id)) + (SELECT COUNT(*) FROM recurring_runs r WHERE NOT EXISTS (SELECT 1 FROM recurring_templates t WHERE t.id = r.template_id)) AS n').get().n === 0)
+  check('no orphan rows anywhere (lines, settlements, depreciation, runs)', db2.prepare('SELECT (SELECT COUNT(*) FROM journal_lines jl WHERE NOT EXISTS (SELECT 1 FROM journal_entries e WHERE e.id = jl.entry_id)) + (SELECT COUNT(*) FROM payroll_lines l WHERE NOT EXISTS (SELECT 1 FROM payroll_runs r WHERE r.id = l.run_id)) + (SELECT COUNT(*) FROM employee_opening o WHERE NOT EXISTS (SELECT 1 FROM employees e WHERE e.id = o.employee_id)) + (SELECT COUNT(*) FROM settlements s WHERE NOT EXISTS (SELECT 1 FROM journal_lines l WHERE l.id = s.origin_line_id)) + (SELECT COUNT(*) FROM depreciation_entries d WHERE NOT EXISTS (SELECT 1 FROM fixed_assets f WHERE f.id = d.asset_id)) + (SELECT COUNT(*) FROM recurring_runs r WHERE NOT EXISTS (SELECT 1 FROM recurring_templates t WHERE t.id = r.template_id)) AS n').get().n === 0)
   check('FK integrity clean', db2.pragma('foreign_key_check').length === 0, db2.pragma('foreign_key_check').slice(0, 3))
   const finalList = (await call('companies:list')).map(c => JSON.stringify(c))
   check('after deleting, the company list is exactly what it was before seeding', finalList.length === before.length && before.every(b => finalList.includes(b)), [before.length, finalList.length])

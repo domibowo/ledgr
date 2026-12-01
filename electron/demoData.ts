@@ -16,6 +16,8 @@ import { snapshotEntry } from './ipc/journal'
 import { ensureCatalog, syncWithholdings } from './ipc/withholding'
 import { addDays } from './subledger'
 import { occurrenceAt } from './recurrence'
+import { computeLine, isActiveIn, type Employee, type PayInputs, type Prior } from './payroll'
+import { postRun, saveRun } from './ipc/payroll'
 
 type Db = Database.Database
 
@@ -46,6 +48,7 @@ export const DEMO_ACCOUNTS: AccSpec[] = [
   ['ap', '2-1100', 'Utang Usaha', 'LIABILITY', 'CREDIT', 'AP_CONTROL'],
   ['ppnOut', '2-1200', 'PPN Keluaran', 'LIABILITY', 'CREDIT', 'PPN_KELUARAN'],
   ['pph21', '2-1300', 'Utang PPh 21', 'LIABILITY', 'CREDIT', null],
+  ['bpjsPay', '2-1400', 'Utang BPJS, Zakat & Potongan Karyawan', 'LIABILITY', 'CREDIT', null],
   ['pph23', '2-1310', 'Utang PPh 23', 'LIABILITY', 'CREDIT', 'PPH_PAYABLE'],
   ['capital', '3-1100', 'Modal Disetor', 'EQUITY', 'CREDIT', null],
   ['retained', '3-1200', 'Laba Ditahan', 'EQUITY', 'CREDIT', null],
@@ -101,6 +104,7 @@ type Ctx = {
   acc: Record<string, string>
   party: Record<string, { id: string; terms: number; spec: PartySpec }>
   jasaTypeId: string
+  employeeIds: Record<string, string>
   /** Vendors whose service has its own DJP tax object code (vendor key -> withholding type id). */
   whTypeByVendor: Record<string, string>
   seq: number
@@ -111,6 +115,59 @@ type Ctx = {
 }
 
 type Event = { date: string; prio: number; n: number; run: (c: Ctx) => void }
+
+// ── Employees and payroll ───────────────────────────────────────────────────────────────────
+// Fictional people (the NIK numbers have a valid shape but belong to nobody). Salaries sum to roughly the
+// Rp86 juta a month the books are tuned for; one person is hired in May, one leaves at the end of October,
+// and March carries a THR, so every payroll path (TER, last month of a leaver) shows up in the data.
+type EmployeeSpec = { key: string; name: string; tin: string; ptkp: string; start: string; end?: string; base: number; allowance: number; overtime?: Record<number, number> }
+export const DEMO_EMPLOYEES: EmployeeSpec[] = [
+  { key: 'andini', name: 'Andini Kusumawati', tin: '3174026503880001', ptkp: 'K/1', start: '2023-02-01', base: 12_000_000, allowance: 2_000_000 },
+  { key: 'bagas', name: 'Bagas Pratama', tin: '3175031201860002', ptkp: 'K/2', start: '2022-01-10', base: 15_000_000, allowance: 2_500_000 },
+  { key: 'citra', name: 'Citra Maharani', tin: '3173044707920003', ptkp: 'TK/0', start: '2023-06-01', base: 10_000_000, allowance: 1_000_000, overtime: { 6: 750_000, 9: 600_000 } },
+  { key: 'dimas', name: 'Dimas Anggoro', tin: '3171052305900004', ptkp: 'K/0', start: '2024-03-01', base: 8_000_000, allowance: 500_000, overtime: { 4: 900_000, 8: 450_000 } },
+  { key: 'eka', name: 'Eka Safitri', tin: '3172066110950005', ptkp: 'TK/0', start: '2024-08-15', base: 7_000_000, allowance: 500_000 },
+  { key: 'fajar', name: 'Fajar Nugroho', tin: '3174071809910006', ptkp: 'K/1', start: '2024-11-01', base: 6_000_000, allowance: 500_000 },
+  { key: 'gita', name: 'Gita Permata', tin: '3175082204970007', ptkp: 'TK/0', start: '2025-02-03', base: 5_000_000, allowance: 500_000 },
+  { key: 'hendra', name: 'Hendra Wijaya', tin: '3173091512840008', ptkp: 'K/3', start: '2022-09-01', base: 6_000_000, allowance: 500_000 },
+  { key: 'indah', name: 'Indah Lestari', tin: '3171101403980009', ptkp: 'TK/1', start: '2026-05-01', base: 8_000_000, allowance: 500_000 },
+  { key: 'joko', name: 'Joko Santoso', tin: '3172110707890010', ptkp: 'K/0', start: '2021-04-01', end: '2026-10-31', base: 5_500_000, allowance: 500_000 },
+]
+const THR_MONTH = 3
+
+/** Monthly pay of one person: standing amounts, a THR of one month's base in March, and the odd overtime. */
+function demoPay(e: EmployeeSpec, m: number): PayInputs {
+  return {
+    base_salary: e.base, allowance: e.allowance, overtime: e.overtime?.[m] ?? 0,
+    bonus: m === THR_MONTH && e.start < `${YEAR}-02-01` ? e.base : 0,
+    employer_insurance: Math.round(Math.min(e.base, 12_000_000) * 0.0454), // JKK 0,24% + JKM 0,3% + JKes 4%
+    employee_pension: Math.round(e.base * 0.02 + Math.min(e.base, 10_000_000) * 0.01), // JHT 2% + JP 1%
+    zakat: 0,
+    other_deduction: Math.round(Math.min(e.base, 12_000_000) * 0.01), // BPJS Kesehatan 1%
+  }
+}
+const asEmployee = (e: EmployeeSpec): Employee => ({ id: e.key, name: e.name, tin: e.tin, ptkp_status: e.ptkp, start_date: e.start, end_date: e.end ?? null, new_resident: false })
+
+/** The payroll of Jan-Nov worked out with the same engine the app uses, so cash events can follow it. */
+function payrollPlan() {
+  const prior = new Map<string, { gross: number; pension: number; zakat: number; tax: number; covered: Set<number> }>()
+  const months: { gross: number; tax: number; net: number; deductions: number }[] = []
+  for (let m = 1; m <= 11; m++) {
+    const masa = `${YEAR}-${pad(m)}`
+    let gross = 0, tax = 0, net = 0, deductions = 0
+    for (const e of DEMO_EMPLOYEES) {
+      if (!isActiveIn(asEmployee(e), masa)) continue
+      const pr = prior.get(e.key) ?? { gross: 0, pension: 0, zakat: 0, tax: 0, covered: new Set<number>() }
+      const input = demoPay(e, m)
+      const r = computeLine(asEmployee(e), masa, input, { ...pr, coveredMonths: pr.covered } as Prior)
+      gross += r.gross; tax += r.pph21; net += r.netPay
+      deductions += input.employee_pension + input.zakat + input.other_deduction + input.employer_insurance
+      prior.set(e.key, { gross: pr.gross + r.gross, pension: pr.pension + input.employee_pension, zakat: pr.zakat + input.zakat, tax: pr.tax + r.pph21, covered: new Set([...pr.covered, m]) })
+    }
+    months.push({ gross, tax, net, deductions })
+  }
+  return months
+}
 
 function addEntry(c: Ctx, s: Spec): Entry {
   const debit = s.lines.reduce((t, l) => t + (l.d ?? 0), 0)
@@ -230,7 +287,22 @@ const INVOICES: [string, string, string, string, number, string][] = [
 
 type Payable = { date: string; vendor: string; desc: string; ref: string; acc: string; dpp: number; vat: boolean; pphRate?: number; payDays?: number }
 
-function buildPlan(): { events: Event[]; ppnOut: number[]; ppnIn: number[]; pph23: number[]; payroll: [number, number][] } {
+/** One payroll month, calculated and posted by the payroll module itself; its totals must equal the plan. */
+function runPayroll(c: Ctx, m: number, planned: { gross: number; tax: number; net: number; deductions: number }) {
+  const masa = `${YEAR}-${pad(m)}`
+  const inputs = DEMO_EMPLOYEES.filter(e => isActiveIn(asEmployee(e), masa)).map(e => ({ employee_id: c.employeeIds[e.key], ...demoPay(e, m) }))
+  const payDate = ymd(m, 25)
+  const { id } = saveRun(c.db, c.companyId, masa, payDate, inputs)
+  const at = `${payDate}T08:00:00.000Z`
+  const { entryId } = postRun(c.db, id, { now: at })
+  c.db.prepare("UPDATE audit_log SET created_at = ? WHERE entity_id = ? AND action = 'CREATE'").run(at, entryId)
+  c.db.prepare("UPDATE audit_log SET created_at = ? WHERE entity_id = ? AND action = 'POST'").run(`${payDate}T08:05:00.000Z`, entryId)
+  const t = c.db.prepare('SELECT SUM(gross) g, SUM(pph21) x, SUM(net_pay) n FROM payroll_lines WHERE run_id = ?').get(id) as { g: number; x: number; n: number }
+  if (t.g !== planned.gross || t.x !== planned.tax || t.n !== planned.net) throw new Error(`Penggajian contoh ${masa} tidak sama dengan rencana: ${JSON.stringify(t)} vs ${JSON.stringify(planned)}`)
+  c.counts.entries++; c.counts.posted++
+}
+
+function buildPlan(): { events: Event[]; ppnOut: number[]; ppnIn: number[]; pph23: number[]; payroll: { gross: number; tax: number; net: number; deductions: number }[] } {
   const events: Event[] = []
   const ppnOut = Array(13).fill(0), ppnIn = Array(13).fill(0), pph23 = Array(13).fill(0)
   const add = (date: string, prio: number, run: (c: Ctx) => void) => events.push({ date, prio, n: events.length, run })
@@ -399,18 +471,20 @@ function buildPlan(): { events: Event[]; ppnOut: number[]; ppnIn: number[]; pph2
     }
   }
 
-  // Payroll: transfer to the payroll account on the 20th, pay on the 25th, deposit PPh 21 on the 10th.
-  const payroll: [number, number][] = Array.from({ length: 11 }, (_, i): [number, number] => (i + 1 <= 6 ? [86_000_000, 3_200_000] : [91_000_000, 3_400_000]))
-  payroll.forEach(([gross, tax], i) => {
+  // Payroll: transfer to the payroll account on the 20th, pay on the 25th (through the payroll module), deposit PPh 21 and the
+  // contributions on the 10th of the next month.
+  const payroll = payrollPlan()
+  payroll.forEach((p, i) => {
     const m = i + 1
-    const net = gross - tax
-    add(ymd(m, 25), 2, c => addEntry(c, {
-      date: ymd(m, 25), desc: `Gaji karyawan ${pad(m)}/${YEAR}`,
-      lines: [{ acc: 'expSalary', d: gross }, { acc: 'pph21', c: tax }, { acc: 'mandiri', c: net }],
-    }))
-    if (m < 11) add(ymd(m + 1, 10), 2, c => addEntry(c, {
-      date: ymd(m + 1, 10), desc: `Setor PPh 21 masa ${pad(m)}/${YEAR}`, lines: [{ acc: 'pph21', d: tax }, { acc: 'mandiri', c: tax }],
-    }))
+    add(ymd(m, 25), 2, c => runPayroll(c, m, p))
+    if (m < 11) {
+      add(ymd(m + 1, 10), 2, c => addEntry(c, {
+        date: ymd(m + 1, 10), desc: `Setor PPh 21 masa ${pad(m)}/${YEAR}`, lines: [{ acc: 'pph21', d: p.tax }, { acc: 'mandiri', c: p.tax }],
+      }))
+      add(ymd(m + 1, 10), 2, c => addEntry(c, {
+        date: ymd(m + 1, 10), desc: `Setor iuran BPJS & potongan karyawan masa ${pad(m)}/${YEAR}`, lines: [{ acc: 'bpjsPay', d: p.deductions }, { acc: 'mandiri', c: p.deductions }],
+      }))
+    }
   })
   // Tax deposits: PPh 23 withheld in month m is paid on the 10th of m+1; PPN is settled on the 28th of m+1.
   for (let m = 1; m <= 10; m++) if (pph23[m] > 0) add(ymd(m + 1, 10), 2, c => addEntry(c, {
@@ -418,7 +492,7 @@ function buildPlan(): { events: Event[]; ppnOut: number[]; ppnIn: number[]; pph2
   }))
   // The payroll account is topped up each month by exactly what it pays out that month.
   for (let m = 1; m <= 11; m++) {
-    const out = payroll[m - 1][0] - payroll[m - 1][1] + (m > 1 ? payroll[m - 2][1] : 0) + (m > 1 ? pph23[m - 1] : 0)
+    const out = payroll[m - 1].net + (m > 1 ? payroll[m - 2].tax + payroll[m - 2].deductions + pph23[m - 1] : 0)
     add(ymd(m, 20), 2, c => addEntry(c, { date: ymd(m, 20), desc: 'Transfer dana gaji & setoran pajak ke Mandiri', lines: [{ acc: 'mandiri', d: out }, { acc: 'bca', c: out }] }))
   }
   let carry = 0
@@ -491,6 +565,7 @@ const BUDGET: Record<string, (m: number) => number> = {
 export type DemoSummary = {
   companyId: string; accounts: number; parties: number; entries: number; posted: number; drafts: number
   settlements: number; withheld: number; received: number; recurringTemplates: number; assets: number; budgetLines: number; statementLines: number; closedPeriods: number
+  employees: number; payrollRuns: number
 }
 
 export function seedDemoCompany(db: Db): DemoSummary {
@@ -546,9 +621,23 @@ export function seedDemoCompany(db: Db): DemoSummary {
   `)
   for (const a of ASSETS) { const id = randomUUID(); assetIds.set(a, id); insAsset.run(id, companyId, a.name, a.category, acc[a.asset], acc.expDep, acc[a.accum], a.date, a.cost, a.life) }
 
+  // Employees and the accounts payroll posts to.
+  const employeeIds: Record<string, string> = {}
+  const insEmp = db.prepare(`
+    INSERT INTO employees (id, company_id, name, tin, ptkp_status, start_date, end_date, new_resident, base_salary, fixed_allowance, employer_insurance, employee_pension, zakat, other_deduction, is_active, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?, 1, ?)
+  `)
+  for (const e of DEMO_EMPLOYEES) {
+    const id = randomUUID(); employeeIds[e.key] = id
+    const p = demoPay(e, 1)
+    insEmp.run(id, companyId, e.name, e.tin, e.ptkp, e.start, e.end ?? null, e.base, e.allowance, p.employer_insurance, p.employee_pension, p.other_deduction, `${e.start}T08:00:00.000Z`)
+  }
+  db.prepare('INSERT INTO payroll_settings (company_id, expense_account_id, pph21_account_id, deduction_account_id, pay_account_id) VALUES (?, ?, ?, ?, ?)')
+    .run(companyId, acc.expSalary, acc.pph21, acc.bpjsPay, acc.mandiri)
+
   // Replay the plan chronologically (stable: same-day items run by priority, then plan order).
   const plan = buildPlan()
-  const ctx: Ctx = { db, companyId, acc, party, jasaTypeId: jasa.id, whTypeByVendor, seq: 0, refs: {}, remaining: new Map(), bca: [], counts: { entries: 0, posted: 0, drafts: 0, settlements: 0, withheld: 0, received: 0 } }
+  const ctx: Ctx = { db, companyId, acc, party, jasaTypeId: jasa.id, employeeIds, whTypeByVendor, seq: 0, refs: {}, remaining: new Map(), bca: [], counts: { entries: 0, posted: 0, drafts: 0, settlements: 0, withheld: 0, received: 0 } }
   plan.events.sort((a, b) => a.date.localeCompare(b.date) || a.prio - b.prio || a.n - b.n).forEach(e => e.run(ctx))
 
   // Budget lines for the whole year.
@@ -594,5 +683,6 @@ export function seedDemoCompany(db: Db): DemoSummary {
   return {
     companyId, accounts: DEMO_ACCOUNTS.length, parties: DEMO_PARTIES.length, ...ctx.counts,
     recurringTemplates: Object.keys(TEMPLATES).length, assets: ASSETS.length, budgetLines, statementLines, closedPeriods: closed,
+    employees: DEMO_EMPLOYEES.length, payrollRuns: (db.prepare('SELECT COUNT(*) c FROM payroll_runs WHERE company_id = ?').get(companyId) as { c: number }).c,
   }
 }

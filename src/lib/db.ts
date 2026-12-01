@@ -1,3 +1,4 @@
+import type { Employee, EmployeeInput, PayInputs, PayrollComputation, PayrollRunSummary, PayrollSettings, SavedPayrollRun } from '../types/payroll.types'
 import type { Company } from '../types/company.types'
 import type { Account } from '../types/account.types'
 import type { JournalEntry, JournalLine } from '../types/transaction.types'
@@ -257,12 +258,32 @@ export type CoretaxExportResult = {
   notes?: string[]; issues?: { recordId: string; label: string; problem: string }[]
 }
 
+// ── Payroll (PPh 21) ───────────────────────────────────────────────────────
+
+export const payrollDb = {
+  employees:   (companyId: string) => bridge().listEmployees(companyId) as Promise<Employee[]>,
+  saveEmployee: (row: EmployeeInput) => bridge().upsertEmployee(row),
+  deleteEmployee: (id: string) => bridge().deleteEmployee(id),
+  settings:    (companyId: string) => bridge().getPayrollSettings(companyId) as Promise<PayrollSettings>,
+  saveSettings: (companyId: string, s: PayrollSettings) => bridge().setPayrollSettings(companyId, s),
+  compute:     (companyId: string, masa: string, inputs?: Partial<PayInputs & { employee_id: string }>[]) =>
+                 bridge().computePayrollRun(companyId, masa, inputs) as Promise<PayrollComputation>,
+  saveRun:     (companyId: string, masa: string, payDate: string | null, inputs: Partial<PayInputs & { employee_id: string }>[]) =>
+                 bridge().savePayrollRun(companyId, masa, payDate, inputs),
+  runs:        (companyId: string) => bridge().listPayrollRuns(companyId) as Promise<PayrollRunSummary[]>,
+  run:         (runId: string) => bridge().getPayrollRun(runId) as Promise<SavedPayrollRun>,
+  deleteRun:   (runId: string) => bridge().deletePayrollRun(runId),
+  postRun:     (runId: string) => bridge().postPayrollRun(runId),
+  exportRun:   (runId: string) => bridge().exportPayrollRun(runId),
+}
+
 // ── Demo data ──────────────────────────────────────────────────────────────
 
 export type DemoSummary = {
   companyId: string; accounts: number; parties: number; entries: number; posted: number; drafts: number
   settlements: number; withheld: number; received: number; recurringTemplates: number; assets: number
   budgetLines: number; statementLines: number; closedPeriods: number
+  employees: number; payrollRuns: number
 }
 
 export const demoDb = {

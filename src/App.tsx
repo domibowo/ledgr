@@ -7,6 +7,7 @@ import { Parties } from './pages/Parties'
 import { PartyCard } from './pages/Parties/PartyCard'
 import { Recurring } from './pages/Recurring'
 import { Tax } from './pages/Tax'
+import { Payroll } from './pages/Payroll'
 import { Periods } from './pages/Periods'
 import { FixedAssets } from './pages/FixedAssets'
 import { Budget } from './pages/Budget'
@@ -30,6 +31,7 @@ export default function App() {
           <Route path="parties/:partyId" element={<PartyCard />} />
           <Route path="recurring" element={<Recurring />} />
           <Route path="tax" element={<Tax />} />
+          <Route path="payroll" element={<Payroll />} />
           <Route path="periods" element={<Periods />} />
           <Route path="fixed-assets" element={<FixedAssets />} />
           <Route path="budget" element={<Budget />} />

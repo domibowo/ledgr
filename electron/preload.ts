@@ -102,6 +102,20 @@ contextBridge.exposeInMainWorld('db', {
   exportWithholdingCoretax: (companyId: string, masa: string) =>
                       ipcRenderer.invoke('withholding:export-coretax', companyId, masa),
 
+  // Payroll (PPh 21)
+  listEmployees:      (companyId: string)                   => ipcRenderer.invoke('payroll:employees', companyId),
+  upsertEmployee:     (row: unknown)                        => ipcRenderer.invoke('payroll:employee-upsert', row),
+  deleteEmployee:     (id: string)                          => ipcRenderer.invoke('payroll:employee-delete', id),
+  getPayrollSettings: (companyId: string)                   => ipcRenderer.invoke('payroll:settings-get', companyId),
+  setPayrollSettings: (companyId: string, s: unknown)       => ipcRenderer.invoke('payroll:settings-set', companyId, s),
+  computePayrollRun:  (companyId: string, masa: string, inputs?: unknown) => ipcRenderer.invoke('payroll:run-compute', companyId, masa, inputs),
+  savePayrollRun:     (companyId: string, masa: string, payDate: string | null, inputs: unknown) => ipcRenderer.invoke('payroll:run-save', companyId, masa, payDate, inputs),
+  listPayrollRuns:    (companyId: string)                   => ipcRenderer.invoke('payroll:runs', companyId),
+  getPayrollRun:      (runId: string)                       => ipcRenderer.invoke('payroll:run-get', runId),
+  deletePayrollRun:   (runId: string)                       => ipcRenderer.invoke('payroll:run-delete', runId),
+  postPayrollRun:     (runId: string)                       => ipcRenderer.invoke('payroll:run-post', runId),
+  exportPayrollRun:   (runId: string)                       => ipcRenderer.invoke('payroll:export-run', runId),
+
   // Demo data
   seedDemoCompany:  ()                                         => ipcRenderer.invoke('demo:seed'),
 

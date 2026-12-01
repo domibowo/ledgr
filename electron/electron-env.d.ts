@@ -81,6 +81,18 @@ interface Window {
     exportWithholdingRecap: (companyId: string, direction: string, masa: string) => Promise<{ ok: boolean; filePath?: string }>
     exportWithholdingCoretax: (companyId: string, masa: string) => Promise<{ ok: boolean; filePath?: string; exported?: number; totalTax?: number; reason?: string; notes?: string[]; issues?: { recordId: string; label: string; problem: string }[] }>
     // Demo data
+    listEmployees:      (companyId: string)                                      => Promise<unknown[]>
+    upsertEmployee:     (row: unknown)                                           => Promise<{ ok: boolean; id: string }>
+    deleteEmployee:     (id: string)                                             => Promise<{ ok: boolean }>
+    getPayrollSettings: (companyId: string)                                      => Promise<unknown>
+    setPayrollSettings: (companyId: string, s: unknown)                          => Promise<{ ok: boolean }>
+    computePayrollRun:  (companyId: string, masa: string, inputs?: unknown)      => Promise<unknown>
+    savePayrollRun:     (companyId: string, masa: string, payDate: string | null, inputs: unknown) => Promise<{ ok: boolean; id: string }>
+    listPayrollRuns:    (companyId: string)                                      => Promise<unknown[]>
+    getPayrollRun:      (runId: string)                                          => Promise<unknown>
+    deletePayrollRun:   (runId: string)                                          => Promise<{ ok: boolean }>
+    postPayrollRun:     (runId: string)                                          => Promise<{ ok: boolean; entryId: string; entryNumber: string }>
+    exportPayrollRun:   (runId: string)                                          => Promise<{ ok: boolean; filePath?: string }>
     seedDemoCompany:   ()                                                        => Promise<unknown>
     // Attachments
     listAttachments:   (entryId: string)                                         => Promise<unknown[]>

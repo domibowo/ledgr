@@ -20,6 +20,7 @@ import {
   Users,
   Repeat,
   Percent,
+  Wallet,
 } from 'lucide-react'
 
 const NAV = [
@@ -29,6 +30,7 @@ const NAV = [
   { to: '/ledger',         icon: FileText,         label: 'Buku Besar',         labelEn: 'Ledger' },
   { to: '/parties',        icon: Users,            label: 'Pelanggan & Pemasok', labelEn: 'Customers & Vendors' },
   { to: '/tax',            icon: Percent,          label: 'Pajak (PPh)',         labelEn: 'Income Tax (PPh)' },
+  { to: '/payroll',        icon: Wallet,           label: 'Penggajian (PPh 21)', labelEn: 'Payroll (PPh 21)' },
   { to: '/periods',        icon: Lock,             label: 'Tutup Buku',         labelEn: 'Period Close' },
   { to: '/fixed-assets',   icon: Landmark,         label: 'Aset Tetap',         labelEn: 'Fixed Assets' },
   { to: '/budget',         icon: PiggyBank,        label: 'Anggaran',           labelEn: 'Budget' },

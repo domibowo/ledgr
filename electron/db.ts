@@ -461,6 +461,91 @@ function migrate(db: Database.Database) {
         CREATE INDEX IF NOT EXISTS idx_wh_entry ON withholdings(entry_id);
       `,
     },
+    {
+      // Payroll with PPh 21. An employee row holds the standing monthly amounts; a run (one per month) holds
+      // the computed lines. The opening table carries what was paid/withheld before the company's first run in
+      // Ledgr, which the December (last-month) calculation needs.
+      name: '020_payroll',
+      sql: `
+        CREATE TABLE IF NOT EXISTS employees (
+          id                 TEXT PRIMARY KEY,
+          company_id         TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          name               TEXT NOT NULL,
+          tin                TEXT,
+          ptkp_status        TEXT NOT NULL CHECK(ptkp_status IN ('TK/0','TK/1','TK/2','TK/3','K/0','K/1','K/2','K/3')),
+          start_date         TEXT NOT NULL,
+          end_date           TEXT,
+          new_resident       INTEGER NOT NULL DEFAULT 0,
+          base_salary        REAL NOT NULL DEFAULT 0 CHECK(base_salary >= 0),
+          fixed_allowance    REAL NOT NULL DEFAULT 0 CHECK(fixed_allowance >= 0),
+          employer_insurance REAL NOT NULL DEFAULT 0 CHECK(employer_insurance >= 0),
+          employee_pension   REAL NOT NULL DEFAULT 0 CHECK(employee_pension >= 0),
+          zakat              REAL NOT NULL DEFAULT 0 CHECK(zakat >= 0),
+          other_deduction    REAL NOT NULL DEFAULT 0 CHECK(other_deduction >= 0),
+          is_active          INTEGER NOT NULL DEFAULT 1,
+          note               TEXT,
+          created_at         TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_employees_company ON employees(company_id, name);
+
+        CREATE TABLE IF NOT EXISTS employee_opening (
+          employee_id   TEXT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+          year          INTEGER NOT NULL,
+          through_month INTEGER NOT NULL CHECK(through_month BETWEEN 1 AND 11),
+          gross         REAL NOT NULL DEFAULT 0,
+          pension       REAL NOT NULL DEFAULT 0,
+          zakat         REAL NOT NULL DEFAULT 0,
+          tax           REAL NOT NULL DEFAULT 0,
+          PRIMARY KEY (employee_id, year)
+        );
+
+        CREATE TABLE IF NOT EXISTS payroll_settings (
+          company_id           TEXT PRIMARY KEY REFERENCES companies(id) ON DELETE CASCADE,
+          expense_account_id   TEXT REFERENCES accounts(id),
+          pph21_account_id     TEXT REFERENCES accounts(id),
+          deduction_account_id TEXT REFERENCES accounts(id),
+          pay_account_id       TEXT REFERENCES accounts(id)
+        );
+
+        CREATE TABLE IF NOT EXISTS payroll_runs (
+          id         TEXT PRIMARY KEY,
+          company_id TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          masa       TEXT NOT NULL,
+          pay_date   TEXT NOT NULL,
+          status     TEXT NOT NULL DEFAULT 'DRAFT' CHECK(status IN ('DRAFT','POSTED')),
+          entry_id   TEXT REFERENCES journal_entries(id) ON DELETE SET NULL,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          posted_at  TEXT,
+          UNIQUE(company_id, masa)
+        );
+
+        CREATE TABLE IF NOT EXISTS payroll_lines (
+          id                 TEXT PRIMARY KEY,
+          run_id             TEXT NOT NULL REFERENCES payroll_runs(id) ON DELETE CASCADE,
+          employee_id        TEXT NOT NULL REFERENCES employees(id),
+          employee_name      TEXT NOT NULL,
+          tin                TEXT,
+          ptkp_status        TEXT NOT NULL,
+          category           TEXT NOT NULL,
+          base_salary        REAL NOT NULL DEFAULT 0,
+          allowance          REAL NOT NULL DEFAULT 0,
+          overtime           REAL NOT NULL DEFAULT 0,
+          bonus              REAL NOT NULL DEFAULT 0,
+          employer_insurance REAL NOT NULL DEFAULT 0,
+          gross              REAL NOT NULL DEFAULT 0,
+          employee_pension   REAL NOT NULL DEFAULT 0,
+          zakat              REAL NOT NULL DEFAULT 0,
+          other_deduction    REAL NOT NULL DEFAULT 0,
+          method             TEXT NOT NULL CHECK(method IN ('TER','LAST_MONTH')),
+          ter_rate           REAL,
+          pph21              REAL NOT NULL DEFAULT 0,
+          net_pay            REAL NOT NULL DEFAULT 0,
+          detail             TEXT,
+          UNIQUE(run_id, employee_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_payroll_lines_employee ON payroll_lines(employee_id);
+      `,
+    },
   ]
 
   const insertMigration = db.prepare('INSERT INTO migrations (name) VALUES (?)')
