@@ -4,7 +4,7 @@ import type { Company } from '../../types/company.types'
 import type { JournalEntry } from '../../types/transaction.types'
 import type { Account } from '../../types/account.types'
 import { AP_CONTROL, AR_CONTROL, partyFitsKind, type ControlKind, type Party } from '../../types/party.types'
-import { accountDb, partyDb, type DocumentKind, type DocumentReadResult, type DocumentWarning, type SuggestedAccount } from '../../lib/db'
+import { accountDb, partyDb, withholdingDb, type DocumentKind, type DocumentReadResult, type DocumentWarning, type SuggestedAccount } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
 import { matchParty } from '../../lib/partyMatch'
 import { addDays } from '../../utils/date'
@@ -12,8 +12,10 @@ import { useCompanyStore } from '../../store/company.store'
 import { PartyFormModal } from '../Parties/PartyFormModal'
 import { useTranslation } from '../../lib/i18n'
 import { formatIDR } from '../../utils/currency'
+import { hasValidNpwp } from '../../../electron/withholding'
+import { PPH_PAYABLE, PPH_PREPAID, type WithholdingType as CatalogType } from '../../types/withholding.types'
 import {
-  buildPrefill, counterpartyFor, counterpartyParty, detectDirection,
+  buildPrefill, counterpartyFor, counterpartyParty, detectDirection, netOf, withholdingFor,
   type Direction, type JournalPrefill, type ReviewValues,
 } from './documentDraft'
 
@@ -69,9 +71,15 @@ export function DocumentReview({ doc, company, entries, onCancel, onContinue }: 
       total: amountStr(parsed.total),
       partyId: '',
       dueDate: parsed.dueDate ?? '',
+      whTypeId: '',
+      whBase: '',
     }
   })
   const [showText, setShowText] = useState(false)
+  // PPh withheld on the document. The catalog is read only once the user asks for it (reading creates it).
+  const [withhold, setWithhold] = useState(false)
+  const [whTypes, setWhTypes] = useState<CatalogType[]>([])
+  const [whError, setWhError] = useState<string | null>(null)
 
   // Saved customers/vendors and the chart of accounts: needed to link the document to a
   // party, to know whether a receivable/payable account exists, and to suggest accounts.
@@ -112,6 +120,19 @@ export function DocumentReview({ doc, company, entries, onCancel, onContinue }: 
   }, [match, showParty])
 
   const chosenParty = parties.find(p => p.id === values.partyId)
+
+  const pphTag = values.direction === 'purchase' ? PPH_PAYABLE : PPH_PREPAID
+  const pphAccountAvailable = accounts.some(a => a.sub_type === pphTag && a.is_active !== 0 && !a.is_header)
+  function toggleWithhold(on: boolean) {
+    setWithhold(on)
+    if (!on) { set({ whTypeId: '', whBase: '' }); return }
+    if (isElectron && activeCompanyId && whTypes.length === 0) {
+      withholdingDb.types(activeCompanyId).then(setWhTypes).catch(err => setWhError(String(err?.message ?? err)))
+    }
+  }
+  const whType = whTypes.find(x => x.id === values.whTypeId)
+  const whHasNpwp = chosenParty ? hasValidNpwp(chosenParty.npwp) : hasValidNpwp(counterpartyParty(parsed, values.direction).npwp)
+  const whChoice = withhold && whType ? withholdingFor(values, whType, whHasNpwp) : null
   useEffect(() => {
     if (!isElectron || !activeCompanyId || !values.partyId) { setSuggested(null); return }
     let stale = false
@@ -127,7 +148,8 @@ export function DocumentReview({ doc, company, entries, onCancel, onContinue }: 
   const duplicate = values.number.trim()
     ? entries.find(e => e.reference && e.reference.trim() === values.number.trim())
     : undefined
-  const canContinue = values.date !== '' && total > 0
+  // With the PPh box ticked, a valid type and amount are required: a half-filled choice would silently book no tax.
+  const canContinue = values.date !== '' && total > 0 && !(withhold && !whChoice)
 
   const inputStyle: React.CSSProperties = {
     padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--card-bg)',
@@ -316,6 +338,54 @@ export function DocumentReview({ doc, company, entries, onCancel, onContinue }: 
             </div>
           ))}
         </div>
+
+        {/* PPh withheld on this document */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, background: 'var(--page-bg)', border: '1px solid var(--border)', borderRadius: 8 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', cursor: pphAccountAvailable ? 'pointer' : 'not-allowed' }}>
+            <input type="checkbox" checked={withhold} disabled={!pphAccountAvailable} onChange={e => toggleWithhold(e.target.checked)} />
+            {values.direction === 'purchase'
+              ? t('Potong PPh 23 / 4(2) atas pembelian ini', 'Withhold PPh 23 / 4(2) on this purchase')
+              : t('Pelanggan memotong PPh 23 / 4(2) atas penjualan ini', 'The customer withholds PPh 23 / 4(2) on this sale')}
+          </label>
+          {!pphAccountAvailable && (
+            <span style={{ fontSize: 12, color: 'var(--pending)' }}>
+              {values.direction === 'purchase'
+                ? t('Belum ada akun yang ditandai "Utang PPh (dipotong)". Tandai satu akun di Bagan Akun dulu.', 'No account is tagged "PPh payable (withheld)" yet. Tag one in the Chart of Accounts first.')
+                : t('Belum ada akun yang ditandai "PPh dibayar dimuka". Tandai satu akun di Bagan Akun dulu.', 'No account is tagged "Prepaid PPh" yet. Tag one in the Chart of Accounts first.')}
+            </span>
+          )}
+          {withhold && (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 16 }}>
+                <div>
+                  <label style={labelStyle}>{t('Jenis pemotongan', 'Withholding type')}</label>
+                  <select value={values.whTypeId} onChange={e => set({ whTypeId: e.target.value })} style={inputStyle} aria-label={t('Jenis pemotongan', 'Withholding type')}>
+                    <option value="">{t('— Pilih jenis —', '— Choose a type —')}</option>
+                    {whTypes.filter(x => x.is_active === 1).map(x => (
+                      <option key={x.id} value={x.id} disabled={x.rate === null}>{x.name}{x.rate === null ? ` (${t('tarif belum diisi', 'rate not set')})` : ` — ${x.rate}%`}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={labelStyle}>{t('DPP pemotongan', 'Withholding base')}</label>
+                  <input type="number" min={0} value={values.whBase} placeholder={String(netOf(values) || '')} onChange={e => set({ whBase: e.target.value })} style={{ ...inputStyle, textAlign: 'right' }} />
+                </div>
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-hint)', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                {whChoice && (
+                  <span style={{ color: 'var(--text-primary)' }}>
+                    PPh = {formatIDR(whChoice.base)} × {Math.round(whChoice.ratePercent * 10000) / 10000}% = <b>{formatIDR(whChoice.tax)}</b>
+                    {' · '}{values.direction === 'purchase' ? t('dibayar ke pemasok', 'payable to the vendor') : t('diterima dari pelanggan', 'received from the customer')}: <b>{formatIDR(num(values.total) - whChoice.tax)}</b>
+                  </span>
+                )}
+                {whType && !whChoice && values.whTypeId && <span style={{ color: 'var(--pending)' }}>{t('PPh tidak bisa dihitung: periksa DPP, atau tarifnya terlalu besar untuk total dokumen.', 'The tax cannot be calculated: check the base, or the rate is too large for the document total.')}</span>}
+                {whType && !whHasNpwp && whType.non_npwp_multiplier > 1 && <span style={{ color: 'var(--pending)' }}>{t(`Pihak ini tidak punya NPWP yang valid: tarif dikali ${whType.non_npwp_multiplier}.`, `This party has no valid NPWP: the rate is multiplied by ${whType.non_npwp_multiplier}.`)}</span>}
+                {!chosenParty && <span style={{ color: 'var(--pending)' }}>{t('Pilih pemasok/pelanggan terdaftar di atas agar NPWP-nya tercatat pada bukti potong.', 'Choose a saved vendor/customer above so the NPWP is recorded on the withholding slip.')}</span>}
+                {whError && <span style={{ color: 'var(--expense)' }}>{whError}</span>}
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
       <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10 }}>
@@ -349,6 +419,7 @@ export function DocumentReview({ doc, company, entries, onCancel, onContinue }: 
             controlAvailable,
             partyName: chosenParty?.name,
             suggested,
+            withholding: whChoice,
           }))}
           style={{
             padding: '8px 20px', border: 'none', borderRadius: 7, fontSize: 13, fontWeight: 600,

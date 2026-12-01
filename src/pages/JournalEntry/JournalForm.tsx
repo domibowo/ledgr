@@ -57,7 +57,7 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
       ? prefill.lines.map(pl => {
           const id = makeId()
           if (pl.autoSubType) autoSubTypes[id] = pl.autoSubType
-          return { id, account_id: pl.account_id, type: pl.type, amount: pl.amount, description: pl.description, party_id: pl.party_id ?? '', due_date: pl.due_date ?? '' }
+          return { id, account_id: pl.account_id, type: pl.type, amount: pl.amount, description: pl.description, party_id: pl.party_id ?? '', due_date: pl.due_date ?? '', ...(pl.wh_type_id ? { wh_type_id: pl.wh_type_id, wh_base: pl.wh_base ?? '', wh_party_id: pl.wh_party_id ?? '' } : {}) }
         })
       : [emptyLine(), emptyLine()]
     return { built, autoSubTypes }
