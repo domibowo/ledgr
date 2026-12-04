@@ -3,10 +3,16 @@
 //
 // Coretax builds the SPT Masa from the bukti potong (BPMP / A1 …) issued in the month, so there is nothing to
 // import: this is what to check before preparing it there — the tax per payroll against the slips issued and the
-// deposits made. The deadlines are the general rules (deposit by the 10th, return by the 20th of the month after
-// the tax period); they move to the next working day when they fall on a holiday, which is not modelled here.
+// deposits made. The deadlines are the general rules: the return within 20 days after the tax period (the 20th of
+// the month after), and the deposit by the 15th of the month after since PMK 81/2024 took effect on 1 January 2025
+// (it was the 10th before). The articles read for this (DDTC, 2024 and 2026) do not say what happens on a weekend or
+// holiday, so the dates are not shifted here.
 
-export const DEPOSIT_DAY = 10
+/** PMK 81/2024 (in force from 1 January 2025) moved the deposit of PPh 4(2), 15, 21, 22, 23, 25 and 26 from the 10th to the 15th. */
+export const DEPOSIT_DAY = 15
+const LEGACY_DEPOSIT_DAY = 10
+/** Tax periods whose deposit falls due from January 2025 on follow the new rule; older ones kept the 10th. */
+const FIRST_MASA_ON_NEW_RULE = '2024-12'
 export const REPORT_DAY = 20
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -20,7 +26,8 @@ export function addMonths(masa: string, n: number): string {
 
 export function dueDates(masa: string): { deposit: string; report: string } {
   const next = addMonths(masa, 1)
-  return { deposit: `${next}-${pad(DEPOSIT_DAY)}`, report: `${next}-${pad(REPORT_DAY)}` }
+  const day = masa >= FIRST_MASA_ON_NEW_RULE ? DEPOSIT_DAY : LEGACY_DEPOSIT_DAY
+  return { deposit: `${next}-${pad(day)}`, report: `${next}-${pad(REPORT_DAY)}` }
 }
 
 export type Obligation = { masa: string; amount: number }

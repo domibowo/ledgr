@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { addMonths, allocateDeposits, depositStatus, dueDates, splitProportionally } from './sptMasa'
 
 describe('deadlines', () => {
-  it('deposit on the 10th and the return on the 20th of the following month, across a year end', () => {
-    expect(dueDates('2026-03')).toEqual({ deposit: '2026-04-10', report: '2026-04-20' })
-    expect(dueDates('2026-12')).toEqual({ deposit: '2027-01-10', report: '2027-01-20' })
+  it('deposit on the 15th (PMK 81/2024) and the return on the 20th of the following month, across a year end', () => {
+    expect(dueDates('2026-03')).toEqual({ deposit: '2026-04-15', report: '2026-04-20' })
+    expect(dueDates('2026-12')).toEqual({ deposit: '2027-01-15', report: '2027-01-20' })
+  })
+  it('periods before the new rule keep the 10th for the deposit, the return stays on the 20th', () => {
+    expect(dueDates('2024-11')).toEqual({ deposit: '2024-12-10', report: '2024-12-20' })
+    expect(dueDates('2024-12')).toEqual({ deposit: '2025-01-15', report: '2025-01-20' })
     expect(addMonths('2026-11', 3)).toBe('2027-02')
     expect(addMonths('2026-01', -1)).toBe('2025-12')
   })
@@ -36,13 +40,13 @@ describe('allocateDeposits', () => {
 
 describe('depositStatus', () => {
   const s = (o: Partial<{ due: number; outstanding: number; lastPaymentDate: string | null }>) => ({ due: 100, outstanding: 0, lastPaymentDate: '2026-04-09', ...o })
-  it('on time up to and including the 10th, late after it', () => {
-    expect(depositStatus(s({ lastPaymentDate: '2026-04-10' }), '2026-03', '2026-06-01')).toBe('PAID_ON_TIME')
-    expect(depositStatus(s({ lastPaymentDate: '2026-04-11' }), '2026-03', '2026-06-01')).toBe('PAID_LATE')
+  it('on time up to and including the 15th, late after it', () => {
+    expect(depositStatus(s({ lastPaymentDate: '2026-04-15' }), '2026-03', '2026-06-01')).toBe('PAID_ON_TIME')
+    expect(depositStatus(s({ lastPaymentDate: '2026-04-16' }), '2026-03', '2026-06-01')).toBe('PAID_LATE')
   })
   it('unpaid is open until the due date and overdue after it', () => {
-    expect(depositStatus(s({ outstanding: 100, lastPaymentDate: null }), '2026-03', '2026-04-10')).toBe('OPEN')
-    expect(depositStatus(s({ outstanding: 100, lastPaymentDate: null }), '2026-03', '2026-04-11')).toBe('OVERDUE')
+    expect(depositStatus(s({ outstanding: 100, lastPaymentDate: null }), '2026-03', '2026-04-15')).toBe('OPEN')
+    expect(depositStatus(s({ outstanding: 100, lastPaymentDate: null }), '2026-03', '2026-04-16')).toBe('OVERDUE')
   })
   it('nothing to deposit when the month has no tax', () => {
     expect(depositStatus(s({ due: 0, outstanding: 0, lastPaymentDate: null }), '2026-03', '2026-06-01')).toBe('NOTHING_DUE')

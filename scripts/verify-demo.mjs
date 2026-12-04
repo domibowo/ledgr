@@ -381,9 +381,9 @@ app.whenReady().then(async () => {
     const rep = (m) => call('payroll:spt-masa', C, m, TODAY)
     const months = Array.from({ length: 11 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`)
     const all11 = []; for (const m of months) all11.push(await rep(m))
-    check('spt masa: January–October are paid in full and on time, each against its own due date (the 10th of the next month)', all11.slice(0, 10).every((r, i) => r.payment.status === 'PAID_ON_TIME' && r.payment.outstanding === 0 && r.dueDeposit === `2026-${String(i + 2).padStart(2, '0')}-10` && r.dueReport.endsWith('-20')), all11.slice(0, 10).map(r => [r.masa, r.payment.status]))
+    check('spt masa: January–October are paid in full and on time, each against its own due date (the 15th of the next month, PMK 81/2024)', all11.slice(0, 10).every((r, i) => r.payment.status === 'PAID_ON_TIME' && r.payment.outstanding === 0 && r.dueDeposit === `2026-${String(i + 2).padStart(2, '0')}-15` && r.dueReport.endsWith('-20')), all11.slice(0, 10).map(r => [r.masa, r.payment.status]))
     const nov = all11[10]
-    check('spt masa: November is open (due 2026-12-10), not yet late, and equals the payroll tax', nov.payment.status === 'OPEN' && nov.payment.outstanding === nov.tax && nov.tax > 0 && nov.dueDeposit === '2026-12-10', [nov.payment, nov.tax])
+    check('spt masa: November is open (due 2026-12-15), not yet late, and equals the payroll tax', nov.payment.status === 'OPEN' && nov.payment.outstanding === nov.tax && nov.tax > 0 && nov.dueDeposit === '2026-12-15', [nov.payment, nov.tax])
     check('spt masa: the PPh 21 ledger tie-out is exact every month, and no stray credits sit on the account', all11.every(r => r.ledger.configured && r.ledger.difference === 0 && r.ledger.otherCredits === 0), all11.map(r => r.ledger.difference))
     const paidTotal = all11.reduce((t, r) => t + r.payment.paid, 0), depositTotal = one(`SELECT SUM(jl.amount) t FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ? AND a.code = '2-1300' AND jl.type = 'DEBIT'`, C).t
     check('spt masa: the deposits allocated to the months add up to every deposit made on the account', Math.abs(paidTotal - depositTotal) < 0.01 && all11.every(r => r.payment.unallocatedCredit === 0), [paidTotal, depositTotal])
@@ -398,9 +398,9 @@ app.whenReady().then(async () => {
     check('spt masa: a recorded deposit reduces the balance, posts a journal and counts toward the month', part.ok && /^SETOR21-202611-01$/.test(part.entryNumber) && r1.payment.paid === 1_000_000 && r1.payment.outstanding === nov.tax - 1_000_000 && r1.ledger.otherCredits === 0, [part, r1.payment])
     check('spt masa: depositing more than is owed is refused', /melebihi sisa/.test(await fails(() => call('payroll:record-deposit', C, '2026-11', '2026-12-02', nov.tax, null, null, TODAY)) ?? ''))
     check('spt masa: a deposit into a closed period is refused', /ditutup/.test(await fails(() => call('payroll:record-deposit', C, '2026-11', '2026-03-05', 1000, null, null, TODAY)) ?? ''))
-    await call('payroll:record-deposit', C, '2026-11', '2026-12-12', nov.tax - 1_000_000, null, null, TODAY)
+    await call('payroll:record-deposit', C, '2026-11', '2026-12-16', nov.tax - 1_000_000, null, null, TODAY)
     const r2 = await rep('2026-11')
-    check('spt masa: finishing after the 10th is flagged as late', r2.payment.status === 'PAID_LATE' && r2.payment.outstanding === 0 && r2.payment.lastPaymentDate === '2026-12-12' && r2.notes.some(n => /Disetor setelah 2026-12-10/.test(n)), r2.payment)
+    check('spt masa: finishing after the 15th is flagged as late', r2.payment.status === 'PAID_LATE' && r2.payment.outstanding === 0 && r2.payment.lastPaymentDate === '2026-12-16' && r2.notes.some(n => /Disetor setelah 2026-12-15/.test(n)), r2.payment)
     // The deposit journals are posted, balanced and in the audit trail.
     const dj = all(`SELECT je.entry_number, je.is_posted, (SELECT COUNT(*) FROM audit_log al WHERE al.entity_id = je.id) a, (SELECT SUM(CASE jl.type WHEN 'DEBIT' THEN jl.amount ELSE -jl.amount END) FROM journal_lines jl WHERE jl.entry_id = je.id) bal FROM journal_entries je WHERE je.company_id = ? AND je.entry_number LIKE 'SETOR21-%'`, C)
     check('spt masa: the deposit journals are posted, balanced and audited', dj.length === 2 && dj.every(j => j.is_posted === 1 && Math.abs(j.bal) < 0.005 && j.a === 2), dj)
@@ -421,7 +421,7 @@ app.whenReady().then(async () => {
     const exp = await call('payroll:export-spt', C, '2026-09', TODAY)
     const ExcelJSs = createRequire(MAINJS)('exceljs'); const wbs = new ExcelJSs.Workbook(); await wbs.xlsx.readFile(outS)
     const text = []; wbs.worksheets[0].eachRow(row => text.push(row.values.slice(1).map(v => (v && typeof v === 'object' && 'result' in v ? v.result : v)).join('|')))
-    check('spt masa: the workpaper file has the key figures and every employee line', exp.ok && text.some(l => l.startsWith('Jatuh tempo setor|2026-10-10')) && text.filter(l => l.includes('|BPMP (TER)|')).length === 10 && text.some(l => l.startsWith('Status setoran|Lunas, tepat waktu')), text.slice(0, 12))
+    check('spt masa: the workpaper file has the key figures and every employee line', exp.ok && text.some(l => l.startsWith('Jatuh tempo setor|2026-10-15')) && text.filter(l => l.includes('|BPMP (TER)|')).length === 10 && text.some(l => l.startsWith('Status setoran|Lunas, tepat waktu')), text.slice(0, 12))
   }
 
   // ── Monthly PPh Unifikasi return (PPh 23 / 4(2) withheld) workpaper ───────
@@ -431,7 +431,7 @@ app.whenReady().then(async () => {
     const months = Array.from({ length: 11 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`)
     const all11 = []; for (const m of months) all11.push(await rep(m))
     const withTax = all11.filter(r => r.tax > 0)
-    check('unifikasi: the months with withholding are March, June and September, and each was deposited in full on time (10th of the next month)', JSON.stringify(withTax.map(r => r.masa)) === JSON.stringify(['2026-03', '2026-06', '2026-09']) && withTax.every(r => r.payment.status === 'PAID_ON_TIME' && r.payment.outstanding === 0 && r.payment.paid === r.tax), withTax.map(r => [r.masa, r.tax, r.payment]))
+    check('unifikasi: the months with withholding are March, June and September, and each was deposited in full on time (15th of the next month, PMK 81/2024)', JSON.stringify(withTax.map(r => r.masa)) === JSON.stringify(['2026-03', '2026-06', '2026-09']) && withTax.every(r => r.payment.status === 'PAID_ON_TIME' && r.payment.outstanding === 0 && r.payment.paid === r.tax), withTax.map(r => [r.masa, r.tax, r.payment]))
     check('unifikasi: months without withholding have nothing to deposit', all11.filter(r => r.tax === 0).every(r => r.payment.status === 'NOTHING_DUE' && r.count === 0))
     check('unifikasi: the ledger tie-out is exact every month', all11.every(r => r.ledger.accountsTagged === 1 && r.ledger.difference === 0), all11.map(r => r.ledger))
     const depositTotal = one(`SELECT SUM(jl.amount) t FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id JOIN accounts a ON a.id = jl.account_id WHERE je.company_id = ? AND a.sub_type = 'PPH_PAYABLE' AND jl.type = 'DEBIT'`, C).t
@@ -452,22 +452,22 @@ app.whenReady().then(async () => {
       line(0, '5-2400', 'DEBIT', 10_000_000), line(1, '1-1210', 'CREDIT', 9_800_000), line(2, '2-1310', 'CREDIT', 200_000, { wh: { type_id: konsultan.id, base: 10_000_000, party_id: vendor.id } }),
     ])
     const n1 = await rep('2026-11')
-    check('unifikasi: a new November withholding shows as open (due 2026-12-10), with exact tie-out', n1.count === 1 && n1.tax === 200_000 && n1.payment.status === 'OPEN' && n1.payment.outstanding === 200_000 && n1.dueDeposit === '2026-12-10' && n1.ledger.difference === 0 && n1.groups[0].code === '24-104-03', [n1.payment, n1.ledger, n1.groups])
+    check('unifikasi: a new November withholding shows as open (due 2026-12-15), with exact tie-out', n1.count === 1 && n1.tax === 200_000 && n1.payment.status === 'OPEN' && n1.payment.outstanding === 200_000 && n1.dueDeposit === '2026-12-15' && n1.ledger.difference === 0 && n1.groups[0].code === '24-104-03', [n1.payment, n1.ledger, n1.groups])
     const bankId = acc('1-1210').id
     const p1 = await call('unifikasi:record-deposit', C, '2026-11', '2026-12-01', 50_000, bankId, 'NTPN-U-1', TODAY)
     const n2 = await rep('2026-11')
     const debitOn2310 = one(`SELECT SUM(jl.amount) t FROM journal_lines jl JOIN journal_entries je ON je.id = jl.entry_id WHERE je.entry_number = ? AND jl.account_id = ? AND jl.type = 'DEBIT'`, p1.entryNumber, acc('2-1310').id).t
     check('unifikasi: a partial deposit debits the payable account, reduces the balance and is numbered', /^SETOR-UNI-202611-01$/.test(p1.entryNumber) && debitOn2310 === 50_000 && n2.payment.paid === 50_000 && n2.payment.outstanding === 150_000, [p1, n2.payment])
     check('unifikasi: more than is owed, a closed period, and a month with nothing due are refused', /melebihi sisa/.test(await fails(() => call('unifikasi:record-deposit', C, '2026-11', '2026-12-02', 200_000, bankId, null, TODAY)) ?? '') && /ditutup/.test(await fails(() => call('unifikasi:record-deposit', C, '2026-11', '2026-03-05', 1000, bankId, null, TODAY)) ?? '') && /perlu disetor/.test(await fails(() => call('unifikasi:record-deposit', C, '2026-10', '2026-12-02', 1000, bankId, null, TODAY)) ?? ''))
-    await call('unifikasi:record-deposit', C, '2026-11', '2026-12-12', 150_000, bankId, null, TODAY)
+    await call('unifikasi:record-deposit', C, '2026-11', '2026-12-16', 150_000, bankId, null, TODAY)
     const n3 = await rep('2026-11')
-    check('unifikasi: finished after the 10th, the month is flagged late; the deposits are posted, balanced and audited', n3.payment.status === 'PAID_LATE' && n3.payment.outstanding === 0 && n3.notes.some(n => /Disetor setelah 2026-12-10/.test(n)) && all(`SELECT je.is_posted, (SELECT COUNT(*) FROM audit_log al WHERE al.entity_id = je.id) a, (SELECT SUM(CASE jl.type WHEN 'DEBIT' THEN jl.amount ELSE -jl.amount END) FROM journal_lines jl WHERE jl.entry_id = je.id) bal FROM journal_entries je WHERE je.company_id = ? AND je.entry_number LIKE 'SETOR-UNI-%'`, C).every(j => j.is_posted === 1 && j.a === 2 && Math.abs(j.bal) < 0.005), n3.payment)
+    check('unifikasi: finished after the 15th, the month is flagged late; the deposits are posted, balanced and audited', n3.payment.status === 'PAID_LATE' && n3.payment.outstanding === 0 && n3.notes.some(n => /Disetor setelah 2026-12-15/.test(n)) && all(`SELECT je.is_posted, (SELECT COUNT(*) FROM audit_log al WHERE al.entity_id = je.id) a, (SELECT SUM(CASE jl.type WHEN 'DEBIT' THEN jl.amount ELSE -jl.amount END) FROM journal_lines jl WHERE jl.entry_id = je.id) bal FROM journal_entries je WHERE je.company_id = ? AND je.entry_number LIKE 'SETOR-UNI-%'`, C).every(j => j.is_posted === 1 && j.a === 2 && Math.abs(j.bal) < 0.005), n3.payment)
     const outU = path.join(user, 'unifikasi-out.xlsx')
     electron.dialog.showSaveDialog = async () => ({ canceled: false, filePath: outU })
     const exp = await call('unifikasi:export-spt', C, '2026-03', TODAY)
     const ExcelJSu = createRequire(MAINJS)('exceljs'); const wbu = new ExcelJSu.Workbook(); await wbu.xlsx.readFile(outU)
     const text = []; wbu.worksheets[0].eachRow(row => text.push(row.values.slice(1).map(v => (v && typeof v === 'object' && 'result' in v ? v.result : v)).join('|')))
-    check('unifikasi: the workpaper file has the key figures and every withholding', exp.ok && text.some(l => l.startsWith('Jatuh tempo setor|2026-04-10')) && text.some(l => l.startsWith('Status setoran|Lunas, tepat waktu')) && text.some(l => l.includes('Jasa akuntansi')), text.slice(4, 12))
+    check('unifikasi: the workpaper file has the key figures and every withholding', exp.ok && text.some(l => l.startsWith('Jatuh tempo setor|2026-04-15')) && text.some(l => l.startsWith('Status setoran|Lunas, tepat waktu')) && text.some(l => l.includes('Jasa akuntansi')), text.slice(4, 12))
   }
 
   // ── PDF export of the reports (printed by Chromium, read back with pdfjs) ───
