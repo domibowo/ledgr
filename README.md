@@ -58,7 +58,7 @@ yarn test:web       # the real handlers on the WebAssembly adapter (in Node, in 
 
 Deploy `dist-web/` to any static host. **Cloudflare** (Workers static assets, configured by `wrangler.jsonc`): connect the
 repository, build command `yarn install --ignore-scripts && yarn build:web`, deploy command `npx wrangler deploy`,
-variable `NODE_VERSION=20`; or from your machine `yarn build:web && npx wrangler deploy`. **Vercel**: `vercel.json` is
+variable `NODE_VERSION=22`; or from your machine `yarn build:web && npx wrangler deploy`. **Vercel**: `vercel.json` is
 included (`--ignore-scripts` skips the Electron rebuild, which the web build does not need). Check the host's terms
 for non-commercial plans before using it for real business data.
 
@@ -81,7 +81,7 @@ in, so `electron/ipc/*` compiles unchanged for both editions. `web/bridge.ts` ex
 
 ## Development
 
-Requirements: Node.js 18+ and **yarn** (classic, 1.22).
+Requirements: Node.js 22+ and **yarn** (classic, 1.22).
 
 ```bash
 yarn install        # also rebuilds better-sqlite3 for Electron (postinstall)
