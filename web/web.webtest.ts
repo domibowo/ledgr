@@ -1,0 +1,156 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import sqlite3InitModule from '@sqlite.org/sqlite-wasm'
+import { beforeAll, describe, expect, it } from 'vitest'
+import './polyfill'
+import { registerWebHandlers } from './handlers'
+import { getDb, getDbPath, closeDb } from '../electron/db'
+import Database from './shim/better-sqlite3'
+import { invoke, hasHandler } from './shim/electron'
+import { runtime } from './shim/runtime'
+import { resetFs } from './shim/fs'
+
+const downloads: { name: string; bytes: Uint8Array }[] = []
+const printed: string[] = []
+let reloads = 0
+let nextPick: { name: string; bytes: Uint8Array } | null = null
+
+beforeAll(async () => {
+  runtime.sqlite3 = await sqlite3InitModule()
+  runtime.pool = null
+  runtime.dbPath = getDbPath()
+  runtime.host = {
+    download: (name, bytes) => { downloads.push({ name, bytes: new Uint8Array(bytes) }) },
+    pick: async () => nextPick,
+    printHtml: html => { printed.push(html) },
+    reload: () => { reloads++ },
+  }
+  resetFs()
+  registerWebHandlers()
+})
+
+const call = <T = any>(ch: string, ...a: unknown[]) => invoke(ch, a) as Promise<T>
+let C = ''
+
+describe('SQLite WebAssembly adapter (the better-sqlite3 contract the handlers rely on)', () => {
+  const db = () => new Database(':memory:x')
+  it('matches better-sqlite3 binding rules', () => {
+    runtime.dbPath = '/ledgr/data/ledgr.db'
+    const d = new Database(runtime.dbPath)
+    d.exec('CREATE TABLE t(a INTEGER, b TEXT, c REAL, d BLOB)')
+    const ins = d.prepare('INSERT INTO t VALUES (@a, @b, ?, ?)')
+    expect(() => ins.run({ a: 1 }, 2, Buffer.from('x'))).toThrow(/Missing named parameter "b"/)
+    expect(() => d.prepare('INSERT INTO t VALUES (?, ?, ?, ?)').run(1, 'x', 2.5)).toThrow(/Too few/)
+    expect(() => d.prepare('INSERT INTO t VALUES (?, ?, ?, ?)').run(1, 'x', 2.5, null, 5)).toThrow(/Too many/)
+    expect(() => d.prepare('INSERT INTO t VALUES (?, ?, ?, ?)').run(true, 'x', 1, null)).toThrow(/can only bind/)
+    expect(() => d.prepare('INSERT INTO t VALUES (?, ?, ?, ?)').run(undefined, 'x', 1, null)).toThrow(/can only bind/)
+    const r = d.prepare('INSERT INTO t VALUES (@a, @b, ?, ?)').run({ a: 7, b: 'hi' }, 1.5, Buffer.from([1, 2]))
+    expect(r.changes).toBe(1)
+    expect(r.lastInsertRowid).toBe(1)
+    const row = d.prepare('SELECT * FROM t').get() as Record<string, unknown>
+    expect(row).toMatchObject({ a: 7, b: 'hi', c: 1.5 })
+    expect(Buffer.isBuffer(row.d)).toBe(true)
+    expect(d.prepare('SELECT * FROM t WHERE a = 99').get()).toBeUndefined()
+    expect(d.prepare('SELECT a FROM t').all()).toEqual([{ a: 7 }])
+    d.close()
+    void db
+  })
+  it('transactions commit, roll back, and nest as savepoints', () => {
+    const d = new Database('/some/other.db')
+    d.exec('CREATE TABLE n(x INTEGER)')
+    const add = d.prepare('INSERT INTO n VALUES (?)')
+    d.transaction(() => { add.run(1); add.run(2) })()
+    expect(() => d.transaction(() => { add.run(3); throw new Error('boom') })()).toThrow('boom')
+    d.transaction(() => {
+      add.run(4)
+      expect(() => d.transaction(() => { add.run(5); throw new Error('inner') })()).toThrow('inner')
+      add.run(6)
+    })()
+    expect(d.prepare('SELECT x FROM n ORDER BY x').all().map(r => r.x)).toEqual([1, 2, 4, 6])
+    expect(d.pragma('foreign_keys = ON')).toBeDefined()
+    expect(d.pragma('foreign_keys', { simple: true })).toBe(1)
+    d.close()
+  })
+})
+
+describe('handlers on the web adapter', () => {
+  it('starts empty and unavailable features say so', async () => {
+    expect(await call('companies:list')).toEqual([])
+    expect(await call('app:is-packaged')).toBe(true)
+    expect(await call('attachments:list', 'x')).toEqual([])
+    expect(hasHandler('attachments:add')).toBe(false)
+    await expect(call('attachments:add', 'x', 'y')).rejects.toThrow(/belum tersedia di edisi web/)
+    await expect(call('documents:read')).rejects.toThrow(/belum tersedia di edisi web/)
+    await expect(call('email:send', {})).rejects.toThrow(/belum tersedia di edisi web/)
+  })
+
+  it('seeds the sample company and its books balance', async () => {
+    const seeded = await call('demo:seed')
+    C = seeded.companyId
+    expect(seeded).toMatchObject({ ok: true, accounts: 34, employees: 10, payrollRuns: 11 })
+    const bad = getDb().prepare(`SELECT e.id FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id
+      WHERE e.company_id = ? GROUP BY e.id HAVING ROUND(SUM(CASE WHEN l.type = 'DEBIT' THEN l.amount ELSE -l.amount END), 2) <> 0`).all(C)
+    expect(bad).toEqual([])
+    const bs = await call('reports:balance-sheet', C, 11, 2026)
+    expect(JSON.stringify(bs)).toContain('currentAssets')
+    const tb = await call('reports:trial-balance-summary', C, 11, 2026)
+    expect(tb).toBeTruthy()
+    expect(await call('companies:list')).toHaveLength(1)
+    await expect(call('demo:seed')).rejects.toThrow(/sudah ada/)
+  })
+
+  it('exports Excel as a download (a real xlsx archive)', async () => {
+    downloads.length = 0
+    const res = await call('reports:export', C, 'PROFIT_LOSS', 'November 2026', 11, 2026, 'xlsx')
+    expect(res.ok).toBe(true)
+    expect(downloads).toHaveLength(1)
+    expect(downloads[0].name).toMatch(/\.xlsx$/)
+    expect([...downloads[0].bytes.slice(0, 2)]).toEqual([0x50, 0x4b]) // "PK": a zip
+  })
+
+  it('"PDF" export hands the HTML to the print view instead of downloading', async () => {
+    downloads.length = 0; printed.length = 0
+    const res = await call('reports:export', C, 'BALANCE_SHEET', 'November 2026', 11, 2026, 'pdf')
+    expect(res.ok).toBe(true)
+    expect(downloads).toHaveLength(0)
+    expect(printed).toHaveLength(1)
+    expect(printed[0]).toContain('<html')
+  })
+
+  it('payroll and withholding queries run', async () => {
+    const runs = await call('payroll:runs', C)
+    expect(runs.length).toBeGreaterThan(0)
+    const types = await call('withholding:types', C)
+    expect(types.length).toBeGreaterThan(0)
+    const list = await call('withholding:list', C, 'WITHHELD', null)
+    expect(Array.isArray(list)).toBe(true)
+  })
+
+  it('backup downloads a valid database, and restoring it brings the data back', async () => {
+    downloads.length = 0
+    const out = await call('backup:export')
+    expect(out.ok).toBe(true)
+    expect(downloads[0].name).toMatch(/^ledgr-backup-.*\.db$/)
+    const backup = downloads[0].bytes
+    expect(new TextDecoder().decode(backup.slice(0, 15))).toBe('SQLite format 3')
+
+    // wipe the data, then restore from the backup file
+    await call('companies:delete', C)
+    expect(await call('companies:list')).toEqual([])
+    nextPick = { name: 'ledgr-backup.db', bytes: backup }
+    reloads = 0
+    const res = await call('backup:restore')
+    expect(res).toEqual({ ok: true })
+    expect(reloads).toBe(1)
+    expect(await call('companies:list')).toHaveLength(1)
+    closeDb()
+  })
+
+  it('refuses a restore file that is not a Ledgr database', async () => {
+    nextPick = { name: 'junk.db', bytes: new TextEncoder().encode('this is not sqlite at all, just text'.repeat(40)) }
+    const res = await call('backup:restore')
+    expect(res.ok).toBe(false)
+    expect(res.error).toMatch(/bukan|tidak bisa dibaca/)
+    nextPick = null
+    expect(await call('backup:restore')).toEqual({ ok: false })
+  })
+})

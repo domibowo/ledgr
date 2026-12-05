@@ -137,8 +137,8 @@ export const GUIDE = {
     title: ['Baca Dokumen', 'Read Document'],
     short: ['Pilih faktur, invoice, atau struk berformat PDF; aplikasi membuatkan draf jurnalnya. Diproses di komputer ini.', 'Choose a PDF invoice or receipt and the app drafts the journal entry. Processed on this computer.'],
     long: [
-      'Hasil bacaan hanya draf. Periksa pihak, tanggal, jumlah, dan akun yang disarankan, lalu ubah bila perlu sebelum menyimpan.\n\nPDF hasil scan (gambar) tidak bisa dibaca; gunakan PDF yang teksnya bisa diseleksi.',
-      'The result is only a draft. Check the party, date, amounts and suggested accounts and adjust before saving.\n\nScanned (image-only) PDFs cannot be read; use a PDF whose text can be selected.',
+      'Hanya tersedia di aplikasi desktop. Hasil bacaan hanya draf. Periksa pihak, tanggal, jumlah, dan akun yang disarankan, lalu ubah bila perlu sebelum menyimpan.\n\nPDF hasil scan (gambar) tidak bisa dibaca; gunakan PDF yang teksnya bisa diseleksi.',
+      'Only available in the desktop app. The result is only a draft. Check the party, date, amounts and suggested accounts and adjust before saving.\n\nScanned (image-only) PDFs cannot be read; use a PDF whose text can be selected.',
     ],
   },
   'journal.withhold': {
@@ -230,6 +230,15 @@ export const GUIDE = {
     long: [
       'Backup tidak dienkripsi; simpan di tempat yang aman. Aplikasi juga menyalin database otomatis sebelum pembaruan yang mengubah strukturnya.\n\nData di komputer lain berbeda: tiap perangkat punya database sendiri.',
       'Backups are not encrypted; keep them somewhere safe. The app also copies the database automatically before an update that changes its structure.\n\nData on another computer is separate: each device has its own database.',
+    ],
+  },
+  'web.edition': {
+    section: 'start',
+    title: ['Edisi web (uji coba)', 'Web edition (trial)'],
+    short: ['Ledgr yang berjalan di browser. Data tersimpan hanya di browser dan perangkat ini, jadi buat backup berkala dari Pengaturan.', 'Ledgr running in the browser. Data is stored only in this browser on this device, so back up regularly from Settings.'],
+    long: [
+      'Datanya tidak dikirim ke server mana pun: database SQLite berjalan di browser Anda. Karena itu data di perangkat atau browser lain berbeda, dan menghapus data situs di browser juga menghapus data Ledgr. Alamat yang berbeda (misalnya URL pratinjau yang berubah) juga berarti data yang berbeda.\n\nBelum tersedia di edisi web: baca dokumen PDF, lampiran bukti, pengiriman email, dan pembaruan otomatis. Ekspor PDF dibuka lewat jendela cetak browser; pilih "Simpan sebagai PDF". Hanya satu tab yang bisa membuka data pada satu waktu.',
+      'No data is sent to any server: the SQLite database runs inside your browser. So data on another device or browser is separate, and clearing the site data in the browser also clears Ledgr’s data. A different address (for example a changing preview URL) also means different data.\n\nNot available in the web edition: reading PDF documents, evidence attachments, email sending and automatic updates. PDF export opens the browser’s print window; choose "Save as PDF". Only one tab can open the data at a time.',
     ],
   },
   'guide.tour': {

@@ -11,7 +11,7 @@ import { useCompanyStore } from '../../store/company.store'
 import { useNavigate } from 'react-router-dom'
 import { emailDb, backupDb, companyDb, demoDb, type DemoSummary } from '../../lib/db'
 import { ipcErrorMessage } from '../../lib/ipcError'
-import { isElectron } from '../../lib/useDb'
+import { isElectron, isWebEdition } from '../../lib/useDb'
 import { useTranslation } from '../../lib/i18n'
 import { InfoTip } from '../../components/InfoTip'
 import type { GuideId } from '../../guide/content'
@@ -358,7 +358,7 @@ export function Settings() {
           {([
             { label: t('Aplikasi', 'Application'),    value: 'Ledgr' },
             { label: t('Versi', 'Version'),       value: '0.1.0-alpha' },
-            { label: t('Platform', 'Platform'),    value: 'Electron + Vite + React' },
+            { label: t('Platform', 'Platform'),    value: isWebEdition ? 'Web (SQLite WebAssembly) + React' : 'Electron + Vite + React' },
             { label: t('Dibuat oleh', 'Made by'), value: 'Dominikus Aditya' },
           ] as const).map((row, i, arr) => (
             <div

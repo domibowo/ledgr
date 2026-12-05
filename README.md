@@ -37,6 +37,34 @@ system will warn you once:
 
 Automatic updates work on Windows; on macOS and Linux the app tells you when a new release exists and links to it.
 
+## Web edition (trial)
+
+The same app also runs in the browser, for trying it without installing anything. The handlers that normally run in
+Electron's main process run in a Web Worker instead, on SQLite compiled to WebAssembly, and the data is kept in the
+browser's private file system (OPFS). The page is a plain static site: no server, no account, nothing is uploaded.
+
+- **Data stays in that browser** on that device and that address. Another browser, device or URL (including a new
+  preview URL) is a different, empty database; clearing the site's data deletes it. Use **Settings → Backup** often.
+  Only one tab can open the data at a time.
+- Not available on the web: reading PDF documents, evidence attachments, email, auto-update. "Export PDF" opens the
+  browser's print window (choose *Save as PDF*). Everything else, including the tax modules and the sample company, works.
+- Like the desktop app's, the tax modules are beta. The database is not encrypted.
+
+```bash
+yarn dev:web        # http://localhost:5175
+yarn build:web      # static site in dist-web/
+yarn test:web       # the real handlers on the WebAssembly adapter (in Node, in memory)
+```
+
+Deploy `dist-web/` to any static host. **Cloudflare Pages**: build command `yarn install --ignore-scripts && yarn build:web`,
+output directory `dist-web`, `NODE_VERSION=20` (`_redirects` and `_headers` are generated). **Vercel**: `vercel.json` is
+included (`--ignore-scripts` skips the Electron rebuild, which the web build does not need). Check the host's terms
+for non-commercial plans before using it for real business data.
+
+How it works: `web/shim/` holds browser stand-ins for `electron`, `better-sqlite3` (same API, same binding rules and
+error messages), `fs` (in memory; saving a file becomes a download), `path`, `crypto` and `os`. `vite.web.config.ts` aliases them
+in, so `electron/ipc/*` compiles unchanged for both editions. `web/bridge.ts` exposes the same `window.db` the preload script does.
+
 ## Your data
 
 - It lives only on your computer, in one SQLite file — nothing is sent anywhere. The only network request the app
@@ -59,6 +87,7 @@ yarn install        # also rebuilds better-sqlite3 for Electron (postinstall)
 yarn dev            # Vite + Electron
 yarn test           # unit tests (vitest)
 yarn lint
+yarn test:web       # web edition: the real handlers on SQLite WebAssembly (in Node)
 yarn verify:demo    # end-to-end check of the sample company in the real Electron runtime
 yarn build          # type-check, bundle, package for the current OS (output in release/<version>/)
 ```
@@ -77,11 +106,13 @@ electron/          # main process
   ipc/             # IPC handlers (journal, reports, payroll, withholding, …)
   db.ts            # SQLite connection and migrations
   preload.ts       # contextBridge API surface
+  bridge.ts        # the typed window.db object, shared by the preload script and the web edition
   pph21.ts, payroll.ts, withholding.ts, corporateTax.ts, sptMasa.ts   # tax rules (pure, unit-tested)
   coretax.ts, coretaxPph21.ts, excelTemplate.ts                      # DJP template filling
 src/
   pages/           # route-level screens
   components/      # shared UI
   lib/             # bridge to the main process, hooks
+web/               # web edition: worker, page bridge, browser stand-ins for Electron/Node/better-sqlite3
 scripts/           # verify-demo.mjs, check-ter-tables.mjs
 ```

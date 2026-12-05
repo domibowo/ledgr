@@ -4,7 +4,7 @@ import { JournalEntry, EntryType } from '../../types/transaction.types'
 import { formatIDR } from '../../utils/currency'
 import { formatDate, formatDateTime } from '../../utils/date'
 import { journalDb, attachmentDb, type AuditAction, type AuditLogEntry, type Attachment } from '../../lib/db'
-import { isElectron } from '../../lib/useDb'
+import { isElectron, isWebEdition } from '../../lib/useDb'
 import { useTranslation } from '../../lib/i18n'
 import { InfoTip } from '../../components/InfoTip'
 
@@ -116,7 +116,7 @@ function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId
   const [busy, setBusy] = useState(false)
 
   function load() {
-    if (!isElectron) { setLoading(false); return }
+    if (!isElectron || isWebEdition) { setLoading(false); return }
     attachmentDb.list(entryId).then(rows => { setAttachments(rows); setLoading(false) })
   }
 
@@ -142,7 +142,7 @@ function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId
     load()
   }
 
-  if (!isElectron) return null
+  if (!isElectron || isWebEdition) return null
 
   return (
     <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
@@ -320,7 +320,7 @@ export function JournalList({ entries, onNew, onReadDocument, readingDocument, o
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          {isElectron && companyId && onReadDocument && (
+          {isElectron && !isWebEdition && companyId && onReadDocument && (
             <>
             <button
               type="button"

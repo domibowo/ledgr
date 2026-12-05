@@ -14,6 +14,7 @@ const CSP = [
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  define: { __LEDGR_WEB__: false },
   plugins: [
     tailwindcss(),
     react(),

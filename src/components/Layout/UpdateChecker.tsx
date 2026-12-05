@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, Download, CheckCircle2, AlertCircle, ExternalLink } from 'lucide-react'
 import { updateDb, type UpdateStatus } from '../../lib/db'
-import { isElectron } from '../../lib/useDb'
+import { isElectron, isWebEdition } from '../../lib/useDb'
 import { useTranslation } from '../../lib/i18n'
 
 export function UpdateChecker() {
@@ -26,7 +26,7 @@ export function UpdateChecker() {
     return () => document.removeEventListener('mousedown', onClickOutside)
   }, [])
 
-  if (!isElectron) return null
+  if (!isElectron || isWebEdition) return null
 
   const checking = status?.state === 'checking'
   const hasBadge = status?.state === 'available' || status?.state === 'downloaded'

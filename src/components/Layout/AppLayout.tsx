@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { TourOffer } from './TourOffer'
+import { WebNotice } from './WebNotice'
 import { useUIStore } from '../../store/ui.store'
 import { useCompanyStore } from '../../store/company.store'
 import { companyDb } from '../../lib/db'
@@ -49,6 +50,7 @@ export function AppLayout() {
       <Sidebar />
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <Topbar />
+        <WebNotice />
         <main style={{ flex: 1, overflowY: 'auto', padding: 24 }}>
           <Outlet />
         </main>

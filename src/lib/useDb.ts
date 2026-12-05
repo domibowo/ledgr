@@ -26,6 +26,9 @@ export function useQuery<T>(fetcher: () => Promise<T>, deps: unknown[] = []) {
 
 export const isElectron = typeof window !== 'undefined' && 'db' in window
 
+/** The browser edition (vite.web.config.ts): same app, data in the browser, without the features that need the desktop OS. */
+export const isWebEdition = __LEDGR_WEB__
+
 // Demo/mock data should only ever get auto-seeded into a dev build's database —
 // a real packaged install must start genuinely empty. Cached after the first
 // call since it never changes within a running session.

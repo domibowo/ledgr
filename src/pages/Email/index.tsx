@@ -5,6 +5,7 @@ import { SendReport } from './SendReport'
 import { useEmailStore } from './emailStore'
 import { useTranslation } from '../../lib/i18n'
 import { InfoTip } from '../../components/InfoTip'
+import { isWebEdition } from '../../lib/useDb'
 
 type Tab = 'config' | 'send'
 
@@ -18,7 +19,18 @@ export function Email() {
   const [tab, setTab] = useState<Tab>('config')
   const { configured, refresh } = useEmailStore()
 
-  useEffect(() => { refresh() }, [refresh])
+  useEffect(() => { if (!isWebEdition) refresh() }, [refresh])
+
+  if (isWebEdition) {
+    return (
+      <div>
+        <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>Email<InfoTip id="page.email" /></h1>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '8px 0 0' }}>
+          {t('Pengiriman email lewat SMTP hanya tersedia di aplikasi desktop. Di edisi web, ekspor laporan lalu lampirkan sendiri ke email Anda.', 'Sending email through SMTP is only available in the desktop app. In the web edition, export the report and attach it to your own email.')}
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
