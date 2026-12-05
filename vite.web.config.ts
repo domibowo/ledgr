@@ -14,11 +14,10 @@ const CSP = [
   "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-src 'self'",
 ].join('; ')
 
-// Cloudflare Pages reads these two files from the output folder; other static hosts ignore them (Vercel: vercel.json).
+// Cloudflare reads _headers from the output folder (the single-page fallback is set in wrangler.jsonc); other hosts ignore it (Vercel: vercel.json).
 const staticHostFiles = {
   name: 'ledgr-web-host-files',
   generateBundle() {
-    this.emitFile({ type: 'asset', fileName: '_redirects', source: '/*  /index.html  200\n' })
     this.emitFile({
       type: 'asset', fileName: '_headers',
       source: [

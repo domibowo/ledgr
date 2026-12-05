@@ -56,8 +56,9 @@ yarn build:web      # static site in dist-web/
 yarn test:web       # the real handlers on the WebAssembly adapter (in Node, in memory)
 ```
 
-Deploy `dist-web/` to any static host. **Cloudflare Pages**: build command `yarn install --ignore-scripts && yarn build:web`,
-output directory `dist-web`, `NODE_VERSION=20` (`_redirects` and `_headers` are generated). **Vercel**: `vercel.json` is
+Deploy `dist-web/` to any static host. **Cloudflare** (Workers static assets, configured by `wrangler.jsonc`): connect the
+repository, build command `yarn install --ignore-scripts && yarn build:web`, deploy command `npx wrangler deploy`,
+variable `NODE_VERSION=20`; or from your machine `yarn build:web && npx wrangler deploy`. **Vercel**: `vercel.json` is
 included (`--ignore-scripts` skips the Electron rebuild, which the web build does not need). Check the host's terms
 for non-commercial plans before using it for real business data.
 
