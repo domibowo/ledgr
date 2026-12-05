@@ -29,8 +29,8 @@ const NAV = [
   { to: '/recurring',      icon: Repeat,           label: 'Jurnal Berulang',     labelEn: 'Recurring Journals' },
   { to: '/ledger',         icon: FileText,         label: 'Buku Besar',         labelEn: 'Ledger' },
   { to: '/parties',        icon: Users,            label: 'Pelanggan & Pemasok', labelEn: 'Customers & Vendors' },
-  { to: '/tax',            icon: Percent,          label: 'Pajak (PPh)',         labelEn: 'Income Tax (PPh)' },
-  { to: '/payroll',        icon: Wallet,           label: 'Penggajian (PPh 21)', labelEn: 'Payroll (PPh 21)' },
+  { to: '/tax',            icon: Percent,          label: 'Pajak (PPh)',         labelEn: 'Income Tax (PPh)', beta: true },
+  { to: '/payroll',        icon: Wallet,           label: 'Penggajian (PPh 21)', labelEn: 'Payroll (PPh 21)', beta: true },
   { to: '/periods',        icon: Lock,             label: 'Tutup Buku',         labelEn: 'Period Close' },
   { to: '/fixed-assets',   icon: Landmark,         label: 'Aset Tetap',         labelEn: 'Fixed Assets' },
   { to: '/budget',         icon: PiggyBank,        label: 'Anggaran',           labelEn: 'Budget' },
@@ -94,7 +94,7 @@ export function Sidebar() {
 
       {/* Nav items */}
       <nav style={{ flex: 1, padding: '12px 8px', display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {NAV.map(({ to, icon: Icon, label, labelEn }) => (
+        {NAV.map(({ to, icon: Icon, label, labelEn, beta }) => (
           <NavLink
             key={to}
             to={to}
@@ -118,8 +118,14 @@ export function Sidebar() {
               <>
                 <Icon size={17} strokeWidth={isActive ? 2.2 : 1.8} />
                 {!sidebarCollapsed && (
-                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
                     {t(label, labelEn)}
+                  </span>
+                )}
+                {!sidebarCollapsed && beta && (
+                  <span title={t('Modul beta: alat bantu, periksa hasilnya sebelum melapor', 'Beta module: an aid, check the results before filing')}
+                    style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: '0.04em', padding: '1px 5px', borderRadius: 4, background: 'var(--pending-bg)', color: 'var(--pending)', border: '1px solid var(--pending)' }}>
+                    BETA
                   </span>
                 )}
               </>

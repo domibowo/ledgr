@@ -5,6 +5,7 @@ import { useTranslation } from '../../lib/i18n'
 import { WithholdingTab } from './WithholdingTab'
 import { CatalogTab } from './CatalogTab'
 import { SptUnifikasiTab } from './SptUnifikasiTab'
+import { BetaNotice } from '../../components/BetaNotice'
 
 type Tab = 'withheld' | 'received' | 'spt' | 'catalog'
 
@@ -35,6 +36,7 @@ export function Tax() {
         <p style={{ color: 'var(--text-hint)', fontSize: 13 }}>{t('Pilih perusahaan terlebih dahulu.', 'Select a company first.')}</p>
       ) : (
         <>
+          <BetaNotice scope="tax" />
           <div style={{ display: 'inline-flex', gap: 4, alignSelf: 'flex-start', background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 8, padding: 4 }}>
             {tabs.map(x => (
               <button key={x.key} type="button" onClick={() => setTab(x.key)} style={{ padding: '6px 16px', borderRadius: 6, border: 'none', fontSize: 13, fontWeight: 600, cursor: 'pointer', background: tab === x.key ? 'var(--brand)' : 'transparent', color: tab === x.key ? '#fff' : 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
