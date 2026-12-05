@@ -1,11 +1,20 @@
 import type { RawRow, MappedRow } from './index'
 import type { JournalField } from './ColumnMapper'
 import { normalizeImportDate } from './importDate'
+import { parseAmountToken } from '../../../electron/amount'
 
+/**
+ * An amount cell as a number. A real number is used as is; text goes through the same reader as the PDF
+ * documents ("Rp 1.250.000,50", "1,250,000.50", "1.250" -> 1250), and an amount in brackets is negative, as
+ * accountants write it. Reading "1.500.000" as 1.5 would shrink an import a thousand-fold and still balance.
+ */
 export function toNum(v: string | number | null | undefined): number {
   if (v === null || v === undefined || v === '') return 0
-  const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/[^0-9.-]/g, ''))
-  return isNaN(n) ? 0 : n
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0
+  const text = v.trim()
+  const n = parseAmountToken(text)
+  if (n === null) return 0
+  return /^\(.*\)$/.test(text) ? -Math.abs(n) : n
 }
 
 // `raw[header]` is `undefined` (not `null`) whenever a field is left unmapped

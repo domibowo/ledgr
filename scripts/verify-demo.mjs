@@ -510,6 +510,36 @@ app.whenReady().then(async () => {
     electron.dialog.showSaveDialog = async () => ({ canceled: true })
     check('pdf: cancelling the save dialog is a clean no-op', (await call('reports:export', C, 'PPN', 'November 2026', 11, 2026, 'pdf')).ok === false)
   }
+
+  // ── Excel import: the bulk insert behind it (journal:bulk-insert) ───────────
+  {
+    const accs = await call('accounts:list', C)
+    const id = (code) => accs.find(a => a.code === code).id
+    const now = new Date().toISOString()
+    const entry = (n, date) => ({ id: `imp-${n}`, company_id: C, period_id: null, entry_number: `IMP-UJI-${n}`, date, description: `Impor uji ${n}`, reference: undefined, entry_type: 'IMPORT', is_posted: 1, created_at: now, updated_at: now })
+    const line = (e, i, accountId, type, amount) => ({ id: `${e}-l${i}`, entry_id: e, account_id: accountId, type, amount, sort_order: i, party_id: null, due_date: null })
+    const count = (sql, ...p) => one(sql, ...p).c
+    const entriesNow = () => count(`SELECT COUNT(*) c FROM journal_entries WHERE company_id = ? AND entry_number LIKE 'IMP-UJI-%'`, C)
+    const good = [entry(1, '2026-11-12'), entry(2, '2026-11-13')]
+    const goodLines = [line('imp-1', 0, id('5-2400'), 'DEBIT', 1_500_000), line('imp-1', 1, id('1-1210'), 'CREDIT', 1_500_000), line('imp-2', 0, id('5-2400'), 'DEBIT', 250_000.5), line('imp-2', 1, id('1-1210'), 'CREDIT', 250_000.5)]
+
+    check('import: a batch that points at an account that does not exist is refused whole, and nothing is saved', /tidak ada di perusahaan ini/.test(await fails(() => call('journal:bulk-insert', [...good, entry(9, '2026-11-14')], [...goodLines, line('imp-9', 0, 'bukan-akun-nyata', 'DEBIT', 5), line('imp-9', 1, id('1-1210'), 'CREDIT', 5)])) ?? '') && await entriesNow() === 0)
+    check('import: an unbalanced entry cancels the whole batch, valid entries included', /tidak seimbang/.test(await fails(() => call('journal:bulk-insert', good, [...goodLines.slice(0, 3)])) ?? '') && await entriesNow() === 0)
+    check('import: an entry dated in a closed period cancels the whole batch', /periode yang sudah ditutup/.test(await fails(() => call('journal:bulk-insert', [...good, entry(3, '2026-03-05')], [...goodLines, line('imp-3', 0, id('5-2400'), 'DEBIT', 5), line('imp-3', 1, id('1-1210'), 'CREDIT', 5)])) ?? '') && await entriesNow() === 0)
+
+    // A header or inactive account is refused too (flag one temporarily through a second connection).
+    const wdb = new Database(path.join(user, 'data', 'ledgr.db'))
+    try {
+      wdb.prepare('UPDATE accounts SET is_active = 0 WHERE id = ?').run(id('5-2400'))
+      check('import: an inactive account is refused', /non-aktif/.test(await fails(() => call('journal:bulk-insert', good, goodLines)) ?? '') && await entriesNow() === 0)
+    } finally { wdb.prepare('UPDATE accounts SET is_active = 1 WHERE id = ?').run(id('5-2400')); wdb.close() }
+
+    const res = await call('journal:bulk-insert', good, goodLines)
+    check('import: a valid batch is saved, posted, balanced, with exact decimals and one audit entry each', res.ok && await entriesNow() === 2 && all(`SELECT je.is_posted, je.entry_type, (SELECT COUNT(*) FROM audit_log al WHERE al.entity_id = je.id AND al.action = 'CREATE') a, (SELECT SUM(CASE jl.type WHEN 'DEBIT' THEN jl.amount ELSE -jl.amount END) FROM journal_lines jl WHERE jl.entry_id = je.id) bal FROM journal_entries je WHERE je.company_id = ? AND je.entry_number LIKE 'IMP-UJI-%'`, C).every(r => r.is_posted === 1 && r.entry_type === 'IMPORT' && r.a === 1 && r.bal === 0) && count(`SELECT COUNT(*) c FROM journal_lines WHERE id = 'imp-2-l0' AND amount = 250000.5`) === 1)
+    await call('journal:bulk-insert', good, goodLines)
+    check('import: importing the same batch again adds no duplicate entries, lines or audit rows', await entriesNow() === 2 && count(`SELECT COUNT(*) c FROM journal_lines WHERE entry_id IN ('imp-1','imp-2')`) === 4 && count(`SELECT COUNT(*) c FROM audit_log WHERE entity_id IN ('imp-1','imp-2') AND action = 'CREATE'`) === 2)
+    check('import: no orphan lines and foreign keys intact afterwards', count(`SELECT COUNT(*) c FROM journal_lines jl WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = jl.account_id) OR NOT EXISTS (SELECT 1 FROM journal_entries e WHERE e.id = jl.entry_id)`) === 0 && db.pragma('foreign_key_check').length === 0)
+  }
   db.close()
 
   // ── deleting the demo company removes it all and nothing else ─────────

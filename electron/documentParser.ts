@@ -9,6 +9,7 @@
 // and edit before anything is saved.
 
 import { addDays } from './subledger'
+import { parseAmountToken } from './amount'
 
 export type DocumentKind = 'faktur_pajak' | 'invoice' | 'receipt' | 'unknown'
 
@@ -39,42 +40,8 @@ export interface ParsedDocument {
 
 // ── Numbers ────────────────────────────────────────────────────────────────
 
-// Handles Indonesian ("1.250.000,50"), English ("1,250,000.50") and plain ("1250000").
-// A lone separator followed by exactly 3 digits is read as a thousands separator
-// ("1.250" → 1250), which is the Indonesian convention.
-export function parseAmountToken(raw: string): number | null {
-  let s = raw.replace(/[^\d.,-]/g, '')
-  if (!s) return null
-  const neg = s.startsWith('-')
-  s = s.replace(/-/g, '')
-  if (!/\d/.test(s)) return null
-
-  const lastDot = s.lastIndexOf('.')
-  const lastComma = s.lastIndexOf(',')
-  let intPart = s
-  let frac = ''
-
-  if (lastDot >= 0 && lastComma >= 0) {
-    const decIdx = Math.max(lastDot, lastComma)
-    intPart = s.slice(0, decIdx)
-    frac = s.slice(decIdx + 1)
-  } else if (lastDot >= 0 || lastComma >= 0) {
-    const sep = lastDot >= 0 ? '.' : ','
-    const parts = s.split(sep)
-    const last = parts[parts.length - 1]
-    if (parts.length > 2 || last.length === 3) {
-      intPart = parts.join('')
-    } else {
-      intPart = parts[0]
-      frac = last
-    }
-  }
-
-  intPart = intPart.replace(/[.,]/g, '')
-  const n = Number(intPart + (frac ? `.${frac}` : ''))
-  if (!Number.isFinite(n)) return null
-  return neg ? -n : n
-}
+// Amounts are read by ./amount (Indonesian, English and plain formats); re-exported for callers and tests.
+export { parseAmountToken }
 
 // Amounts found on a line, left to right. Percentages are skipped, and a bare
 // integer below 1000 (quantities, line numbers) is ignored — real money in these

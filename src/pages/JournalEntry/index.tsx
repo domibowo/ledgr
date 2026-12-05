@@ -76,7 +76,7 @@ export function JournalEntry() {
         })))
         journalDb.bulk(entriesToSeed, linesToSeed).then(() =>
           journalDb.list(activeCompanyId).then(setEntries)
-        )
+        ).catch(() => setEntries([])) // the sample accounts may not exist in this company: then there is nothing to seed
       }
       setLoading(false)
     })

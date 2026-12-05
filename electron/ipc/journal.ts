@@ -287,6 +287,19 @@ export function registerJournalHandlers() {
     // Party / due date are validated exactly like a manual entry (company, control account);
     // lines without a party show up under "Tanpa pihak" in the aging report.
     const companyOfEntry = new Map(entries.map(e => [String(e.id), String(e.company_id)]))
+
+    // Foreign keys are switched off for the bulk insert below, so nothing else would notice a line pointing at an
+    // account that does not exist (or belongs to another company): it would be saved as an orphan that no report
+    // can place. Refuse the whole batch instead.
+    const accountState = db().prepare('SELECT is_header, is_active FROM accounts WHERE id = ? AND company_id = ?')
+    const badAccounts = new Set<string>()
+    for (const l of lines) {
+      const a = accountState.get(String(l.account_id ?? ''), companyOfEntry.get(String(l.entry_id)) ?? '') as { is_header: number; is_active: number } | undefined
+      if (!a || a.is_header === 1 || a.is_active === 0) badAccounts.add(String(l.account_id ?? '(kosong)'))
+    }
+    if (badAccounts.size > 0) {
+      throw new Error(`${badAccounts.size} akun pada baris jurnal tidak ada di perusahaan ini, non-aktif, atau akun header, import dibatalkan: ${[...badAccounts].slice(0, 5).join(', ')}${badAccounts.size > 5 ? ', …' : ''}`)
+    }
     const byCompany = new Map<string, Record<string, unknown>[]>()
     for (const l of lines) {
       const c = companyOfEntry.get(String(l.entry_id)) ?? ''
@@ -310,7 +323,7 @@ export function registerJournalHandlers() {
       // the audit trail below only logs real creations.
       const created: Record<string, unknown>[] = []
       for (const e of entries) {
-        const info = eStmt.run({ ...e, created_at: now, updated_at: now })
+        const info = eStmt.run({ period_id: null, reference: null, ...e, created_at: now, updated_at: now })
         if (info.changes > 0) created.push(e)
       }
 
@@ -318,7 +331,9 @@ export function registerJournalHandlers() {
         INSERT OR IGNORE INTO journal_lines (id, entry_id, account_id, type, amount, description, sort_order, party_id, due_date)
         VALUES (@id, @entry_id, @account_id, @type, @amount, @description, @sort_order, @party_id, @due_date)
       `)
-      for (const l of resolvedLines) lStmt.run(l)
+      // The statements use named parameters, which throw when a key is absent: callers (the Excel import) leave
+      // the optional ones out, so they default to null here.
+      for (const l of resolvedLines) lStmt.run({ description: null, ...l })
 
       for (const e of created) {
         logAudit(db(), {

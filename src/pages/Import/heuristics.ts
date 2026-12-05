@@ -20,14 +20,21 @@ function norm(v: unknown): string {
 }
 
 // Score how likely a cell value matches a field.
-// Returns: 2 = phrase match, 1 = keyword match, 0 = no match
-function matchScore(cell: string, keywords: string[][]): number {
+// Returns: 2 = the most specific phrase, 1 = any other keyword (however many tiers a field has), 0 = no match.
+// (A field with three tiers used to score its plain keyword 0, so a bare "Tanggal" or "Keterangan" header —
+// the commonest ones — was never recognised.)
+export function matchScore(cell: string, keywords: string[][]): number {
+  return matchInfo(cell, keywords).score
+}
+
+/** The score plus how long the matched keyword was: "no. akun" says more about a column than "no." does. */
+export function matchInfo(cell: string, keywords: string[][]): { score: number; len: number } {
   for (let tier = 0; tier < keywords.length; tier++) {
-    for (const kw of keywords[tier]) {
-      if (cell.includes(kw)) return 2 - tier  // tier 0 → 2, tier 1 → 1
-    }
+    let len = 0
+    for (const kw of keywords[tier]) if (cell.includes(kw)) len = Math.max(len, kw.length)
+    if (len > 0) return { score: tier === 0 ? 2 : 1, len }
   }
-  return 0
+  return { score: 0, len: 0 }
 }
 
 // Score a row for "looks like a header row".
@@ -106,35 +113,26 @@ export function detectMapping(ws: XLSX.WorkSheet): DetectionResult {
   const mapping: Record<JournalField, string>     = {} as Record<JournalField, string>
   const confidence: Record<JournalField, FieldConfidence> = {} as Record<JournalField, FieldConfidence>
 
-  // Track which headers have already been claimed to avoid double-mapping
-  const claimed = new Set<string>()
-
-  for (const field of Object.keys(FIELD_KEYWORDS) as JournalField[]) {
-    const keywords = FIELD_KEYWORDS[field]
-    let bestMatch  = ''
-    let bestScore  = 0
-
+  // Every (field, header) pair that matches, best first: a stronger phrase beats a weaker keyword, then the longer
+  // keyword wins ("No. Akun" belongs to the account code, not to the journal number just because both contain
+  // "no."), then the order of the fields. Each field takes one header and each header goes to one field.
+  const fields = Object.keys(FIELD_KEYWORDS) as JournalField[]
+  const candidates: { field: JournalField; cell: string; score: number; len: number }[] = []
+  for (const field of fields) {
     for (const cell of normCells) {
-      if (claimed.has(cell)) continue
-      const s = matchScore(cell, keywords)
-      if (s > bestScore) {
-        bestScore = s
-        bestMatch = cell
-      }
+      const m = matchInfo(cell, FIELD_KEYWORDS[field])
+      if (m.score > 0) candidates.push({ field, cell, ...m })
     }
+  }
+  candidates.sort((a, b) => b.score - a.score || b.len - a.len || fields.indexOf(a.field) - fields.indexOf(b.field))
 
-    if (bestScore >= 2) {
-      mapping[field]    = normToOriginal[bestMatch] ?? bestMatch
-      confidence[field] = 'auto'
-      claimed.add(bestMatch)
-    } else if (bestScore === 1) {
-      mapping[field]    = normToOriginal[bestMatch] ?? bestMatch
-      confidence[field] = 'partial'
-      claimed.add(bestMatch)
-    } else {
-      mapping[field]    = ''
-      confidence[field] = 'none'
-    }
+  const claimed = new Set<string>()
+  for (const field of fields) { mapping[field] = ''; confidence[field] = 'none' }
+  for (const c of candidates) {
+    if (mapping[c.field] || claimed.has(c.cell)) continue
+    mapping[c.field] = normToOriginal[c.cell] ?? c.cell
+    confidence[c.field] = c.score >= 2 ? 'auto' : 'partial'
+    claimed.add(c.cell)
   }
 
   // Suggest a jumlah column when neither debit nor credit were auto-detected

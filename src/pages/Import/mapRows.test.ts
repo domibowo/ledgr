@@ -12,6 +12,21 @@ describe('toNum / toStr', () => {
     expect(toNum(null)).toBe(0)
     expect(toNum('')).toBe(0)
   })
+  it('reads Indonesian and English separators instead of shrinking "1.500.000" to 1,5', () => {
+    const cases: [string, number][] = [
+      ['1.500.000', 1_500_000], ['Rp 1.500.000', 1_500_000], ['Rp. 1.500.000,50', 1_500_000.5], ['1.500.000,00', 1_500_000],
+      ['1,500,000', 1_500_000], ['1,500,000.50', 1_500_000.5], ['1500000', 1_500_000], ['1.500', 1500], ['1,5', 1.5], ['12.50', 12.5],
+      ['1.234,5', 1234.5], ['0,5', 0.5], ['0.500', 0.5], ['-1.250.000', -1_250_000], [' 2.000 ', 2000],
+    ]
+    for (const [text, expected] of cases) expect(toNum(text), text).toBe(expected)
+  })
+  it('an amount in brackets is negative, and real numbers are used as they are', () => {
+    expect(toNum('(1.500.000)')).toBe(-1_500_000)
+    expect(toNum('(250,50)')).toBe(-250.5)
+    expect(toNum(1500000)).toBe(1_500_000)
+    expect(toNum(-0.25)).toBe(-0.25)
+    expect(toNum(Number.NaN)).toBe(0)
+  })
   it('trims strings and tolerates null', () => {
     expect(toStr('  a ')).toBe('a')
     expect(toStr(null)).toBe('')
