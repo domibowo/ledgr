@@ -20,6 +20,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "electron", "web", "functions"],
+  "include": ["src", "electron", "web"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

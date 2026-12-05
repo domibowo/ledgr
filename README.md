@@ -62,12 +62,6 @@ variable `NODE_VERSION=22`; or from your machine `yarn build:web && npx wrangler
 included (`--ignore-scripts` skips the Electron rebuild, which the web build does not need). Check the host's terms
 for non-commercial plans before using it for real business data.
 
-**Password gate (optional, Cloudflare Pages).** `functions/_middleware.ts` puts HTTP Basic Auth (the browser's own login popup) in
-front of every file, so the app is not even sent to someone without the password. Under Pages → Settings → Variables and Secrets set
-`AUTH_USER` and `AUTH_PASS` (make the password a *secret*). The credentials are checked on the server and are never in the bundle.
-If the variables are missing the site answers 503 instead of opening up. This only controls who can open the app; each person's
-data still lives in their own browser. It is a Pages feature: the Workers-assets setup above and Vercel do not run it.
-
 How it works: `web/shim/` holds browser stand-ins for `electron`, `better-sqlite3` (same API, same binding rules and
 error messages), `fs` (in memory; saving a file becomes a download), `path`, `crypto` and `os`. `vite.web.config.ts` aliases them
 in, so `electron/ipc/*` compiles unchanged for both editions. `web/bridge.ts` exposes the same `window.db` the preload script does.
