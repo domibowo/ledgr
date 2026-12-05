@@ -12,9 +12,20 @@
     "owner": "domibowo",
     "repo": "ledgr"
   },
+  // The native module (better-sqlite3) is rebuilt for Electron by `postinstall` (electron-rebuild). electron-builder's
+  // own rebuild would also try to compile pdfjs-dist's optional `canvas`, which is unused here and fails to build.
+  "npmRebuild": false,
+  // Native modules cannot run from inside an asar archive; keep better-sqlite3 outside it.
+  "asarUnpack": [
+    "**/node_modules/better-sqlite3/**"
+  ],
   "files": [
     "dist",
     "dist-electron",
+    "!dist-electron/{vite.config.js,*.tsbuildinfo}",
+    // pdfjs-dist only uses `canvas` when it renders pages; the app only extracts text, so leave it (and its
+    // native binary) out of the package.
+    "!node_modules/canvas/**",
     // pdfjs-dist ships several builds + browser viewer assets (~35MB); the main process
     // only loads legacy/build/pdf.js and pdf.worker.js for local text extraction.
     "!node_modules/pdfjs-dist/{build,web,types,image_decoders,cmaps,standard_fonts}/**",

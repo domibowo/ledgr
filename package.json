@@ -2,6 +2,8 @@
   "name": "ledgr",
   "private": true,
   "version": "1.0.0",
+  "description": "Ledgr — aplikasi akuntansi desktop untuk usaha kecil Indonesia (jurnal, laporan, pajak PPh, penggajian), data tersimpan lokal.",
+  "packageManager": "yarn@1.22.22",
   "type": "module",
   "scripts": {
     "postinstall": "electron-rebuild -f -o better-sqlite3",
