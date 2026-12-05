@@ -4,11 +4,24 @@ import electron from 'vite-plugin-electron/simple'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+// What the packaged app's page may load: only its own files. Everything the renderer needs is bundled, and all
+// data access goes through the preload bridge, so nothing needs the network. Production builds only: the dev
+// server needs inline scripts and a websocket for hot reload.
+const CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+  "font-src 'self' data:", "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-src 'none'",
+].join('; ')
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
     tailwindcss(),
     react(),
+    {
+      name: 'ledgr-csp',
+      apply: 'build',
+      transformIndexHtml: { order: 'post', handler: html => html.replace('<head>', `<head>\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`) },
+    },
     electron({
       main: {
         entry: 'electron/main.ts',

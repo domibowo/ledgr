@@ -2,6 +2,8 @@ import Database from 'better-sqlite3'
 import { app } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
+import { backupBeforeMigration } from './dbBackup'
+import { log } from './log'
 
 let _db: Database.Database | null = null
 
@@ -559,6 +561,19 @@ function migrate(db: Database.Database) {
       `,
     },
   ]
+
+  // An existing database that is about to change structure gets a copy first (a new database has nothing to lose).
+  const pending = steps.filter(s => !ran.has(s.name))
+  if (pending.length > 0 && ran.size > 0) {
+    try {
+      db.pragma('wal_checkpoint(TRUNCATE)')
+      const copy = backupBeforeMigration(getDbPath(), pending[0].name)
+      log('info', `database backed up before ${pending.length} migration(s) (${pending.map(s => s.name).join(', ')}): ${copy}`)
+    } catch (err) {
+      // best effort, like the restore flow's safety copy: the upgrade is not blocked by a failed copy
+      log('warn', 'could not back up the database before migrating', err)
+    }
+  }
 
   const insertMigration = db.prepare('INSERT INTO migrations (name) VALUES (?)')
 

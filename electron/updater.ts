@@ -88,7 +88,15 @@ export function registerUpdateHandlers(win: BrowserWindow) {
 
   ipcMain.handle('update:check', () => runCheck())
   ipcMain.handle('update:install', () => autoUpdater.quitAndInstall())
-  ipcMain.handle('update:open-release-page', (_e, url: string) => shell.openExternal(url))
+  // Only the project's own release pages: the URL comes from the renderer, so it is checked here.
+  ipcMain.handle('update:open-release-page', (_e, url: string) => {
+    let parsed: URL
+    try { parsed = new URL(String(url)) } catch { throw new Error('Alamat rilis tidak valid.') }
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'github.com' || !parsed.pathname.startsWith(`/${GITHUB_REPO}/`)) {
+      throw new Error('Alamat ini bukan halaman rilis Ledgr.')
+    }
+    return shell.openExternal(parsed.toString())
+  })
   ipcMain.handle('app:get-version', () => app.getVersion())
   ipcMain.handle('app:is-packaged', () => app.isPackaged)
 
