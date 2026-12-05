@@ -6,7 +6,7 @@ import { useCompanyStore } from '../../store/company.store'
 import { useQuery, isElectron } from '../../lib/useDb'
 import { useTranslation } from '../../lib/i18n'
 import { dashboardDb } from '../../lib/db'
-import { MOCK_DASHBOARD_SUMMARY, MOCK_DASHBOARD_CHART, MOCK_DASHBOARD_RECENT } from './data/mockDashboardData'
+import type { DashboardRecentEntry } from '../../lib/db'
 import { InfoTip } from '../../components/InfoTip'
 
 export type DateRange = 'month' | 'quarter' | 'year'
@@ -29,15 +29,15 @@ export function Dashboard() {
   const connected = isElectron && !!activeCompanyId
 
   const { data: summary } = useQuery(
-    () => connected ? dashboardDb.getSummary(activeCompanyId!, range) : Promise.resolve(MOCK_DASHBOARD_SUMMARY[range]),
+    () => connected ? dashboardDb.getSummary(activeCompanyId!, range) : Promise.resolve(ZERO_SUMMARY),
     [connected, activeCompanyId, range]
   )
   const { data: chart } = useQuery(
-    () => connected ? dashboardDb.getChart(activeCompanyId!, range) : Promise.resolve(MOCK_DASHBOARD_CHART[range]),
+    () => connected ? dashboardDb.getChart(activeCompanyId!, range) : Promise.resolve([]),
     [connected, activeCompanyId, range]
   )
   const { data: recent } = useQuery(
-    () => connected ? dashboardDb.getRecent(activeCompanyId!, 5) : Promise.resolve(MOCK_DASHBOARD_RECENT),
+    () => connected ? dashboardDb.getRecent(activeCompanyId!, 5) : Promise.resolve<DashboardRecentEntry[]>([]),
     [connected, activeCompanyId]
   )
 
@@ -77,9 +77,7 @@ export function Dashboard() {
           background: 'var(--pending-bg)', border: '1px solid var(--pending)', borderRadius: 8,
           padding: '10px 14px', fontSize: 12.5, color: 'var(--pending)',
         }}>
-          {isElectron
-            ? t('Belum ada perusahaan aktif — data contoh ditampilkan. Pilih perusahaan untuk melihat data sebenarnya.', 'No active company yet — sample data is shown. Select a company to see real data.')
-            : t('Data contoh — jalankan aplikasi di Electron untuk melihat data sebenarnya.', 'Sample data — run the app in Electron to see real data.')}
+          {t('Belum ada perusahaan aktif. Buat atau pilih perusahaan di menu Perusahaan untuk mulai mencatat.', 'No active company yet. Create or select one under Companies to start recording.')}
         </div>
       )}
 

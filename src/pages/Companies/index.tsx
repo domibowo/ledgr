@@ -3,8 +3,7 @@ import { PlusCircle, Pencil, CheckCircle2, Building2, Mail, Phone, MapPin, Searc
 import type { Company } from '../../types/company.types'
 import { useCompanyStore } from '../../store/company.store'
 import { companyDb } from '../../lib/db'
-import { isElectron, isPackagedBuild } from '../../lib/useDb'
-import { MOCK_COMPANIES } from './data/mockCompanies'
+import { isElectron } from '../../lib/useDb'
 import { CompanyFormModal } from './CompanyFormModal'
 import { useTranslation } from '../../lib/i18n'
 import { InfoTip } from '../../components/InfoTip'
@@ -15,23 +14,13 @@ export function Companies() {
   const [modal, setModal] = useState<{ open: boolean; company?: Company }>({ open: false })
 
   useEffect(() => {
-    if (isElectron) {
-      companyDb.list().then(async rows => {
-        if (rows.length > 0) {
-          setCompanies(rows)
-          if (!activeCompanyId) setActive(rows[0].id)
-        } else if (companies.length === 0 && !(await isPackagedBuild())) {
-          // seed mock data into DB on first run — dev builds only, never a real install
-          Promise.all(MOCK_COMPANIES.map(c => companyDb.upsert(c))).then(() => {
-            setCompanies(MOCK_COMPANIES)
-            setActive(MOCK_COMPANIES[0].id)
-          })
-        }
-      })
-    } else if (companies.length === 0) {
-      setCompanies(MOCK_COMPANIES)
-      setActive(MOCK_COMPANIES[0].id)
-    }
+    if (!isElectron) return
+    // SQLite is authoritative: a fresh install has no companies and stays empty until the user adds one.
+    companyDb.list().then(rows => {
+      setCompanies(rows)
+      if (rows.length > 0 && (!activeCompanyId || !rows.some(r => r.id === activeCompanyId))) setActive(rows[0].id)
+      else if (rows.length === 0 && activeCompanyId) setActive(null)
+    })
   }, [])
 
   async function handleSave(company: Company) {
@@ -41,6 +30,8 @@ export function Companies() {
       const next = [...companies]; next[idx] = company; setCompanies(next)
     } else {
       setCompanies([...companies, company])
+      // The first company of a fresh install becomes the active one right away.
+      if (!activeCompanyId) setActive(company.id)
     }
     setModal({ open: false })
   }

@@ -6,7 +6,7 @@ interface CompanyState {
   companies: Company[]
   activeCompanyId: string | null
   setCompanies: (companies: Company[]) => void
-  setActive: (id: string) => void
+  setActive: (id: string | null) => void
   activeCompany: () => Company | null
 }
 

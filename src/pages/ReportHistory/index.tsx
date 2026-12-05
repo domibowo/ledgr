@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react'
 import { FileSpreadsheet, Mail, Download } from 'lucide-react'
-import { MOCK_REPORT_HISTORY } from '../Reports/data/mockReportData'
 import { reportDb } from '../../lib/db'
 import type { ReportHistoryRow } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
@@ -51,11 +50,9 @@ export function ReportHistory() {
 
   useEffect(() => {
     if (isElectron && activeCompanyId) {
-      reportDb.listHistory(activeCompanyId).then(rows => {
-        setHistory(rows.length > 0 ? rows : MOCK_REPORT_HISTORY as unknown as ReportHistoryRow[])
-      })
+      reportDb.listHistory(activeCompanyId).then(setHistory)
     } else {
-      setHistory(MOCK_REPORT_HISTORY as unknown as ReportHistoryRow[])
+      setHistory([])
     }
   }, [activeCompanyId])
 
@@ -152,6 +149,15 @@ export function ReportHistory() {
                   </tr>
                 )
               })}
+              {history.length === 0 && (
+                <tr>
+                  <td colSpan={6} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40 }}>
+                    {activeCompanyId
+                      ? t('Belum ada laporan yang diekspor.', 'No reports exported yet.')
+                      : t('Belum ada perusahaan aktif.', 'No active company.')}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

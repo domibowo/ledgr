@@ -69,7 +69,6 @@ export class BrowserWindow {
       return Buffer.from(PRINT_MARKER + this.html, 'utf8')
     },
   }
-  // eslint-disable-next-line @typescript-eslint/no-useless-constructor
   constructor() { /* never shown */ }
   async loadFile(file: string) {
     this.html = readFileSync(file, 'utf8')

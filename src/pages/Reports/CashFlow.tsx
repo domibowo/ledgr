@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ReportShell, sectionHeaderStyle, lineStyle, subtotalStyle, grandTotalStyle } from './ReportShell'
-import { MOCK_CASH_FLOW } from './data/mockReportData'
+import { EMPTY_CASH_FLOW } from './data/emptyReportData'
 import { formatIDR } from '../../utils/currency'
 import { reportDb, type CashFlowData } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
@@ -17,14 +17,14 @@ function amtColor(n: number) {
 }
 
 export function CashFlow({ period, month, year, companyId }: Props) {
-  const [d, setD] = useState<CashFlowData>(MOCK_CASH_FLOW)
+  const [d, setD] = useState<CashFlowData>(EMPTY_CASH_FLOW)
   const { t } = useTranslation()
 
   useEffect(() => {
     if (isElectron && companyId) {
       reportDb.getCashFlow(companyId, month, year).then(setD)
     } else {
-      setD(MOCK_CASH_FLOW)
+      setD(EMPTY_CASH_FLOW)
     }
   }, [companyId, month, year])
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ReportShell, sectionHeaderStyle, lineStyle, subtotalStyle, grandTotalStyle } from './ReportShell'
-import { MOCK_PROFIT_LOSS } from './data/mockReportData'
+import { EMPTY_PROFIT_LOSS } from './data/emptyReportData'
 import { formatIDR } from '../../utils/currency'
 import { reportDb, type ProfitLossData } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
@@ -9,14 +9,14 @@ import { useTranslation } from '../../lib/i18n'
 type Props = { period: string; month: number; year: number; companyId?: string | null }
 
 export function ProfitLoss({ period, month, year, companyId }: Props) {
-  const [d, setD] = useState<ProfitLossData>(MOCK_PROFIT_LOSS)
+  const [d, setD] = useState<ProfitLossData>(EMPTY_PROFIT_LOSS)
   const { t } = useTranslation()
 
   useEffect(() => {
     if (isElectron && companyId) {
       reportDb.getProfitLoss(companyId, month, year).then(setD)
     } else {
-      setD(MOCK_PROFIT_LOSS)
+      setD(EMPTY_PROFIT_LOSS)
     }
   }, [companyId, month, year])
 
@@ -69,7 +69,7 @@ export function ProfitLoss({ period, month, year, companyId }: Props) {
           <span style={{ fontSize: 12 }}>{t('Estimasi PPh Badan', 'Estimated Corporate Income Tax')} — {d.pph.label}</span>
           <span style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--expense)' }}>{formatIDR(d.pph.amount)}</span>
         </div>
-      ) : (
+      ) : companyId && (
         <div style={{ ...lineStyle, color: 'var(--pending)' }}>
           <span style={{ fontSize: 11.5 }}>{t('⚠ Skema PPh Badan belum diatur — atur di menu Perusahaan agar estimasi pajak tampil', '⚠ Corporate income tax scheme not set yet — set this up in the Company menu so the tax estimate appears')}</span>
         </div>

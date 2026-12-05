@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ReportShell } from './ReportShell'
-import { MOCK_AGING } from './data/mockReportData'
 import { formatIDR } from '../../utils/currency'
 import { formatDate, lastDayOfMonth } from '../../utils/date'
 import { reportDb, subledgerDb, type AgingBucket, type AgingResult } from '../../lib/db'
@@ -27,20 +26,6 @@ function ageBadge(days: number, t: (id: string, en: string) => string) {
   return { label, color: 'var(--expense)', bg: 'var(--expense-bg)' }
 }
 
-// Shown only outside the desktop app, where there is no database to read.
-const MOCK_AS_RESULT: AgingResult = (() => {
-  const d = MOCK_AGING
-  const rows = d.receivables.map((r, i) => ({
-    kind: 'invoice' as const, lineId: String(i), partyId: null, party: r.customer, entryNumber: r.invoice,
-    reference: r.invoice, date: r.date, dueDate: r.due, daysPastDue: r.daysOverdue, amount: r.amount, open: r.amount,
-    buckets: { current: r.current, d1_30: r.d1_30, d31_60: r.d31_60, d61_90: r.d61_90, d90plus: r.d90plus }, unapplied: 0,
-  }))
-  return {
-    kind: 'AR', asOf: '', rows, ledgerBalance: d.grandTotal, difference: 0, controlAccounts: 1,
-    totals: { current: d.totalCurrent, d1_30: d.totalD1_30, d31_60: d.totalD31_60, d61_90: d.totalD61_90, d90plus: d.totalD90Plus, unapplied: 0, total: d.grandTotal },
-  }
-})()
-
 export function AgingReport({ period, month, year, companyId, kind }: Props) {
   const { t } = useTranslation()
   const live = isElectron && !!companyId
@@ -59,7 +44,7 @@ export function AgingReport({ period, month, year, companyId, kind }: Props) {
     return () => { stale = true }
   }, [live, companyId, kind, asOf])
 
-  const d = live ? data : (isAr ? MOCK_AS_RESULT : null)
+  const d = live ? data : null
   const unassigned = d ? d.rows.filter(r => r.party === null).length : 0
 
   const thStyle: React.CSSProperties = {
@@ -83,11 +68,6 @@ export function AgingReport({ period, month, year, companyId, kind }: Props) {
       onExport={live ? () => reportDb.exportReport(companyId!, isAr ? 'AGING' : 'AGING_AP', period, month, year) : undefined}
       onExportPdf={live ? () => reportDb.exportReport(companyId!, isAr ? 'AGING' : 'AGING_AP', period, month, year, 'pdf') : undefined}
     >
-      {!live && (
-        <div style={banner('var(--pending)', 'var(--pending-bg)')}>
-          {t('Data contoh — buka di aplikasi desktop untuk melihat data perusahaan Anda.', 'Sample data — open the desktop app to see your company’s data.')}
-        </div>
-      )}
       {live && error && <div role="alert" style={banner('var(--expense)', 'var(--expense-bg)')}>{error}</div>}
       {live && d && d.controlAccounts === 0 && (
         <div style={banner('var(--pending)', 'var(--pending-bg)')}>
@@ -113,7 +93,7 @@ export function AgingReport({ period, month, year, companyId, kind }: Props) {
       )}
 
       {live && !d && !error && <p style={{ padding: 20, margin: 0, color: 'var(--text-hint)', fontSize: 13 }}>{t('Memuat data…', 'Loading data…')}</p>}
-      {!d && !live && <p style={{ padding: 20, margin: 0, color: 'var(--text-hint)', fontSize: 13 }}>{t('Tersedia di aplikasi desktop.', 'Available in the desktop app.')}</p>}
+      {!d && !live && <p style={{ padding: 20, margin: 0, color: 'var(--text-hint)', fontSize: 13 }}>{t('Belum ada perusahaan aktif.', 'No active company.')}</p>}
 
       {d && d.rows.length === 0 && d.controlAccounts > 0 && (
         <p style={{ padding: 20, margin: 0, color: 'var(--text-hint)', fontSize: 13 }}>

@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react'
+import { Fragment, useState, useEffect } from 'react'
 import { PlusCircle, Pencil, Search } from 'lucide-react'
 import type { Account, AccountType } from '../../types/account.types'
-import { MOCK_ACCOUNTS } from '../JournalEntry/data/mockAccounts'
+import { standardAccounts } from './standardAccounts'
 import { AccountFormModal } from './AccountFormModal'
 import { accountDb } from '../../lib/db'
-import { isElectron, isPackagedBuild } from '../../lib/useDb'
+import { isElectron } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
 import { useTranslation } from '../../lib/i18n'
 
@@ -21,24 +21,20 @@ const TYPE_ORDER: AccountType[] = ['ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EX
 export function ChartOfAccounts() {
   const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
-  const [accounts, setAccounts] = useState<Account[]>(MOCK_ACCOUNTS)
+  const [accounts, setAccounts] = useState<Account[]>([])
   const [search,   setSearch]   = useState('')
   const [modal,    setModal]    = useState<{ open: boolean; account?: Account }>({ open: false })
 
   useEffect(() => {
-    if (!isElectron || !activeCompanyId) return
-    accountDb.list(activeCompanyId).then(async rows => {
-      if (rows.length > 0) {
-        setAccounts(rows)
-      } else if (await isPackagedBuild()) {
-        setAccounts([])
-      } else {
-        // seed mock accounts into DB on first run — dev builds only, never a real install
-        const seeded = MOCK_ACCOUNTS.map(a => ({ ...a, company_id: activeCompanyId }))
-        accountDb.bulkInsert(seeded).then(() => accountDb.list(activeCompanyId).then(setAccounts))
-      }
-    })
+    if (!isElectron || !activeCompanyId) { setAccounts([]); return }
+    accountDb.list(activeCompanyId).then(setAccounts)
   }, [activeCompanyId])
+
+  async function fillStandard() {
+    if (!isElectron || !activeCompanyId) return
+    await accountDb.bulkInsert(standardAccounts(activeCompanyId))
+    setAccounts(await accountDb.list(activeCompanyId))
+  }
 
   async function saveAccount(account: Account) {
     if (isElectron && activeCompanyId) {
@@ -143,8 +139,8 @@ export function ChartOfAccounts() {
                 if (rows.length === 0) return null
                 const meta = TYPE_META[type]
                 return (
-                  <>
-                    <tr key={`header-${type}`}>
+                  <Fragment key={type}>
+                    <tr>
                       <td
                         colSpan={6}
                         style={{
@@ -219,13 +215,26 @@ export function ChartOfAccounts() {
                         </td>
                       </tr>
                     ))}
-                  </>
+                  </Fragment>
                 )
               })}
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={6} style={{ ...tdStyle, textAlign: 'center', color: 'var(--text-hint)', padding: 40 }}>
-                    {t('Tidak ada akun ditemukan', 'No accounts found')}
+                    {!activeCompanyId ? (
+                      t('Belum ada perusahaan aktif. Buat atau pilih perusahaan di menu Perusahaan terlebih dahulu.', 'No active company. Create or select one under Companies first.')
+                    ) : accounts.length === 0 ? (
+                      <>
+                        <div style={{ marginBottom: 12 }}>{t('Belum ada akun. Tambahkan sendiri lewat “Tambah Akun”, atau mulai dari bagan akun standar.', 'No accounts yet. Add your own with “Add Account”, or start from a standard chart.')}</div>
+                        <button
+                          type="button"
+                          onClick={fillStandard}
+                          style={{ padding: '8px 16px', background: 'var(--brand)', color: '#fff', border: 'none', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                        >
+                          {t('Isi bagan akun standar (14 akun)', 'Add standard chart (14 accounts)')}
+                        </button>
+                      </>
+                    ) : t('Tidak ada akun ditemukan', 'No accounts found')}
                   </td>
                 </tr>
               )}

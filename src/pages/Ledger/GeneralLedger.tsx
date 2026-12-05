@@ -1,7 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
 import type { Account } from '../../types/account.types'
-import { MOCK_ACCOUNTS } from '../JournalEntry/data/mockAccounts'
-import { MOCK_ENTRIES } from '../JournalEntry/data/mockEntries'
 import { formatIDR } from '../../utils/currency'
 import { formatDate } from '../../utils/date'
 import { accountDb, journalDb } from '../../lib/db'
@@ -11,74 +9,44 @@ import { useTranslation } from '../../lib/i18n'
 
 type LedgerRow = { date: string; entryNumber: string; description: string; reference?: string; debit: number; credit: number }
 
-const OPENING_BALANCES: Record<string, number> = {
-  'a-1': 15000000, 'a-2': 85000000, 'a-3': 12500000,
-  'a-4': 8000000,  'a-5': 25000000, 'a-6': 5000000,
-  'a-7': 7500000,  'a-8': 20000000, 'a-9': 100000000,
-}
-
 export function GeneralLedger() {
   const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
-  const [accounts,   setAccounts]   = useState<Account[]>(MOCK_ACCOUNTS)
+  const [accounts,   setAccounts]   = useState<Account[]>([])
   const [rows,       setRows]       = useState<LedgerRow[]>([])
-  const [accountId,  setAccountId]  = useState(MOCK_ACCOUNTS[0]?.id ?? '')
-  const [dateFrom,   setDateFrom]   = useState('2025-01-01')
-  const [dateTo,     setDateTo]     = useState('2025-12-31')
+  const [accountId,  setAccountId]  = useState('')
+  const [dateFrom,   setDateFrom]   = useState(`${new Date().getFullYear()}-01-01`)
+  const [dateTo,     setDateTo]     = useState(`${new Date().getFullYear()}-12-31`)
   const [loading,    setLoading]    = useState(false)
 
   // Load accounts list
   useEffect(() => {
-    if (!isElectron || !activeCompanyId) return
+    if (!isElectron || !activeCompanyId) { setAccounts([]); setAccountId(''); setRows([]); return }
     accountDb.list(activeCompanyId).then(dbAccounts => {
-      if (dbAccounts.length > 0) {
-        setAccounts(dbAccounts)
-        setAccountId(dbAccounts[0].id)
-      }
+      setAccounts(dbAccounts)
+      setAccountId(dbAccounts[0]?.id ?? '')
     })
   }, [activeCompanyId])
 
   // Load ledger rows when account/date range changes
   useEffect(() => {
-    if (!accountId) return
-
-    if (isElectron && activeCompanyId) {
-      setLoading(true)
-      journalDb.ledger(activeCompanyId, accountId, dateFrom, dateTo).then(lines => {
-        setRows(lines.map(l => ({
-          date:        l.date,
-          entryNumber: l.entry_number,
-          description: l.description ?? l.entry_desc,
-          reference:   l.reference,
-          debit:       l.type === 'DEBIT'  ? l.amount : 0,
-          credit:      l.type === 'CREDIT' ? l.amount : 0,
-        })))
-        setLoading(false)
-      })
-    } else {
-      // mock fallback
-      const lines: LedgerRow[] = []
-      for (const entry of MOCK_ENTRIES) {
-        if (entry.date < dateFrom || entry.date > dateTo) continue
-        for (const line of entry.lines ?? []) {
-          if (line.account_id !== accountId) continue
-          lines.push({
-            date:        entry.date,
-            entryNumber: entry.entry_number,
-            description: line.description ?? entry.description,
-            reference:   entry.reference,
-            debit:       line.type === 'DEBIT'  ? line.amount : 0,
-            credit:      line.type === 'CREDIT' ? line.amount : 0,
-          })
-        }
-      }
-      lines.sort((a, b) => a.date.localeCompare(b.date))
-      setRows(lines)
-    }
+    if (!accountId || !isElectron || !activeCompanyId) { setRows([]); return }
+    setLoading(true)
+    journalDb.ledger(activeCompanyId, accountId, dateFrom, dateTo).then(lines => {
+      setRows(lines.map(l => ({
+        date:        l.date,
+        entryNumber: l.entry_number,
+        description: l.description ?? l.entry_desc,
+        reference:   l.reference,
+        debit:       l.type === 'DEBIT'  ? l.amount : 0,
+        credit:      l.type === 'CREDIT' ? l.amount : 0,
+      })))
+      setLoading(false)
+    })
   }, [accountId, dateFrom, dateTo, activeCompanyId])
 
   const account: Account | undefined = accounts.find(a => a.id === accountId)
-  const opening      = OPENING_BALANCES[accountId] ?? 0
+  const opening      = 0
   const isDebitNormal = account?.normal_balance === 'DEBIT'
 
   const rowsWithBalance = useMemo(() => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ReportShell } from './ReportShell'
-import { MOCK_TRIAL_BALANCE } from './data/mockReportData'
+import { EMPTY_TRIAL_BALANCE } from './data/emptyReportData'
 import { formatIDR } from '../../utils/currency'
 import { reportDb, type TrialBalanceRow } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
@@ -28,14 +28,14 @@ const TYPE_BG: Record<string, string> = {
 }
 
 export function TrialBalance({ period, month, year, companyId }: Props) {
-  const [rows, setRows] = useState<TrialBalanceRow[]>(MOCK_TRIAL_BALANCE)
+  const [rows, setRows] = useState<TrialBalanceRow[]>(EMPTY_TRIAL_BALANCE)
   const { t } = useTranslation()
 
   useEffect(() => {
     if (isElectron && companyId) {
       reportDb.getTrialBalanceSummary(companyId, month, year).then(setRows)
     } else {
-      setRows(MOCK_TRIAL_BALANCE)
+      setRows(EMPTY_TRIAL_BALANCE)
     }
   }, [companyId, month, year])
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ReportShell, sectionHeaderStyle, lineStyle, subtotalStyle, grandTotalStyle } from './ReportShell'
-import { MOCK_BALANCE_SHEET } from './data/mockReportData'
+import { EMPTY_BALANCE_SHEET } from './data/emptyReportData'
 import { formatIDR } from '../../utils/currency'
 import { reportDb, type BalanceSheetData } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
@@ -23,14 +23,14 @@ function Line({ code, name, amount }: { code?: string; name: string; amount: num
 }
 
 export function BalanceSheet({ period, month, year, companyId }: Props) {
-  const [d, setD] = useState<BalanceSheetData>(MOCK_BALANCE_SHEET)
+  const [d, setD] = useState<BalanceSheetData>(EMPTY_BALANCE_SHEET)
   const { t } = useTranslation()
 
   useEffect(() => {
     if (isElectron && companyId) {
       reportDb.getBalanceSheet(companyId, month, year).then(setD)
     } else {
-      setD(MOCK_BALANCE_SHEET)
+      setD(EMPTY_BALANCE_SHEET)
     }
   }, [companyId, month, year])
 

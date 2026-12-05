@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { JournalEntry } from '../../types/transaction.types'
-import { MOCK_ENTRIES } from './data/mockEntries'
 import { JournalList } from './JournalList'
 import { JournalForm } from './JournalForm'
 import { DocumentReview } from './DocumentReview'
 import { RecurringBanner } from '../Recurring/RecurringBanner'
 import type { JournalPrefill } from './documentDraft'
 import { journalDb, documentDb, type DocumentReadError, type DocumentReadResult } from '../../lib/db'
-import { isElectron, isPackagedBuild } from '../../lib/useDb'
+import { isElectron } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
 import { useTranslation } from '../../lib/i18n'
 import { InfoTip } from '../../components/InfoTip'
@@ -59,26 +58,12 @@ export function JournalEntry() {
 
   function loadEntries() {
     if (!isElectron || !activeCompanyId) {
-      setEntries(MOCK_ENTRIES)
+      setEntries([])
       setLoading(false)
       return
     }
-    journalDb.list(activeCompanyId).then(async rows => {
-      if (rows.length > 0) {
-        setEntries(rows)
-      } else if (await isPackagedBuild()) {
-        setEntries([])
-      } else {
-        // seed mock entries on first run — dev builds only, never a real install
-        const entriesToSeed = MOCK_ENTRIES.map(e => ({ ...e, company_id: activeCompanyId }))
-        const linesToSeed = MOCK_ENTRIES.flatMap(e => (e.lines ?? []).map(l => ({
-          id: l.id, entry_id: e.id, account_id: l.account_id,
-          type: l.type, amount: l.amount, description: l.description ?? undefined, sort_order: l.sort_order,
-        })))
-        journalDb.bulk(entriesToSeed, linesToSeed).then(() =>
-          journalDb.list(activeCompanyId).then(setEntries)
-        ).catch(() => setEntries([])) // the sample accounts may not exist in this company: then there is nothing to seed
-      }
+    journalDb.list(activeCompanyId).then(rows => {
+      setEntries(rows)
       setLoading(false)
     })
   }

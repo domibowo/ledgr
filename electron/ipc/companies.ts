@@ -12,7 +12,9 @@ export function registerCompanyHandlers() {
     return db().prepare('SELECT * FROM companies WHERE id = ?').get(id) ?? null
   })
 
-  ipcMain.handle('companies:upsert', (_e, row: Record<string, unknown>) => {
+  ipcMain.handle('companies:upsert', (_e, input: Record<string, unknown>) => {
+    // The form leaves optional fields undefined; SQLite can only bind null for "no value".
+    const row = Object.fromEntries(Object.entries(input).map(([k, v]) => [k, v === undefined ? null : v]))
     const now = new Date().toISOString()
     const exists = db().prepare('SELECT id FROM companies WHERE id = ?').get(row.id)
     if (exists) {

@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useState, useEffect, useRef } from 'react'
 import { PlusCircle, FileText } from 'lucide-react'
 import { Account } from '../../types/account.types'
@@ -5,13 +6,11 @@ import { JournalEntry, EntryType } from '../../types/transaction.types'
 import { formatIDR } from '../../utils/currency'
 import { JournalRow, FormLine } from './JournalRow'
 import { accountForSubType, type JournalPrefill } from './documentDraft'
-import { MOCK_ACCOUNTS } from './data/mockAccounts'
 import { accountDb, partyDb, withholdingDb } from '../../lib/db'
 import { withholdingDirectionOf, type WithholdingType } from '../../types/withholding.types'
 import { controlKindOf, type ControlKind, type Party } from '../../types/party.types'
 import { PartyFormModal } from '../Parties/PartyFormModal'
 import { addDays } from '../../utils/date'
-import { MOCK_ACCOUNTS as SEED_ACCOUNTS } from './data/mockAccounts'
 import { isElectron } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
 import { useTranslation } from '../../lib/i18n'
@@ -42,7 +41,8 @@ const ENTRY_TYPES: { value: EntryType; id: string; en: string }[] = [
 export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
   const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
-  const [accounts, setAccounts] = useState<Account[]>(MOCK_ACCOUNTS)
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [accountsLoaded, setAccountsLoaded] = useState(false)
   const [parties, setParties] = useState<Party[]>([])
   // Loaded lazily: reading the catalog creates it, so only do that once a PPh account is used.
   const [whTypes, setWhTypes] = useState<WithholdingType[] | null>(null)
@@ -66,16 +66,7 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
 
   useEffect(() => {
     if (isElectron && activeCompanyId) {
-      accountDb.list(activeCompanyId).then(rows => {
-        if (rows.length > 0) {
-          setAccounts(rows)
-        } else {
-          const seeded = SEED_ACCOUNTS.map(a => ({ ...a, company_id: activeCompanyId }))
-          accountDb.bulkInsert(seeded).then(() =>
-            accountDb.list(activeCompanyId).then(setAccounts)
-          )
-        }
-      })
+      accountDb.list(activeCompanyId).then(rows => { setAccounts(rows); setAccountsLoaded(true) })
     }
   }, [activeCompanyId])
 
@@ -208,6 +199,14 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
           </p>
         </div>
       </div>
+
+      {(!activeCompanyId || (accountsLoaded && accounts.length === 0)) && (
+        <div style={{ padding: '10px 14px', borderRadius: 8, fontSize: 12.5, color: 'var(--pending)', background: 'var(--pending-bg)', border: '1px solid var(--pending)' }}>
+          {!activeCompanyId
+            ? t('Belum ada perusahaan aktif — buat atau pilih perusahaan di menu Perusahaan dulu.', 'No active company — create or select one under Companies first.')
+            : <>{t('Perusahaan ini belum punya akun. ', 'This company has no accounts yet. ')}<Link to="/ledger" style={{ color: 'var(--brand)', fontWeight: 600 }}>{t('Buat Daftar Akun dulu', 'Set up the Chart of Accounts first')}</Link></>}
+        </div>
+      )}
 
       {prefill && (
         <div

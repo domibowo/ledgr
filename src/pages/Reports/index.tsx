@@ -37,8 +37,8 @@ export function Reports() {
   const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
   const [tab, setTab] = useState<Tab>('pl')
-  const [month, setMonth] = useState(1)
-  const [year, setYear] = useState(2025)
+  const [month, setMonth] = useState(new Date().getMonth() + 1)
+  const [year, setYear] = useState(new Date().getFullYear())
 
   const period = buildPeriodLabel(month, year)
 
@@ -89,7 +89,7 @@ export function Reports() {
             {MONTHS.map((m, i) => <option key={i + 1} value={i + 1}>{t(m[0], m[1])}</option>)}
           </select>
           <select value={year} onChange={e => setYear(parseInt(e.target.value))} style={inputStyle}>
-            {[2023, 2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
+            {Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 3 + i).map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </div>
       </div>

@@ -2,29 +2,21 @@ import { useEffect, useState } from 'react'
 import { ReportShell, sectionHeaderStyle, lineStyle, subtotalStyle, grandTotalStyle } from './ReportShell'
 import { formatIDR } from '../../utils/currency'
 import { reportDb, type PpnData } from '../../lib/db'
+import { EMPTY_PPN } from './data/emptyReportData'
 import { isElectron } from '../../lib/useDb'
 import { useTranslation } from '../../lib/i18n'
 
 type Props = { period: string; month: number; year: number; companyId?: string | null }
 
-const MOCK_PPN: PpnData = {
-  keluaran: [{ code: '2-2101', name: 'PPN Keluaran', amount: 4400000 }],
-  totalKeluaran: 4400000,
-  masukan: [{ code: '1-1301', name: 'PPN Masukan', amount: 1650000 }],
-  totalMasukan: 1650000,
-  kurangLebih: 2750000,
-  hasAccountsTagged: true,
-}
-
 export function PPN({ period, month, year, companyId }: Props) {
-  const [d, setD] = useState<PpnData>(MOCK_PPN)
+  const [d, setD] = useState<PpnData>(EMPTY_PPN)
   const { t } = useTranslation()
 
   useEffect(() => {
     if (isElectron && companyId) {
       reportDb.getPpn(companyId, month, year).then(setD)
     } else {
-      setD(MOCK_PPN)
+      setD(EMPTY_PPN)
     }
   }, [companyId, month, year])
 
