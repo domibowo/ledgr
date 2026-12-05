@@ -8,6 +8,7 @@ import { formatDate, localToday } from '../../utils/date'
 import { useTranslation } from '../../lib/i18n'
 import { ARTICLE_LABEL, type WithholdingDirection, type WithholdingRecord, type WithholdingSummary } from '../../types/withholding.types'
 import { hasValidNpwp } from '../../../electron/withholding'
+import { InfoTip } from '../../components/InfoTip'
 
 type Props = { companyId: string; direction: WithholdingDirection }
 
@@ -67,6 +68,9 @@ export function WithholdingTab({ companyId, direction }: Props) {
           <button type="button" onClick={exportCoretax} disabled={exporting || records.length === 0} title={t('Mengisi template resmi DJP "BPPU Excel to XML" yang kamu pilih', 'Fills DJP’s official "BPPU Excel to XML" template that you pick')} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 14px', border: '1px solid var(--brand)', borderRadius: 7, background: 'var(--brand-light)', color: 'var(--brand)', fontSize: 13, fontWeight: 600, cursor: records.length === 0 ? 'not-allowed' : 'pointer' }}>
             <FileUp size={14} /> {t('Isi template Coretax (BPPU)', 'Fill Coretax template (BPPU)')}
           </button>
+        )}
+        {withheld && (
+          <InfoTip id="tax.coretax" />
         )}
       </div>
 

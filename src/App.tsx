@@ -18,6 +18,7 @@ import { Companies } from './pages/Companies'
 import { Import } from './pages/Import'
 import { Email } from './pages/Email'
 import { Settings } from './pages/Settings'
+import { Guide } from './pages/Guide'
 
 export default function App() {
   return (
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="import" element={<Import />} />
           <Route path="email" element={<Email />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="guide" element={<Guide />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

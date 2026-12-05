@@ -49,6 +49,7 @@ export function Sidebar() {
 
   return (
     <aside
+      data-guide="sidebar"
       style={{
         width: sidebarCollapsed ? 64 : 220,
         background: 'var(--sidebar-bg)',
@@ -98,6 +99,7 @@ export function Sidebar() {
           <NavLink
             key={to}
             to={to}
+            data-guide={`nav-${to === '/' ? 'dashboard' : to.slice(1)}`}
             end={to === '/'}
             style={({ isActive }) => ({
               display: 'flex',

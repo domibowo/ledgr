@@ -7,6 +7,7 @@ import { isElectron, isPackagedBuild } from '../../lib/useDb'
 import { MOCK_COMPANIES } from './data/mockCompanies'
 import { CompanyFormModal } from './CompanyFormModal'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
 
 export function Companies() {
   const { t } = useTranslation()
@@ -48,7 +49,7 @@ export function Companies() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Perusahaan', 'Companies')}</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Perusahaan', 'Companies')}<InfoTip id="page.companies" /></h1>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 20px 0' }}>
         {t('Kelola profil perusahaan dan pilih perusahaan aktif', 'Manage company profiles and select the active company')}
       </p>

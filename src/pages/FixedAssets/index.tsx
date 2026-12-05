@@ -8,6 +8,7 @@ import { formatIDR } from '../../utils/currency'
 import { formatDate } from '../../utils/date'
 import { useTranslation } from '../../lib/i18n'
 import type { Account } from '../../types/account.types'
+import { InfoTip } from '../../components/InfoTip'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
@@ -84,7 +85,7 @@ export function FixedAssets() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Aset Tetap', 'Fixed Assets')}</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Aset Tetap', 'Fixed Assets')}<InfoTip id="page.fixed-assets" /></h1>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 20px 0' }}>
         {t('Daftar aset dan penyusutan garis lurus otomatis', 'Asset list with automatic straight-line depreciation')}{company ? ` — ${company.name}` : ''}
       </p>

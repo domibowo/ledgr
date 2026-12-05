@@ -7,6 +7,7 @@ import { useQuery, isElectron } from '../../lib/useDb'
 import { useTranslation } from '../../lib/i18n'
 import { dashboardDb } from '../../lib/db'
 import { MOCK_DASHBOARD_SUMMARY, MOCK_DASHBOARD_CHART, MOCK_DASHBOARD_RECENT } from './data/mockDashboardData'
+import { InfoTip } from '../../components/InfoTip'
 
 export type DateRange = 'month' | 'quarter' | 'year'
 
@@ -44,7 +45,7 @@ export function Dashboard() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>{t('Dashboard', 'Dashboard')}</h1>
+          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>{t('Dashboard', 'Dashboard')}<InfoTip id="page.dashboard" /></h1>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>
             {t('Ringkasan keuangan perusahaan Anda', 'Your company financial summary')}
           </p>

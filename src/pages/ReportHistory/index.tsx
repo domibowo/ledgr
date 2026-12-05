@@ -6,6 +6,7 @@ import type { ReportHistoryRow } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
 
 const REPORT_TYPE_LABEL: Record<string, [string, string]> = {
   PROFIT_LOSS:   ['Laba Rugi', 'Profit & Loss'],
@@ -81,7 +82,7 @@ export function ReportHistory() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Riwayat Laporan', 'Report History')}</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Riwayat Laporan', 'Report History')}<InfoTip id="page.report-history" /></h1>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 20px 0' }}>
         {t('Laporan yang pernah dibuat, diekspor, dan dikirim via email', 'Reports that have been generated, exported, and sent via email')}
       </p>

@@ -86,3 +86,43 @@ textarea::placeholder {
   color: var(--text-hint);
   opacity: 1;
 }
+
+/* ── Guided tour (driver.js) — follow the app theme instead of its default white card ───────── */
+.driver-popover {
+  background: var(--card-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  font-family: inherit;
+  max-width: 340px;
+}
+.driver-popover-title { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+.driver-popover-description { font-size: 13px; line-height: 1.55; color: var(--text-secondary); }
+.driver-popover-progress-text { font-size: 12px; color: var(--text-hint); }
+.driver-popover-close-btn { color: var(--text-hint); }
+.driver-popover-close-btn:hover { color: var(--text-primary); }
+.driver-popover-footer button {
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 7px;
+  text-shadow: none;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+.driver-popover-footer button:hover { background: var(--page-bg); }
+.driver-popover-footer .driver-popover-next-btn,
+.driver-popover-footer .driver-popover-done-btn {
+  background: var(--brand);
+  color: #fff;
+  border-color: var(--brand);
+}
+.driver-popover-footer .driver-popover-next-btn:hover,
+.driver-popover-footer .driver-popover-done-btn:hover { background: var(--brand-mid); }
+.driver-popover-arrow-side-left.driver-popover-arrow { border-left-color: var(--card-bg); }
+.driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: var(--card-bg); }
+.driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: var(--card-bg); }
+.driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--card-bg); }

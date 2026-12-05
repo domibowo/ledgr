@@ -5,6 +5,7 @@ import { budgetDb, type BudgetGridRow, type BudgetVarianceRow } from '../../lib/
 import { isElectron } from '../../lib/useDb'
 import { formatIDR } from '../../utils/currency'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 type Tab = 'input' | 'variance'
@@ -18,7 +19,7 @@ export function Budget() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Anggaran', 'Budget')}</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Anggaran', 'Budget')}<InfoTip id="page.budget" /></h1>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 20px 0' }}>
         {t('Rencanakan anggaran pendapatan & beban, lalu bandingkan dengan realisasi', 'Plan your income & expense budget, then compare it against actuals')}{company ? ` — ${company.name}` : ''}
       </p>

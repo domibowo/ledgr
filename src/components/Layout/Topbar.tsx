@@ -5,6 +5,7 @@ import { useUIStore } from '../../store/ui.store'
 import { useCompanyStore } from '../../store/company.store'
 import { useTranslation } from '../../lib/i18n'
 import { UpdateChecker } from './UpdateChecker'
+import { GuideMenu } from './GuideMenu'
 
 export function Topbar() {
   const { theme, toggleTheme, language, setLanguage } = useUIStore()
@@ -35,7 +36,7 @@ export function Topbar() {
       flexShrink: 0,
     }}>
       {/* Company switcher */}
-      <div ref={ref} style={{ position: 'relative' }}>
+      <div ref={ref} data-guide="company" style={{ position: 'relative' }}>
         <button
           type="button"
           onClick={() => setOpen(o => !o)}
@@ -122,6 +123,8 @@ export function Topbar() {
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <GuideMenu />
+        <div data-guide="prefs" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <button onClick={() => setLanguage(language === 'id' ? 'en' : 'id')} style={btnStyle} title={t('Ganti bahasa', 'Toggle language')}>
           <Globe size={16} />
           <span style={{ fontSize: 12, fontWeight: 600 }}>{language.toUpperCase()}</span>
@@ -129,6 +132,7 @@ export function Topbar() {
         <button onClick={toggleTheme} style={btnStyle} title={t('Ganti tema', 'Toggle theme')}>
           {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
         </button>
+        </div>
         <UpdateChecker />
       </div>
     </header>

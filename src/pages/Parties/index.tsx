@@ -12,6 +12,7 @@ import { useTranslation } from '../../lib/i18n'
 import { PartyFormModal } from './PartyFormModal'
 import { ControlAccountSetup } from './ControlAccountSetup'
 import { UnassignedLines } from './UnassignedLines'
+import { InfoTip } from '../../components/InfoTip'
 
 type Filter = 'ALL' | 'CUSTOMER' | 'VENDOR'
 
@@ -83,7 +84,7 @@ export function Parties() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>{t('Pelanggan & Pemasok', 'Customers & Vendors')}</h1>
+        <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>{t('Pelanggan & Pemasok', 'Customers & Vendors')}<InfoTip id="page.parties" /></h1>
         <button
           type="button"
           onClick={() => setEditing('new')}

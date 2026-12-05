@@ -2,6 +2,7 @@ import { Outlet } from 'react-router-dom'
 import { useEffect } from 'react'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
+import { TourOffer } from './TourOffer'
 import { useUIStore } from '../../store/ui.store'
 import { useCompanyStore } from '../../store/company.store'
 import { companyDb } from '../../lib/db'
@@ -52,6 +53,7 @@ export function AppLayout() {
           <Outlet />
         </main>
       </div>
+      <TourOffer />
     </div>
   )
 }

@@ -13,6 +13,8 @@ import { emailDb, backupDb, companyDb, demoDb, type DemoSummary } from '../../li
 import { ipcErrorMessage } from '../../lib/ipcError'
 import { isElectron } from '../../lib/useDb'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
+import type { GuideId } from '../../guide/content'
 
 function SectionHeader({ title, description }: { title: string; description?: string }) {
   return (
@@ -26,10 +28,11 @@ function SectionHeader({ title, description }: { title: string; description?: st
 }
 
 function SettingRow({
-  icon, label, description, children,
+  icon, label, description, tip, children,
 }: {
   icon: React.ReactNode
   label: string
+  tip?: GuideId
   description?: string
   children: React.ReactNode
 }) {
@@ -47,7 +50,7 @@ function SettingRow({
           {icon}
         </div>
         <div>
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{label}</div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{label}{tip && <InfoTip id={tip} />}</div>
           {description && <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>{description}</div>}
         </div>
       </div>
@@ -170,7 +173,7 @@ export function Settings() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Pengaturan', 'Settings')}</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Pengaturan', 'Settings')}<InfoTip id="page.settings" /></h1>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 28px 0' }}>{t('Preferensi tampilan, perusahaan, dan data', 'Display, company, and data preferences')}</p>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 540 }}>
@@ -253,6 +256,7 @@ export function Settings() {
         <SettingRow
           icon={<FlaskConical size={15} color="var(--brand)" />}
           label={t('Buat Perusahaan Contoh', 'Create Sample Company')}
+          tip="settings.demo"
           description={t(
             'PT Nusantara Digital Solusi (konsultan & software, Jan–Nov 2026): jurnal, piutang/utang, PPh 23, jurnal berulang, aset tetap, anggaran, dan rekening koran',
             'PT Nusantara Digital Solusi (IT consulting & software, Jan–Nov 2026): journals, receivables/payables, PPh 23, recurring journals, fixed assets, budget and bank statement',
@@ -317,6 +321,7 @@ export function Settings() {
         <SettingRow
           icon={<Download size={15} color="var(--brand)" />}
           label={t('Buat Backup', 'Create Backup')}
+          tip="settings.backup"
           description={t('Simpan salinan lengkap database ke file .db', 'Save a complete copy of the database to a .db file')}
         >
           <button type="button" onClick={handleBackupExport} disabled={backupBusy} style={{ ...btnBase, opacity: backupBusy ? 0.6 : 1 }}>

@@ -8,6 +8,7 @@ import { PPN } from './PPN'
 import { useCompanyStore } from '../../store/company.store'
 import { useUIStore } from '../../store/ui.store'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
 
 type Tab = 'pl' | 'bs' | 'cf' | 'tb' | 'aging' | 'aging_ap' | 'ppn'
 
@@ -55,10 +56,10 @@ export function Reports() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 20px 0' }}>
         {t('Laporan Keuangan', 'Financial Reports')}
-      </h1>
+      <InfoTip id="page.reports" /></h1>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
-        <div style={{ display: 'flex', gap: 4, background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 8, padding: 4 }}>
+        <div data-guide="reports-tabs" style={{ display: 'flex', gap: 4, background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 8, padding: 4 }}>
           {TABS.map(tabItem => (
             <button
               key={tabItem.key}
@@ -82,7 +83,7 @@ export function Reports() {
           ))}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div data-guide="reports-period" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>{t('Periode:', 'Period:')}</span>
           <select value={month} onChange={e => setMonth(parseInt(e.target.value))} style={inputStyle}>
             {MONTHS.map((m, i) => <option key={i + 1} value={i + 1}>{t(m[0], m[1])}</option>)}

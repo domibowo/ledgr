@@ -14,6 +14,7 @@ import { useTranslation } from '../../lib/i18n'
 import { formatIDR } from '../../utils/currency'
 import { hasValidNpwp } from '../../../electron/withholding'
 import { PPH_PAYABLE, PPH_PREPAID, type WithholdingType as CatalogType } from '../../types/withholding.types'
+import { InfoTip } from '../../components/InfoTip'
 import {
   buildPrefill, counterpartyFor, counterpartyParty, detectDirection, netOf, withholdingFor,
   type Direction, type JournalPrefill, type ReviewValues,
@@ -346,6 +347,7 @@ export function DocumentReview({ doc, company, entries, onCancel, onContinue }: 
             {values.direction === 'purchase'
               ? t('Potong PPh 23 / 4(2) atas pembelian ini', 'Withhold PPh 23 / 4(2) on this purchase')
               : t('Pelanggan memotong PPh 23 / 4(2) atas penjualan ini', 'The customer withholds PPh 23 / 4(2) on this sale')}
+            <InfoTip id="journal.withhold" />
           </label>
           {!pphAccountAvailable && (
             <span style={{ fontSize: 12, color: 'var(--pending)' }}>

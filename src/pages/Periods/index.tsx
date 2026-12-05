@@ -5,6 +5,7 @@ import { periodDb, type Period } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
 import { formatDate } from '../../utils/date'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
 
 function StatusBadge({ isClosed }: { isClosed: number }) {
   const { t } = useTranslation()
@@ -116,10 +117,11 @@ export function Periods() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Tutup Buku', 'Period Close')}</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Tutup Buku', 'Period Close')}<InfoTip id="page.periods" /></h1>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 20px 0' }}>
         {t('Kunci periode akuntansi agar entri jurnal di dalamnya tidak bisa lagi diubah, dihapus, atau diposting ulang', 'Lock accounting periods so journal entries within them can no longer be edited, deleted, or reposted')}
         {company ? ` — ${company.name}` : ''}
+        <InfoTip id="periods.close" />
       </p>
 
       {!activeCompanyId ? (

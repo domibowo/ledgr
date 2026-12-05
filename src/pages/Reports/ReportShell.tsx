@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, FileText } from 'lucide-react'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
 
 type Props = {
   title: string
@@ -102,6 +103,7 @@ export function ReportShell({ title, period, children, onExport, onExportPdf }: 
             <FileText size={13} />
             {exporting === 'pdf' ? t('Mengekspor…', 'Exporting…') : t('Export PDF', 'Export PDF')}
           </button>
+          <InfoTip id="reports.export-pdf" />
         </div>
       </div>
       {children}

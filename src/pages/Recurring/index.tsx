@@ -13,6 +13,7 @@ import { useTranslation } from '../../lib/i18n'
 import { describeSchedule } from '../../../electron/recurrence'
 import { RecurringForm } from './RecurringForm'
 import { GenerateResult } from './GenerateResult'
+import { InfoTip } from '../../components/InfoTip'
 
 export function Recurring() {
   const { t } = useTranslation()
@@ -61,7 +62,7 @@ export function Recurring() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>{t('Jurnal Berulang', 'Recurring Journals')}</h1>
+          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>{t('Jurnal Berulang', 'Recurring Journals')}<InfoTip id="page.recurring" /></h1>
           <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
             {t('Sewa, gaji, langganan, dan biaya rutin lainnya. Jurnal dibuat saat kamu menekan tombolnya, tidak pernah diam-diam.', 'Rent, salaries, subscriptions and other routine costs. Journals are created when you press the button, never silently.')}
           </p>

@@ -10,6 +10,7 @@ import { journalDb, documentDb, type DocumentReadError, type DocumentReadResult 
 import { isElectron, isPackagedBuild } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
 
 type View = 'list' | 'form' | 'review'
 
@@ -155,7 +156,7 @@ export function JournalEntry() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 20px 0' }}>
         {t('Jurnal Umum', 'General Journal')}
-      </h1>
+      <InfoTip id="page.journal" /></h1>
       {loading ? (
         <p style={{ color: 'var(--text-hint)', fontSize: 13 }}>{t('Memuat data…', 'Loading data…')}</p>
       ) : view === 'list' ? (

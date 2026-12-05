@@ -7,6 +7,7 @@ import { isElectron } from '../../lib/useDb'
 import { formatIDR } from '../../utils/currency'
 import { formatDate } from '../../utils/date'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
@@ -163,7 +164,7 @@ export function BankReconciliation() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Rekonsiliasi Bank', 'Bank Reconciliation')}</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Rekonsiliasi Bank', 'Bank Reconciliation')}<InfoTip id="page.bank-reconciliation" /></h1>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 20px 0' }}>
         {t('Cocokkan mutasi rekening koran dengan catatan Kas/Bank di jurnal', 'Match bank statement transactions with Cash/Bank records in the journal')}{company ? ` — ${company.name}` : ''}
       </p>

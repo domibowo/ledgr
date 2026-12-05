@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChartOfAccounts } from './ChartOfAccounts'
 import { GeneralLedger } from './GeneralLedger'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
 
 type Tab = 'accounts' | 'ledger'
 
@@ -13,7 +14,7 @@ export function Ledger() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 20px 0' }}>
         {t('Buku Besar', 'General Ledger')}
-      </h1>
+      <InfoTip id="page.ledger" /></h1>
 
       <div style={{ display: 'flex', gap: 4, marginBottom: 20, background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 8, padding: 4, width: 'fit-content' }}>
         {([['accounts', 'Daftar Akun', 'Chart of Accounts'], ['ledger', 'Buku Besar', 'General Ledger']] as [Tab, string, string][]).map(([key, id, en]) => (

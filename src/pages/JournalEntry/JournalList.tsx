@@ -6,6 +6,7 @@ import { formatDate, formatDateTime } from '../../utils/date'
 import { journalDb, attachmentDb, type AuditAction, type AuditLogEntry, type Attachment } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
 
 type Props = {
   entries: JournalEntry[]
@@ -320,8 +321,10 @@ export function JournalList({ entries, onNew, onReadDocument, readingDocument, o
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           {isElectron && companyId && onReadDocument && (
+            <>
             <button
               type="button"
+              data-guide="journal-read-document"
               onClick={onReadDocument}
               disabled={readingDocument}
               title={t('Baca faktur/invoice/struk berformat PDF dan buat draf jurnal — diproses di komputer ini', 'Read a PDF invoice/receipt and draft a journal entry — processed on this computer')}
@@ -342,6 +345,8 @@ export function JournalList({ entries, onNew, onReadDocument, readingDocument, o
               <ScanText size={15} />
               {readingDocument ? t('Membaca…', 'Reading…') : t('Baca Dokumen', 'Read Document')}
             </button>
+            <InfoTip id="journal.read-document" />
+            </>
           )}
           {isElectron && companyId && (
             <button
@@ -368,6 +373,7 @@ export function JournalList({ entries, onNew, onReadDocument, readingDocument, o
           )}
           <button
             type="button"
+            data-guide="journal-new"
             onClick={onNew}
             style={{
               display: 'flex',
@@ -402,6 +408,7 @@ export function JournalList({ entries, onNew, onReadDocument, readingDocument, o
       >
         <Search size={15} color="var(--text-hint)" />
         <input
+          data-guide="journal-search"
           type="text"
           value={search}
           onChange={e => setSearch(e.target.value)}
@@ -427,7 +434,7 @@ export function JournalList({ entries, onNew, onReadDocument, readingDocument, o
                 <th style={thStyle}>{t('Tanggal', 'Date')}</th>
                 <th style={thStyle}>{t('Keterangan', 'Description')}</th>
                 <th style={thStyle}>{t('Tipe', 'Type')}</th>
-                <th style={thStyle}>{t('Status', 'Status')}</th>
+                <th style={thStyle}>{t('Status', 'Status')}<InfoTip id="journal.posting" size={13} /></th>
                 <th style={{ ...thStyle, textAlign: 'right' }}>{t('Total Debit', 'Total Debit')}</th>
                 <th style={{ ...thStyle, textAlign: 'center' }}>{t('Aksi', 'Actions')}</th>
               </tr>

@@ -11,6 +11,7 @@ import { fingerprint, getProfile, saveProfile, listProfiles, deleteProfile } fro
 import type { MappingProfile } from './mappingProfiles'
 import type { JournalField } from './ColumnMapper'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
 
 export type ImportMode = 'journal' | 'accounts'
 
@@ -230,7 +231,7 @@ export function Import() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 4 }}>
         <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Import Excel', 'Import Excel')}</h1>
+          <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>{t('Import Excel', 'Import Excel')}<InfoTip id="page.import" /></h1>
           <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
             {t('Upload satu atau beberapa file Excel/CSV sekaligus, petakan kolom, lalu import data jurnal ke Ledgr', 'Upload one or more Excel/CSV files at once, map the columns, then import journal data into Ledgr')}
           </p>

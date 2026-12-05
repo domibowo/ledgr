@@ -4,6 +4,7 @@ import { SmtpConfigPanel } from './SmtpConfig'
 import { SendReport } from './SendReport'
 import { useEmailStore } from './emailStore'
 import { useTranslation } from '../../lib/i18n'
+import { InfoTip } from '../../components/InfoTip'
 
 type Tab = 'config' | 'send'
 
@@ -21,7 +22,7 @@ export function Email() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>Email</h1>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px 0' }}>Email<InfoTip id="page.email" /></h1>
       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 20px 0' }}>
         {t('Kirim laporan keuangan via Gmail, Outlook, atau SMTP kustom', 'Send financial reports via Gmail, Outlook, or custom SMTP')}
       </p>
