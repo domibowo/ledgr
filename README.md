@@ -3,6 +3,9 @@
 A desktop accounting application for Indonesian small businesses, built with Electron, React and SQLite.
 Everything is stored in a local database on your own computer.
 
+**Live demo: https://ledgr-kxj.pages.dev** — runs in your browser, nothing to install. It starts empty; open
+*Settings → Data Contoh* to fill every screen with a sample company. Your data stays in your browser (see [Web edition](#web-edition-trial)).
+
 ## Demo
 
 https://github.com/user-attachments/assets/36d40eff-22bb-4849-a63b-1740424ccc2c
