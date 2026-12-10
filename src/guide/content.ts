@@ -61,7 +61,7 @@ export const GUIDE = {
     ],
   },
   'page.tax': {
-    section: 'tax', route: '/tax',
+    section: 'tax', route: '/tax', handbook: '/pajak/pph-dipotong',
     title: ['Pajak (PPh)', 'Income Tax (PPh)'],
     short: ['PPh yang dipotong perusahaan, PPh yang dipotong pelanggan, rekap SPT Masa Unifikasi, dan ekspor ke Coretax.', 'Tax the company withheld, tax customers withheld from it, the monthly return summary and the Coretax export.'],
     long: [
@@ -70,7 +70,7 @@ export const GUIDE = {
     ],
   },
   'page.payroll': {
-    section: 'tax', route: '/payroll',
+    section: 'tax', route: '/payroll', handbook: '/pajak/penggajian-pph21',
     title: ['Penggajian (PPh 21)', 'Payroll (PPh 21)'],
     short: ['Hitung gaji dan PPh 21 bulanan karyawan dengan tarif efektif rata-rata (TER), lalu buat jurnal dan bukti potongnya.', 'Calculate monthly salary and PPh 21 with the average effective rate (TER), then create the journal and withholding slips.'],
     long: [
@@ -79,17 +79,17 @@ export const GUIDE = {
     ],
   },
   'page.periods': {
-    section: 'reports', route: '/periods',
+    section: 'reports', route: '/periods', handbook: '/akhir-periode/tutup-buku',
     title: ['Tutup Buku', 'Period Close'],
     short: ['Mengunci periode akuntansi supaya entri di dalamnya tidak berubah lagi.', 'Locks an accounting period so the entries in it can no longer change.'],
   },
   'page.fixed-assets': {
-    section: 'records', route: '/fixed-assets',
+    section: 'records', route: '/fixed-assets', handbook: '/akhir-periode/aset-tetap',
     title: ['Aset Tetap', 'Fixed Assets'],
     short: ['Daftar aset beserta penyusutan garis lurus per bulan dan nilai bukunya.', 'The asset register with monthly straight-line depreciation and book value.'],
   },
   'page.budget': {
-    section: 'reports', route: '/budget',
+    section: 'reports', route: '/budget', handbook: '/akhir-periode/anggaran',
     title: ['Anggaran', 'Budget'],
     short: ['Rencanakan anggaran pendapatan dan beban, lalu bandingkan dengan realisasi dari jurnal.', 'Plan income and expense budgets, then compare them with actuals from the journal.'],
   },
@@ -99,12 +99,12 @@ export const GUIDE = {
     short: ['Cocokkan mutasi rekening koran dengan catatan kas/bank di buku untuk menemukan selisih.', 'Match the bank statement lines against the cash/bank records in the books to find differences.'],
   },
   'page.reports': {
-    section: 'reports', route: '/reports',
+    section: 'reports', route: '/reports', handbook: '/akhir-periode/laporan',
     title: ['Laporan', 'Reports'],
     short: ['Laba Rugi, Neraca, Arus Kas, Trial Balance, aging piutang/hutang, dan PPN untuk periode pilihan.', 'Profit & Loss, Balance Sheet, Cash Flow, Trial Balance, receivables/payables aging and VAT for a chosen period.'],
   },
   'page.report-history': {
-    section: 'reports', route: '/report-history',
+    section: 'reports', route: '/report-history', handbook: '/akhir-periode/laporan',
     title: ['Riwayat Laporan', 'Report History'],
     short: ['Daftar laporan yang pernah diekspor, supaya mudah dicari kembali.', 'A list of the reports you have exported, so they are easy to find again.'],
   },
@@ -123,12 +123,12 @@ export const GUIDE = {
     ],
   },
   'page.email': {
-    section: 'system', route: '/email',
+    section: 'system', route: '/email', handbook: '/akhir-periode/kirim-laporan-email',
     title: ['Email', 'Email'],
     short: ['Kirim laporan keuangan lewat Gmail, Outlook, atau SMTP kustom, dan atur akun pengirimnya.', 'Send financial reports via Gmail, Outlook or custom SMTP, and set up the sending account.'],
   },
   'page.settings': {
-    section: 'system', route: '/settings',
+    section: 'system', route: '/settings', handbook: '/referensi/pengaturan',
     title: ['Pengaturan', 'Settings'],
     short: ['Tampilan, perusahaan, data contoh, cache, backup & restore, dan informasi aplikasi.', 'Appearance, company, sample data, cache, backup & restore and app information.'],
   },
@@ -154,7 +154,7 @@ export const GUIDE = {
     short: ['Draf baru masuk ke buku besar dan laporan setelah di-posting. Posting bisa dibatalkan selama periodenya masih terbuka.', 'A draft only reaches the ledger and reports once posted. Posting can be undone while the period is open.'],
   },
   'tax.withheld': {
-    section: 'tax', route: '/tax',
+    section: 'tax', route: '/tax', handbook: '/pajak/pph-dipotong',
     title: ['PPh Dipotong', 'Tax Withheld'],
     short: ['PPh yang perusahaan potong dari pembayaran kepada pihak lain (misalnya PPh 23 atas jasa). Wajib disetor dan dilaporkan.', 'PPh the company withholds from payments to others (for example PPh 23 on services). It must be deposited and reported.'],
     long: [
@@ -163,17 +163,17 @@ export const GUIDE = {
     ],
   },
   'tax.received': {
-    section: 'tax', route: '/tax',
+    section: 'tax', route: '/tax', handbook: '/pajak/pph-dipotong',
     title: ['Dipotong Pelanggan', 'Withheld by Customers'],
     short: ['PPh yang dipotong pelanggan dari pembayaran kepada perusahaan. Menjadi kredit pajak (PPh dibayar di muka) pada SPT Tahunan.', 'PPh your customers withheld when paying you. It becomes a tax credit (prepaid PPh) in the annual return.'],
   },
   'tax.spt': {
-    section: 'tax', route: '/tax',
+    section: 'tax', route: '/tax', handbook: '/pajak/spt-dan-coretax',
     title: ['SPT Masa Unifikasi', 'Monthly Unification Return'],
     short: ['Rekap PPh yang dipotong per masa pajak sebagai lembar kerja untuk mengisi SPT di Coretax. Bukan pengganti pelaporan di Coretax.', 'A per-period summary of withheld PPh to work from when filing in Coretax. It does not replace filing in Coretax.'],
   },
   'tax.catalog': {
-    section: 'tax', route: '/tax',
+    section: 'tax', route: '/tax', handbook: '/pajak/pph-dipotong',
     title: ['Jenis & Tarif', 'Types & Rates'],
     short: ['Daftar jenis pemotongan beserta tarif, akun, dan kode objek pajak. Bisa diubah bila tarif atau kodenya berubah.', 'The withholding types with their rate, account and tax object code. Editable when a rate or code changes.'],
     long: [
@@ -182,7 +182,7 @@ export const GUIDE = {
     ],
   },
   'tax.coretax': {
-    section: 'tax', route: '/tax',
+    section: 'tax', route: '/tax', handbook: '/pajak/spt-dan-coretax',
     title: ['Ekspor ke Coretax', 'Export to Coretax'],
     short: ['Mengisi template Excel resmi DJP (BPPU, BPMP, atau BPA1) dengan data Anda, lalu file itu diubah menjadi XML dan diimpor di Coretax.', 'Fills the official DJP Excel template (BPPU, BPMP or BPA1) with your data; the file is then converted to XML and imported in Coretax.'],
     long: [
@@ -191,37 +191,37 @@ export const GUIDE = {
     ],
   },
   'payroll.employees': {
-    section: 'tax', route: '/payroll',
+    section: 'tax', route: '/payroll', handbook: '/pajak/penggajian-pph21',
     title: ['Karyawan', 'Employees'],
     short: ['Data karyawan: NPWP/NIK, status PTKP (TK/0, K/1, dst.), gaji, dan tanggal mulai atau berhenti. Status PTKP menentukan kategori TER.', 'Employee data: NPWP/NIK, PTKP status (TK/0, K/1 …), salary and start or end date. The PTKP status decides the TER category.'],
   },
   'payroll.runs': {
-    section: 'tax', route: '/payroll',
+    section: 'tax', route: '/payroll', handbook: '/pajak/penggajian-pph21',
     title: ['Penggajian bulanan', 'Monthly payroll run'],
     short: ['Satu proses per bulan: gaji bruto, PPh 21, dan gaji bersih tiap karyawan. Dari sini juga mengisi template Coretax (BPMP dan A1).', 'One run per month: gross pay, PPh 21 and net pay for each employee. This is also where you fill the Coretax templates (BPMP and A1).'],
   },
   'payroll.spt': {
-    section: 'tax', route: '/payroll',
+    section: 'tax', route: '/payroll', handbook: '/pajak/penggajian-pph21',
     title: ['SPT Masa PPh 21', 'Monthly PPh 21 return'],
     short: ['Kertas kerja untuk menyiapkan SPT Masa PPh 21. SPT-nya sendiri dibuat di Coretax dari bukti potong yang sudah terbit.', 'A workpaper for preparing the monthly PPh 21 return. The return itself is built in Coretax from the slips already issued.'],
   },
   'reports.tabs': {
-    section: 'reports', route: '/reports',
+    section: 'reports', route: '/reports', handbook: '/akhir-periode/laporan',
     title: ['Jenis laporan', 'Report types'],
     short: ['Pilih laporan di tab ini, lalu atur periodenya. Hanya entri yang sudah di-posting yang dihitung.', 'Pick a report here, then set the period. Only posted entries are counted.'],
   },
   'reports.export-pdf': {
-    section: 'reports', route: '/reports',
+    section: 'reports', route: '/reports', handbook: '/akhir-periode/laporan',
     title: ['Ekspor PDF', 'Export PDF'],
     short: ['Simpan laporan yang sedang tampil sebagai PDF atau Excel. Ekspor tercatat di Riwayat Laporan.', 'Save the report you are viewing as PDF or Excel. Exports are logged in Report History.'],
   },
   'periods.close': {
-    section: 'reports', route: '/periods',
+    section: 'reports', route: '/periods', handbook: '/akhir-periode/tutup-buku',
     title: ['Tutup periode', 'Close a period'],
     short: ['Setelah ditutup, entri pada periode itu tidak bisa diubah, dihapus, di-post, atau di-unpost sampai periodenya dibuka kembali. Tutup setelah semua transaksi dan penyesuaian selesai.', 'Once closed, entries in that period can no longer be edited, deleted, posted or un-posted until the period is reopened. Close it after all transactions and adjustments are done.'],
   },
   'settings.demo': {
-    section: 'system', route: '/settings',
+    section: 'system', route: '/settings', handbook: '/referensi/pengaturan',
     title: ['Perusahaan Contoh', 'Sample Company'],
     short: ['Membuat perusahaan lengkap dengan jurnal, PPh 23, aset, anggaran, dan rekening koran untuk mencoba semua fitur. Data aslinya tidak tersentuh.', 'Creates a full company with journals, PPh 23, assets, budget and bank lines to try every feature. Your real data is untouched.'],
   },
