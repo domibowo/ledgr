@@ -37,8 +37,8 @@ export const GUIDE = {
     title: ['Jurnal', 'Journal'],
     short: ['Tempat mencatat semua transaksi. Setiap entri harus seimbang: total debit sama dengan total kredit.', 'Where every transaction is recorded. Each entry must balance: total debit equals total credit.'],
     long: [
-      'Entri baru berstatus draft dan masih bisa diubah. Setelah di-posting, entri masuk ke buku besar dan laporan, dan tidak bisa diubah lagi kecuali posting-nya dibatalkan (selama periodenya belum ditutup).\n\nGunakan pencarian dan filter di atas daftar untuk menemukan entri, dan tombol ekspor untuk menyimpan daftar ke Excel.',
-      'A new entry is a draft and can still be edited. Once posted it feeds the ledger and reports and can only be changed by un-posting it (while its period is still open).\n\nUse the search and filters above the list to find entries, and the export button to save the list to Excel.',
+      'Entri baru berstatus draft. Draft pun sudah dihitung di buku besar dan laporan. Posting mengunci entri; posting bisa dibatalkan selama periodenya belum ditutup. Daftar ini belum punya tombol ubah atau hapus, jadi entri yang keliru dikoreksi dengan entri pembalik.\n\nGunakan pencarian dan filter di atas daftar untuk menemukan entri, dan tombol ekspor untuk menyimpan daftar ke Excel.',
+      'A new entry is a draft. Drafts are already counted in the ledger and reports. Posting locks the entry; it can be un-posted while its period is still open. This list has no edit or delete button yet, so a wrong entry is corrected with a reversing entry.\n\nUse the search and filters above the list to find entries, and the export button to save the list to Excel.',
     ],
   },
   'page.recurring': {
@@ -49,7 +49,7 @@ export const GUIDE = {
   'page.ledger': {
     section: 'records', route: '/ledger', handbook: '/menyiapkan/bagan-akun',
     title: ['Buku Besar', 'Ledger'],
-    short: ['Rincian mutasi dan saldo berjalan per akun, dari entri yang sudah di-posting.', 'Movements and running balance per account, from posted entries.'],
+    short: ['Rincian mutasi dan saldo berjalan per akun, dari semua entri jurnal, termasuk yang masih draf.', 'Movements and running balance per account, from all journal entries, including drafts.'],
   },
   'page.parties': {
     section: 'records', route: '/parties', handbook: '/harian/piutang-utang',
@@ -146,12 +146,12 @@ export const GUIDE = {
   'journal.withhold': {
     section: 'tax', route: '/journal',
     title: ['Potong PPh', 'Withhold PPh'],
-    short: ['Centang bila perusahaan memotong PPh dari pembayaran ini. Jurnalnya mencatat utang PPh dan bukti potong tersimpan di modul Pajak.', 'Tick when the company withholds PPh from this payment. The journal records the PPh payable and the slip is stored in the Tax module.'],
+    short: ['Centang bila perusahaan memotong PPh dari pembayaran ini (di layar Baca Dokumen, aplikasi desktop). Di formulir jurnal biasa, panel pemotongan muncul di bawah baris yang memakai akun Utang PPh atau PPh dibayar dimuka. Jurnalnya mencatat PPh dan bukti potong tersimpan di modul Pajak.', 'Tick when the company withholds PPh from this payment (on the Read Document screen, desktop app). In the regular journal form, the withholding panel appears under a line that uses a PPh payable or prepaid PPh account. The journal records the PPh and the slip is stored in the Tax module.'],
   },
   'journal.posting': {
     section: 'records', route: '/journal',
     title: ['Posting', 'Posting'],
-    short: ['Draf baru masuk ke buku besar dan laporan setelah di-posting. Posting bisa dibatalkan selama periodenya masih terbuka.', 'A draft only reaches the ledger and reports once posted. Posting can be undone while the period is open.'],
+    short: ['Posting mengunci entri supaya tidak bisa diubah atau dihapus. Buku besar dan laporan sudah menghitung draf, jadi posting adalah tanda bahwa entri sudah Anda periksa. Posting bisa dibatalkan selama periodenya masih terbuka.', 'Posting locks the entry so it cannot be edited or deleted. The ledger and reports already count drafts, so posting marks the entry as checked. Posting can be undone while the period is open.'],
   },
   'tax.withheld': {
     section: 'tax', route: '/tax', handbook: '/pajak/pph-dipotong',
@@ -208,7 +208,7 @@ export const GUIDE = {
   'reports.tabs': {
     section: 'reports', route: '/reports', handbook: '/akhir-periode/laporan',
     title: ['Jenis laporan', 'Report types'],
-    short: ['Pilih laporan di tab ini, lalu atur periodenya. Hanya entri yang sudah di-posting yang dihitung.', 'Pick a report here, then set the period. Only posted entries are counted.'],
+    short: ['Pilih laporan di tab ini, lalu atur periodenya. Semua entri pada periode itu dihitung, termasuk yang masih draf.', 'Pick a report here, then set the period. All entries in that period are counted, including drafts.'],
   },
   'reports.export-pdf': {
     section: 'reports', route: '/reports', handbook: '/akhir-periode/laporan',
