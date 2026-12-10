@@ -1,0 +1,7 @@
+.figure { margin: 1.25rem 0; }
+.frame { position: relative; line-height: 0; border: 1px solid var(--ifm-color-emphasis-300); border-radius: 8px; overflow: hidden; background: #fff; }
+.img { width: 100%; height: auto; display: block; }
+.box { position: absolute; border: 2px solid #e67e22; border-radius: 4px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.85); pointer-events: none; }
+.badge { position: absolute; top: -11px; left: -11px; width: 22px; height: 22px; border-radius: 50%; background: #e67e22; color: #fff; font: 700 12px/22px var(--ifm-font-family-base); text-align: center; box-shadow: 0 0 0 2px #fff; }
+.legend { margin: 0.75rem 0 0; padding-left: 1.4rem; }
+.legend li { margin: 0.2rem 0; }
