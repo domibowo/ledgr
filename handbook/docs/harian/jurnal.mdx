@@ -74,25 +74,32 @@ dan sisi lainnya adalah apa yang terjadi pada usaha Anda.
 
 ## Draft dan Posting
 
-Entri yang baru disimpan berstatus **Draft**. Di daftar, setiap entri punya tiga tombol di kolom **Aksi**:
+Entri yang baru disimpan berstatus **Draft**. Tombol di kolom **Aksi** bergantung pada statusnya.
+
+Entri **Draft** punya lima tombol:
 
 - **Lihat detail**: membuka rincian debit dan kredit per akun.
+- **Ubah entri draft**: membuka formulir yang sama dengan nomor, tipe, dan baris entri itu. Ubah apa yang perlu, lalu **Simpan**.
+- **Hapus entri draft**: menghapus entri secara permanen, beserta rincian PPh-nya. Ledgr meminta konfirmasi dan tidak ada
+  cara membatalkannya.
 - **Posting**: mengunci entri supaya tidak bisa diubah atau dihapus. Pakai ini sebagai tanda bahwa entri sudah Anda
   periksa.
 - **Riwayat perubahan**: catatan apa yang terjadi pada entri itu.
 
+Entri yang sudah **Diposting** hanya punya **Lihat detail**, **Batalkan posting**, dan **Riwayat perubahan**.
+
 Perlu diketahui: **Buku Besar** dan **Laporan** saat ini menghitung semua entri pada periodenya, termasuk yang masih
 berstatus Draft. Jadi entri yang belum Anda periksa tetap memengaruhi angka laporan.
 
-Entri yang sudah diposting bisa dikembalikan ke draft dengan tombol **Batalkan posting**, selama periodenya belum
-ditutup lewat menu **Tutup Buku**. Setelah periode ditutup, entri di dalamnya tidak bisa diubah lagi sampai periodenya
-dibuka kembali.
+## Mengoreksi entri yang keliru
 
-:::caution
-Pada versi ini daftar jurnal tidak punya tombol untuk mengubah atau menghapus entri. Periksa isi entri sebelum menekan
-**Simpan**. Entri yang keliru dikoreksi dengan entri baru yang membaliknya, misalnya bertipe **Penyesuaian**, lalu
-mencatat yang benar.
-:::
+- **Masih Draft:** klik **Ubah entri draft** dan perbaiki, atau **Hapus entri draft** bila entrinya tidak diperlukan.
+- **Sudah Diposting:** klik **Batalkan posting** dulu. Entri kembali menjadi Draft, lalu ubah atau hapus seperti di atas.
+- **Periodenya sudah ditutup:** Ubah, Hapus, dan Batalkan posting ditolak sampai periodenya dibuka kembali lewat
+  [Tutup buku](../akhir-periode/tutup-buku.mdx). Jika bulan itu sudah dilaporkan, lebih aman mencatat entri pembalik di
+  periode berjalan, misalnya bertipe **Penyesuaian**.
+
+Mengubah tanggal entri ke periode yang sudah ditutup juga ditolak.
 
 ## Yang tidak ada di edisi web
 

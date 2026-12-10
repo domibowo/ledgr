@@ -51,6 +51,8 @@ export function JournalEntry() {
   const [view,    setView]    = useState<View>('list')
   const [doc,     setDoc]     = useState<ReadDoc | null>(null)
   const [prefill, setPrefill] = useState<JournalPrefill | null>(null)
+  // A saved draft opened for editing (with its lines).
+  const [editing, setEditing] = useState<JournalEntry | null>(null)
   const [readingDoc, setReadingDoc] = useState(false)
   const [docError, setDocError] = useState<string | null>(null)
   const [entries, setEntries] = useState<JournalEntry[]>([])
@@ -69,6 +71,18 @@ export function JournalEntry() {
   }
 
   useEffect(loadEntries, [activeCompanyId])
+
+  async function handleEdit(entry: JournalEntry) {
+    try {
+      const full = await journalDb.get(entry.id)
+      if (!full) { loadEntries(); return }
+      setEditing(full)
+      setPrefill(null)
+      setView('form')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err))
+    }
+  }
 
   async function handleReadDocument() {
     setDocError(null)
@@ -93,6 +107,7 @@ export function JournalEntry() {
 
   function backToList() {
     setPrefill(null)
+    setEditing(null)
     setDoc(null)
     setView('list')
   }
@@ -126,6 +141,7 @@ export function JournalEntry() {
         setEntries(prev => [entry, ...prev])
       }
       setPrefill(null)
+      setEditing(null)
       setDoc(null)
       setView('list')
     } catch (err) {
@@ -169,7 +185,8 @@ export function JournalEntry() {
           )}
           <JournalList
             entries={entries}
-            onNew={() => { setPrefill(null); setView('form') }}
+            onNew={() => { setPrefill(null); setEditing(null); setView('form') }}
+            onEdit={handleEdit}
             onReadDocument={handleReadDocument}
             readingDocument={readingDoc}
             onView={() => {}}
@@ -187,9 +204,10 @@ export function JournalEntry() {
         />
       ) : (
         <JournalForm
-          key={prefill?.source.token ?? 'blank'}
+          key={editing?.id ?? prefill?.source.token ?? 'blank'}
           nextNumber={buildNextNumber(entries)}
           prefill={prefill ?? undefined}
+          entry={editing ?? undefined}
           onSave={handleSave}
           onCancel={backToList}
         />

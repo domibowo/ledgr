@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect } from 'react'
-import { ChevronDown, ChevronRight, Download, Eye, PlusCircle, Search, Lock, Unlock, History, X, Paperclip, FileText, ScanText } from 'lucide-react'
+import { ChevronDown, ChevronRight, Download, Eye, PlusCircle, Search, Lock, Unlock, History, X, Paperclip, FileText, ScanText, Pencil, Trash2 } from 'lucide-react'
 import { JournalEntry, EntryType } from '../../types/transaction.types'
 import { formatIDR } from '../../utils/currency'
 import { formatDate, formatDateTime } from '../../utils/date'
@@ -16,6 +16,8 @@ type Props = {
   readingDocument?: boolean
   onView: (entry: JournalEntry) => void
   onChanged?: () => void
+  /** Open a draft entry for editing. */
+  onEdit?: (entry: JournalEntry) => void
   companyId?: string
 }
 
@@ -197,7 +199,7 @@ function AttachmentsSection({ entryId, companyId }: { entryId: string; companyId
   )
 }
 
-export function JournalList({ entries, onNew, onReadDocument, readingDocument, onView, onChanged, companyId }: Props) {
+export function JournalList({ entries, onNew, onReadDocument, readingDocument, onView, onChanged, onEdit, companyId }: Props) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -222,6 +224,22 @@ export function JournalList({ entries, onNew, onReadDocument, readingDocument, o
     setPostingId(entry.id)
     try {
       await journalDb.post(entry.id)
+      onChanged?.()
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err))
+    } finally {
+      setPostingId(null)
+    }
+  }
+
+  async function handleDelete(entry: JournalEntry) {
+    if (!confirm(t(
+      `Hapus entri ${entry.entry_number}? Entri draft ini akan dihapus permanen beserta rincian PPh-nya.`,
+      `Delete entry ${entry.entry_number}? This draft will be permanently deleted, along with its PPh details.`
+    ))) return
+    setPostingId(entry.id)
+    try {
+      await journalDb.delete(entry.id)
       onChanged?.()
     } catch (err) {
       alert(err instanceof Error ? err.message : String(err))
@@ -505,6 +523,25 @@ export function JournalList({ entries, onNew, onReadDocument, readingDocument, o
                             <Unlock size={13} />
                           </button>
                         ) : (
+                          <>
+                          <button
+                            type="button"
+                            onClick={e => { e.stopPropagation(); onEdit?.(entry) }}
+                            disabled={postingId === entry.id}
+                            title={t('Ubah entri draft', 'Edit draft entry')}
+                            style={iconBtnStyle}
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={e => { e.stopPropagation(); handleDelete(entry) }}
+                            disabled={postingId === entry.id}
+                            title={t('Hapus entri draft', 'Delete draft entry')}
+                            style={{ ...iconBtnStyle, color: 'var(--expense)', borderColor: 'var(--expense)' }}
+                          >
+                            <Trash2 size={13} />
+                          </button>
                           <button
                             type="button"
                             onClick={e => { e.stopPropagation(); handlePost(entry) }}
@@ -514,6 +551,7 @@ export function JournalList({ entries, onNew, onReadDocument, readingDocument, o
                           >
                             <Lock size={13} />
                           </button>
+                          </>
                         )}
                         <button
                           type="button"

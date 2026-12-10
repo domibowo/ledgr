@@ -117,8 +117,12 @@ export function registerJournalHandlers() {
       LEFT JOIN parties p ON p.id = jl.party_id
       WHERE jl.entry_id = ?
       ORDER BY jl.sort_order
-    `).all(id)
-    return { ...entry as object, lines }
+    `).all(id) as { id: string }[]
+    // The PPh details live in their own table; hand them back on the line they belong to, in the shape
+    // journal:upsert takes, so an edit form can send them again and the tax record (and its proof number) is kept.
+    const wh = new Map((db().prepare('SELECT line_id, type_id, base, party_id FROM withholdings WHERE entry_id = ?').all(id) as
+      { line_id: string | null; type_id: string; base: number; party_id: string | null }[]).map(w => [w.line_id, { type_id: w.type_id, base: w.base, party_id: w.party_id }]))
+    return { ...entry as object, lines: lines.map(l => ({ ...l, wh: wh.get(l.id) ?? null })) }
   })
 
   ipcMain.handle('journal:upsert', (_e, rawEntry: Record<string, unknown>, rawLines: Record<string, unknown>[]) => {

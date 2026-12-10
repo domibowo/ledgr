@@ -37,8 +37,8 @@ export const GUIDE = {
     title: ['Jurnal', 'Journal'],
     short: ['Tempat mencatat semua transaksi. Setiap entri harus seimbang: total debit sama dengan total kredit.', 'Where every transaction is recorded. Each entry must balance: total debit equals total credit.'],
     long: [
-      'Entri baru berstatus draft. Draft pun sudah dihitung di buku besar dan laporan. Posting mengunci entri; posting bisa dibatalkan selama periodenya belum ditutup. Daftar ini belum punya tombol ubah atau hapus, jadi entri yang keliru dikoreksi dengan entri pembalik.\n\nGunakan pencarian dan filter di atas daftar untuk menemukan entri, dan tombol ekspor untuk menyimpan daftar ke Excel.',
-      'A new entry is a draft. Drafts are already counted in the ledger and reports. Posting locks the entry; it can be un-posted while its period is still open. This list has no edit or delete button yet, so a wrong entry is corrected with a reversing entry.\n\nUse the search and filters above the list to find entries, and the export button to save the list to Excel.',
+      'Entri baru berstatus draft. Draft pun sudah dihitung di buku besar dan laporan. Posting mengunci entri; posting bisa dibatalkan selama periodenya belum ditutup. Selama masih draft, entri bisa diubah atau dihapus dari kolom Aksi.\n\nGunakan pencarian dan filter di atas daftar untuk menemukan entri, dan tombol ekspor untuk menyimpan daftar ke Excel.',
+      'A new entry is a draft. Drafts are already counted in the ledger and reports. Posting locks the entry; it can be un-posted while its period is still open. While it is a draft, an entry can be edited or deleted from the Actions column.\n\nUse the search and filters above the list to find entries, and the export button to save the list to Excel.',
     ],
   },
   'page.recurring': {

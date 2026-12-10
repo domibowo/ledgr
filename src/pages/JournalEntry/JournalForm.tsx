@@ -6,6 +6,7 @@ import { JournalEntry, EntryType } from '../../types/transaction.types'
 import { formatIDR } from '../../utils/currency'
 import { JournalRow, FormLine } from './JournalRow'
 import { accountForSubType, type JournalPrefill } from './documentDraft'
+import { formLinesFromEntry } from './editDraft'
 import { accountDb, partyDb, withholdingDb } from '../../lib/db'
 import { withholdingDirectionOf, type WithholdingType } from '../../types/withholding.types'
 import { controlKindOf, type ControlKind, type Party } from '../../types/party.types'
@@ -21,6 +22,8 @@ type Props = {
   nextNumber: string
   // Values pre-filled from a document that was read (see DocumentReview).
   prefill?: JournalPrefill
+  // A saved draft being edited: the form starts from it and saves over it (same id, number and type).
+  entry?: JournalEntry
 }
 
 function makeId() {
@@ -38,7 +41,7 @@ const ENTRY_TYPES: { value: EntryType; id: string; en: string }[] = [
   { value: 'ADJUSTMENT', id: 'Penyesuaian', en: 'Adjustment' },
 ]
 
-export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
+export function JournalForm({ onSave, onCancel, nextNumber, prefill, entry: editing }: Props) {
   const { t } = useTranslation()
   const { activeCompanyId } = useCompanyStore()
   const [accounts, setAccounts] = useState<Account[]>([])
@@ -53,7 +56,9 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
   // our own (VAT) once the chart of accounts is available.
   const [initialLines] = useState(() => {
     const autoSubTypes: Record<string, string> = {}
-    const built: FormLine[] = prefill
+    const built: FormLine[] = editing
+      ? formLinesFromEntry(editing.lines ?? [])
+      : prefill
       ? prefill.lines.map(pl => {
           const id = makeId()
           if (pl.autoSubType) autoSubTypes[id] = pl.autoSubType
@@ -75,11 +80,11 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
   }, [activeCompanyId])
   const todayStr = new Date().toISOString().slice(0, 10)
 
-  const [date, setDate] = useState(prefill?.date || todayStr)
-  const [entryNumber] = useState(nextNumber)
-  const [description, setDescription] = useState(prefill?.description ?? '')
-  const [reference, setReference] = useState(prefill?.reference ?? '')
-  const [entryType, setEntryType] = useState<EntryType>('MANUAL')
+  const [date, setDate] = useState(editing?.date ?? (prefill?.date || todayStr))
+  const [entryNumber] = useState(editing?.entry_number ?? nextNumber)
+  const [description, setDescription] = useState(editing?.description ?? prefill?.description ?? '')
+  const [reference, setReference] = useState(editing?.reference ?? prefill?.reference ?? '')
+  const [entryType, setEntryType] = useState<EntryType>(editing?.entry_type ?? 'MANUAL')
   const [lines, setLines] = useState<FormLine[]>(initialLines.built)
 
   // The PPh catalog is created on first read, so load it only once a PPh account is in use.
@@ -126,7 +131,7 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
     if (!canSave) return
     const now = new Date().toISOString()
     const entry: JournalEntry = {
-      id: makeId(),
+      id: editing?.id ?? makeId(),
       company_id: 'c-1',
       period_id: null,
       entry_number: entryNumber,
@@ -135,7 +140,7 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
       reference: reference.trim() || undefined,
       entry_type: entryType,
       is_posted: 0,
-      created_at: now,
+      created_at: editing?.created_at ?? now,
       updated_at: now,
       total_debit: totalDebit,
       total_credit: totalCredit,
@@ -147,7 +152,7 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
           ? (l.due_date || (party ? addDays(date, party.payment_terms_days) : undefined))
           : undefined
         return {
-          id: makeId(),
+          id: l.id,
           entry_id: '',
           account_id: l.account_id,
           account_name: acc?.name,
@@ -192,7 +197,7 @@ export function JournalForm({ onSave, onCancel, nextNumber, prefill }: Props) {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}>
-            {t('Entri Jurnal Baru', 'New Journal Entry')}
+            {editing ? t('Ubah Entri Jurnal', 'Edit Journal Entry') : t('Entri Jurnal Baru', 'New Journal Entry')}
           </h2>
           <p style={{ margin: '2px 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
             {entryNumber}

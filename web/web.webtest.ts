@@ -111,6 +111,49 @@ describe('handlers on the web adapter', () => {
     expect(saved.lines.map((l: { description: unknown }) => l.description)).toEqual([null, null])
   })
 
+  it('a draft entry can be edited and deleted; the PPh details survive an edit, a posted or locked entry is refused', async () => {
+    const accounts = await call<{ id: string; sub_type: string | null }[]>('accounts:list', C)
+    const pph = accounts.find(a => a.sub_type === 'PPH_PAYABLE')!
+    const bank = accounts.find(a => a.sub_type === 'CASH_BANK')!
+    const types = await call<{ id: string; rate: number | null; is_active: number }[]>('withholding:types', C)
+    const type = types.find(x => x.is_active === 1 && x.rate === 2)!
+    const id = 'je-edit-1'
+    const entry = (over: Record<string, unknown> = {}) => ({ id, company_id: C, period_id: null, entry_number: 'JE-EDIT-001', date: '2026-12-05', description: 'Bayar jasa', reference: 'REF-1', entry_type: 'MANUAL', is_posted: 0, ...over })
+    const line = (lid: string, account_id: string, type: string, amount: number, n: number, extra: Record<string, unknown> = {}) => ({ id: lid, entry_id: id, account_id, type, amount, description: undefined, sort_order: n, party_id: null, due_date: null, ...extra })
+    await call('journal:upsert', entry(), [line('le-1', bank.id, 'DEBIT', 20_000, 1), line('le-2', pph.id, 'CREDIT', 20_000, 2, { wh: { type_id: type.id, base: 1_000_000, party_id: null } })])
+
+    // what the edit form loads: the line carries its PPh details
+    const loaded = await call('journal:get', id)
+    expect(loaded.lines[1].wh).toEqual({ type_id: type.id, base: 1_000_000, party_id: null })
+    expect(loaded.lines[0].wh).toBeNull()
+
+    // give the PPh record a proof number, then save the entry again unchanged: the number must be kept
+    const rec = (await call<{ id: string; entry_id: string }[]>('withholding:list', C, 'WITHHELD', null)).find(r => r.entry_id === id)!
+    await call('withholding:set-proof', rec.id, 'BPPU-123', '2026-12-06')
+    await call('journal:upsert', entry({ description: 'Bayar jasa (diubah)' }), [line('le-1', bank.id, 'DEBIT', 20_000, 1), line('le-2', pph.id, 'CREDIT', 20_000, 2, loaded.lines[1].wh ? { wh: loaded.lines[1].wh } : {})])
+    expect((await call('journal:get', id)).description).toBe('Bayar jasa (diubah)')
+    const after = (await call<{ entry_id: string; proof_number: string | null }[]>('withholding:list', C, 'WITHHELD', null)).filter(r => r.entry_id === id)
+    expect(after).toHaveLength(1)
+    expect(after[0].proof_number).toBe('BPPU-123')
+
+    // delete: the entry and its PPh record go; a posted entry is refused
+    await call('journal:post', id)
+    await expect(call('journal:delete', id)).rejects.toThrow(/sudah diposting/)
+    await call('journal:unpost', id)
+    await call('journal:delete', id)
+    expect(await call('journal:get', id)).toBeNull()
+    expect((await call<{ entry_id: string }[]>('withholding:list', C, 'WITHHELD', null)).filter(r => r.entry_id === id)).toEqual([])
+
+    // an entry in a closed period can be neither edited nor deleted
+    const p = await call('periods:create', { company_id: C, name: 'Jan 2027', start_date: '2027-01-01', end_date: '2027-01-31' })
+    await call('journal:upsert', entry({ id: 'je-edit-2', entry_number: 'JE-EDIT-002', date: '2027-01-15' }), [line('lc-1', bank.id, 'DEBIT', 5, 1, { entry_id: 'je-edit-2' }), line('lc-2', accounts[0].id === bank.id ? accounts[1].id : accounts[0].id, 'CREDIT', 5, 2, { entry_id: 'je-edit-2' })])
+    await call('periods:close', p.id)
+    await expect(call('journal:delete', 'je-edit-2')).rejects.toThrow(/sudah ditutup/)
+    await call('periods:reopen', p.id)
+    await call('journal:delete', 'je-edit-2')
+    await call('periods:delete', p.id)
+  })
+
   it('exports Excel as a download (a real xlsx archive)', async () => {
     downloads.length = 0
     const res = await call('reports:export', C, 'PROFIT_LOSS', 'November 2026', 11, 2026, 'xlsx')
