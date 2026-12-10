@@ -1,0 +1,53 @@
+---
+title: Pengaturan
+sidebar_position: 1
+---
+
+import Shot from '@site/src/components/Shot'
+
+Halaman **Pengaturan** mengumpulkan preferensi tampilan, perusahaan aktif, data contoh, pembersihan data lokal, dan backup.
+
+<Shot
+  name="pengaturan"
+  alt="Halaman Pengaturan"
+  labels={{
+    tampilan: 'Tema, bahasa, dan sidebar.',
+    perusahaan: 'Perusahaan yang sedang aktif, dan jalan pintas untuk mengelolanya.',
+    contoh: 'Membuat perusahaan contoh berisi data realistis.',
+  }}
+/>
+
+## Tampilan
+
+- **Tema**: pilih **Terang** atau **Gelap**.
+- **Bahasa**: **ID** atau **EN**. Mengubahnya mengganti bahasa seluruh antarmuka.
+- **Sidebar**: tombol **Ciutkan** menyempitkan menu kiri, dan **Tampilkan** membukanya lagi.
+
+## Perusahaan
+
+Menampilkan nama perusahaan aktif, mata uangnya, dan jumlah perusahaan yang terdaftar. Tombol **Kelola** membuka halaman
+Perusahaan, tempat menambah atau berpindah perusahaan. Caranya ada di [Membuat perusahaan](../menyiapkan/perusahaan.mdx).
+
+## Data Contoh
+
+Baris **Buat Perusahaan Contoh**, tombol **Buat**, membuat perusahaan baru berisi jurnal, tagihan, karyawan, dan data pajak
+yang realistis. Pakai ini untuk berlatih. Perusahaan contoh terpisah dari perusahaan Anda, jadi tidak mengubah data nyata.
+Lihat juga [Dari Excel ke Ledgr](../mulai/dari-excel-ke-ledgr.mdx).
+
+## Data & Cache
+
+Dua baris untuk membersihkan data lokal:
+
+- **Hapus Cache Email** menghapus konfigurasi SMTP yang tersimpan.
+- **Reset Preferensi** menghapus konfigurasi email dan preferensi tampilan (tema, bahasa), lalu memuat ulang aplikasi. Ledgr
+  meminta konfirmasi (**Ya, Reset**). Data perusahaan dan jurnal tidak terpengaruh.
+
+## Backup & Restore
+
+**Buat Backup** menyimpan salinan lengkap database ke file `.db`. **Pulihkan dari Backup** menimpa data saat ini dengan isi
+file backup, lalu aplikasi restart. Ledgr lebih dulu mencadangkan data yang ada sebagai jaring pengaman. Langkah dan
+kebiasaan yang disarankan ada di [Data dan backup](../mulai/data-dan-backup.mdx).
+
+## Tentang
+
+Menampilkan nama aplikasi, versi, dan platform (desktop atau web).

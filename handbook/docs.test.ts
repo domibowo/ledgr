@@ -20,6 +20,7 @@ const REQUIRED = [
   'harian/jurnal', 'harian/jurnal-berulang', 'harian/piutang-utang', 'harian/rekonsiliasi-bank',
   'pajak/gambaran', 'pajak/pph-dipotong', 'pajak/spt-dan-coretax', 'pajak/penggajian-pph21',
   'akhir-periode/aset-tetap', 'akhir-periode/anggaran', 'akhir-periode/tutup-buku', 'akhir-periode/laporan', 'akhir-periode/kirim-laporan-email',
+  'referensi/pengaturan', 'referensi/pertanyaan-umum', 'referensi/kamus-istilah',
 ]
 
 describe('handbook docs', () => {
