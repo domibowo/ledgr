@@ -27,5 +27,9 @@ release
 *.sw?
 package-lock.json
 yarn.lock
+!handbook/yarn.lock
+handbook/node_modules
+handbook/build
+handbook/.docusaurus
 .claude/*
 .wrangler

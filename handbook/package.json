@@ -1,0 +1,40 @@
+{
+  "name": "ledgr-handbook",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Handbook Ledgr: panduan langkah demi langkah untuk pengguna Excel yang pindah ke Ledgr.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "docusaurus start --port 3100",
+    "build": "docusaurus build",
+    "serve": "docusaurus serve --port 3100",
+    "shots": "tsx shots/run.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@docusaurus/core": "^3.10.2",
+    "@docusaurus/preset-classic": "^3.10.2",
+    "@easyops-cn/docusaurus-search-local": "^0.55.3",
+    "@mdx-js/react": "^3.0.0",
+    "clsx": "^2.0.0",
+    "prism-react-renderer": "^2.3.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@docusaurus/module-type-aliases": "^3.10.2",
+    "@docusaurus/tsconfig": "^3.10.2",
+    "@docusaurus/types": "^3.10.2",
+    "@types/node": "^22.0.0",
+    "@types/react": "^18.3.0",
+    "playwright": "^1.65.2",
+    "tsx": "^4.19.0",
+    "typescript": "~5.6.0",
+    "vitest": "^2.1.0"
+  },
+  "browserslist": {
+    "production": [">0.5%", "not dead", "not op_mini all"],
+    "development": ["last 1 chrome version", "last 1 firefox version", "last 1 safari version"]
+  }
+}

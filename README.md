@@ -69,6 +69,28 @@ How it works: `web/shim/` holds browser stand-ins for `electron`, `better-sqlite
 error messages), `fs` (in memory; saving a file becomes a download), `path`, `crypto` and `os`. `vite.web.config.ts` aliases them
 in, so `electron/ipc/*` compiles unchanged for both editions. `web/bridge.ts` exposes the same `window.db` the preload script does.
 
+## Handbook
+
+`handbook/` is a separate [Docusaurus](https://docusaurus.io) site (Indonesian) that walks people who keep their books in
+Excel through moving to Ledgr, with annotated screenshots. It is its own project with its own `package.json`; the app does
+not depend on it.
+
+```bash
+yarn --cwd handbook install   # once
+yarn handbook:dev             # http://localhost:3100
+yarn handbook:build           # static site in handbook/build/
+yarn handbook:test
+yarn handbook:shots           # retake every screenshot from the real web edition (needs Playwright's browser)
+```
+
+The screenshots and the boxes drawn on them are committed (`handbook/static/shots/`), so building the site does not need a browser.
+After the app's screens change, run `yarn handbook:shots` and commit the result.
+
+**Deploy (a second Cloudflare Pages project, separate from the demo):** connect the same repository, production branch `main`,
+*Root directory* `handbook`, build command `yarn install && yarn build`, output directory `build`, variable `NODE_VERSION=22`.
+Optionally set *Build watch paths* so that changes under `handbook/` do not rebuild the demo and the other way round.
+Once the project has an address, put it in `HANDBOOK_ORIGIN` in `electron/handbook.ts`: until then the app shows no handbook links.
+
 ## Your data
 
 - It lives only on your computer, in one SQLite file — nothing is sent anywhere. The only network request the app

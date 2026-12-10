@@ -1,0 +1,21 @@
+/* Ledgr's brand colours (src/index.css in the app). */
+:root {
+  --ifm-color-primary: #1a5276;
+  --ifm-color-primary-dark: #174a6a;
+  --ifm-color-primary-darker: #164665;
+  --ifm-color-primary-darkest: #123a54;
+  --ifm-color-primary-light: #1d5a82;
+  --ifm-color-primary-lighter: #1e5e87;
+  --ifm-color-primary-lightest: #2470a0;
+  --ifm-code-font-size: 95%;
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: #5dade2;
+  --ifm-color-primary-dark: #45a1de;
+  --ifm-color-primary-darker: #3a9bdc;
+  --ifm-color-primary-darkest: #1f83c3;
+  --ifm-color-primary-light: #75b9e6;
+  --ifm-color-primary-lighter: #80bfe8;
+  --ifm-color-primary-lightest: #a3d0ee;
+}
