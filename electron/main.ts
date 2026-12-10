@@ -14,6 +14,7 @@ import { registerImportRepairHandlers } from './ipc/importRepair'
 import { registerRecurringHandlers } from './ipc/recurring'
 import { registerWithholdingHandlers } from './ipc/withholding'
 import { registerDemoHandlers } from './ipc/demo'
+import { registerHandbookHandlers } from './ipc/handbook'
 import { registerPayrollHandlers } from './ipc/payroll'
 import { registerSptMasaHandlers } from './ipc/sptMasa'
 import { registerUnifikasiHandlers } from './ipc/unifikasi'
@@ -152,6 +153,7 @@ function startApp() {
   registerRecurringHandlers()
   registerWithholdingHandlers()
   registerDemoHandlers()
+  registerHandbookHandlers()
   registerPayrollHandlers()
   registerSptMasaHandlers()
   registerUnifikasiHandlers()

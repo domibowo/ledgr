@@ -185,6 +185,7 @@ export function createDbBridge(ipcRenderer: IpcLike) {
     checkForUpdate:    ()                      => ipcRenderer.invoke('update:check'),
     installUpdate:     ()                      => ipcRenderer.invoke('update:install'),
     openReleasePage:   (url: string)            => ipcRenderer.invoke('update:open-release-page', url),
+    openHandbook:      (path: string)           => ipcRenderer.invoke('handbook:open', path),
     getAppVersion:     ()                       => ipcRenderer.invoke('app:get-version'),
     isPackaged:        ()                       => ipcRenderer.invoke('app:is-packaged'),
     onUpdateStatus:    (cb: (status: unknown) => void) => {

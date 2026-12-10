@@ -590,6 +590,10 @@ export type UpdateStatus =
   | { state: 'downloaded'; version: string }
   | { state: 'error'; message: string }
 
+export const handbookDb = {
+  open: (path: string) => bridge().openHandbook(path),
+}
+
 export const updateDb = {
   check:          ()               => bridge().checkForUpdate(),
   install:        ()               => bridge().installUpdate(),

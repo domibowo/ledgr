@@ -164,6 +164,7 @@ interface Window {
     checkForUpdate:    ()                       => Promise<void>
     installUpdate:     ()                       => Promise<void>
     openReleasePage:   (url: string)             => Promise<void>
+    openHandbook:      (path: string)            => Promise<void>
     getAppVersion:     ()                        => Promise<string>
     isPackaged:        ()                        => Promise<boolean>
     onUpdateStatus:    (cb: (status: unknown) => void) => () => void
