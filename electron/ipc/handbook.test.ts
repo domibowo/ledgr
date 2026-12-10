@@ -35,7 +35,7 @@ describe('handbook:open', () => {
 
   it('refuses everything while the handbook has no address yet', async () => {
     handlers.clear()
-    registerHandbookHandlers()
+    registerHandbookHandlers('')
     await expect(open('/harian/jurnal')).rejects.toThrow('Alamat handbook tidak valid.')
     expect(openExternal).not.toHaveBeenCalled()
   })

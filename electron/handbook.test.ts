@@ -32,7 +32,7 @@ describe('handbookUrl', () => {
   })
 
   it('is null while the handbook has no address, and for an invalid path', () => {
-    expect(handbookUrl('/a')).toBeNull()
+    expect(handbookUrl('/a', 'id', '')).toBeNull()
     expect(handbookUrl('//evil.com', 'id', origin)).toBeNull()
     expect(handbookUrl('/a/../b', 'id', origin)).toBeNull()
   })

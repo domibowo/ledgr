@@ -2,7 +2,7 @@
 // (IPC `handbook:open`) and the renderer, so the rule for what may be opened is written once.
 
 /** Fill in once the handbook's own Cloudflare Pages project exists. While empty, the app shows no handbook links. */
-export const HANDBOOK_ORIGIN = ''
+export const HANDBOOK_ORIGIN: string = 'https://ledgr-handbook.pages.dev'
 
 export type HandbookLanguage = 'id' | 'en'
 
