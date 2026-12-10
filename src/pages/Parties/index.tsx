@@ -4,6 +4,7 @@ import { Plus, Search } from 'lucide-react'
 import { useCompanyStore } from '../../store/company.store'
 import { accountDb, partyDb, type UnassignedLine } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
+import { NoCompanyNotice } from '../../components/NoCompanyNotice'
 import { ipcErrorMessage } from '../../lib/ipcError'
 import type { Account } from '../../types/account.types'
 import type { Party, PartyType, PartyWithBalance } from '../../types/party.types'
@@ -89,12 +90,15 @@ export function Parties() {
           type="button"
           onClick={() => setEditing('new')}
           disabled={!activeCompanyId}
-          style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', border: 'none', borderRadius: 7, background: 'var(--brand)', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+          title={activeCompanyId ? undefined : t('Pilih atau buat perusahaan dulu', 'Select or create a company first')}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', border: 'none', borderRadius: 7, background: 'var(--brand)', color: '#fff', fontSize: 13, fontWeight: 600, cursor: activeCompanyId ? 'pointer' : 'not-allowed', opacity: activeCompanyId ? 1 : 0.5 }}
         >
           <Plus size={15} />
           {t('Tambah Pihak', 'Add Party')}
         </button>
       </div>
+
+      {!activeCompanyId && <NoCompanyNotice />}
 
       {error && (
         <div role="alert" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 14px', borderRadius: 8, fontSize: 12.5, color: 'var(--expense)', background: 'var(--expense-bg)', border: '1px solid var(--expense)' }}>
@@ -138,9 +142,7 @@ export function Parties() {
       <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
         {loading ? (
           <p style={{ padding: 20, margin: 0, color: 'var(--text-hint)', fontSize: 13 }}>{t('Memuat data…', 'Loading data…')}</p>
-        ) : !activeCompanyId ? (
-          <p style={{ padding: 20, margin: 0, color: 'var(--text-hint)', fontSize: 13 }}>{t('Pilih perusahaan terlebih dahulu.', 'Select a company first.')}</p>
-        ) : visible.length === 0 ? (
+        ) : !activeCompanyId ? null : visible.length === 0 ? (
           <p style={{ padding: 20, margin: 0, color: 'var(--text-hint)', fontSize: 13 }}>
             {parties.length === 0
               ? t('Belum ada pelanggan atau pemasok. Klik "Tambah Pihak" untuk memulai.', 'No customers or vendors yet. Click "Add Party" to start.')

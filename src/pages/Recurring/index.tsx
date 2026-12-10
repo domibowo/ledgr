@@ -4,6 +4,7 @@ import { Plus, Play } from 'lucide-react'
 import { useCompanyStore } from '../../store/company.store'
 import { accountDb, partyDb, recurringDb, type RecurringGenerateResult, type RecurringTemplate } from '../../lib/db'
 import { isElectron } from '../../lib/useDb'
+import { NoCompanyNotice } from '../../components/NoCompanyNotice'
 import { ipcErrorMessage } from '../../lib/ipcError'
 import type { Account } from '../../types/account.types'
 import type { PartyWithBalance } from '../../types/party.types'
@@ -67,10 +68,12 @@ export function Recurring() {
             {t('Sewa, gaji, langganan, dan biaya rutin lainnya. Jurnal dibuat saat kamu menekan tombolnya, tidak pernah diam-diam.', 'Rent, salaries, subscriptions and other routine costs. Journals are created when you press the button, never silently.')}
           </p>
         </div>
-        <button type="button" onClick={() => setEditing('new')} disabled={!activeCompanyId} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', border: 'none', borderRadius: 7, background: 'var(--brand)', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+        <button type="button" onClick={() => setEditing('new')} disabled={!activeCompanyId} title={activeCompanyId ? undefined : t('Pilih atau buat perusahaan dulu', 'Select or create a company first')} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 16px', border: 'none', borderRadius: 7, background: 'var(--brand)', color: '#fff', fontSize: 13, fontWeight: 600, cursor: activeCompanyId ? 'pointer' : 'not-allowed', opacity: activeCompanyId ? 1 : 0.5, whiteSpace: 'nowrap' }}>
           <Plus size={15} /> {t('Tambah', 'Add')}
         </button>
       </div>
+
+      {!activeCompanyId && <NoCompanyNotice />}
 
       {error && (
         <div role="alert" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '10px 14px', borderRadius: 8, fontSize: 12.5, color: 'var(--expense)', background: 'var(--expense-bg)', border: '1px solid var(--expense)' }}>
@@ -97,7 +100,7 @@ export function Recurring() {
       <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden' }}>
         {loading ? (
           <p style={{ padding: 20, margin: 0, color: 'var(--text-hint)', fontSize: 13 }}>{t('Memuat data…', 'Loading data…')}</p>
-        ) : templates.length === 0 ? (
+        ) : !activeCompanyId ? null : templates.length === 0 ? (
           <p style={{ padding: 20, margin: 0, color: 'var(--text-hint)', fontSize: 13 }}>{t('Belum ada jurnal berulang. Klik "Tambah" untuk membuat yang pertama.', 'No recurring journals yet. Click "Add" to create the first one.')}</p>
         ) : (
           <div style={{ overflowX: 'auto' }}>

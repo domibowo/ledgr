@@ -116,7 +116,7 @@ export const GUIDE = {
   'page.import': {
     section: 'records', route: '/import', handbook: '/memindahkan-data/import-excel',
     title: ['Import Excel', 'Import Excel'],
-    short: ['Masukkan banyak jurnal sekaligus dari file Excel; kolom dikenali otomatis dan bisa dipetakan manual.', 'Bring many journal lines in from an Excel file; columns are recognised automatically and can be mapped by hand.'],
+    short: ['Masukkan banyak jurnal atau daftar akun sekaligus dari file Excel. Belum punya file? Unduh template-nya di halaman ini.', 'Bring many journal lines or a chart of accounts in from an Excel file. No file yet? Download the template on this page.'],
     long: [
       'Angka berformat Indonesia (1.234.567,89) dan angka negatif dalam kurung dibaca dengan benar. Baris dengan akun yang tidak dikenal ditolak dengan alasan yang jelas, bukan dibuatkan akun baru diam-diam.',
       'Indonesian-format numbers (1.234.567,89) and bracketed negatives are read correctly. Rows with an unknown account are rejected with a clear reason instead of silently creating a new account.',

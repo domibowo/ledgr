@@ -4,6 +4,8 @@ import * as XLSX from 'xlsx'
 import { ColumnMapper } from './ColumnMapper'
 import { OrphanRepair } from './OrphanRepair'
 import { ImportPreview } from './ImportPreview'
+import { AccountImport } from './AccountImportPanel'
+import { TemplateDownload } from './TemplateDownload'
 import { detectMapping, extractRows } from './heuristics'
 import type { DetectionResult } from './heuristics'
 import { mapRawRowsToMappedRows } from './mapRows'
@@ -341,8 +343,11 @@ export function Import() {
         </div>
       )}
 
+      {/* Chart of accounts has its own flow: it creates accounts, not journal lines */}
+      {step === 'upload' && mode === 'accounts' && <AccountImport />}
+
       {/* Upload drop zone */}
-      {step === 'upload' && (
+      {step === 'upload' && mode === 'journal' && (
         <div
           onDragOver={e => { e.preventDefault(); setDragOver(true) }}
           onDragLeave={() => setDragOver(false)}
@@ -376,11 +381,12 @@ export function Import() {
             onChange={onFileInput}
           />
           <TemplateHint mode={mode} />
+          <TemplateDownload mode={mode} />
         </div>
       )}
 
       {/* Batch file list (upload step, once files are chosen) */}
-      {step === 'upload' && (files.length > 0 || loadingFiles) && (
+      {step === 'upload' && mode === 'journal' && (files.length > 0 || loadingFiles) && (
         <div style={{ background: 'var(--card-bg)', border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden', marginTop: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--border)', background: 'var(--page-bg)' }}>
             <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
