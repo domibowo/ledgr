@@ -1,0 +1,54 @@
+---
+title: Bagan akun
+sidebar_position: 2
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Daftar kategori atau nama akun di sheet Anda ("Kas", "Sewa", "Gaji", …) → **Bagan Akun**. Setiap baris jurnal wajib
+memilih salah satu akun dari daftar ini, jadi tidak ada lagi salah ketik nama kategori.
+:::
+
+Buka **Buku Besar**, tab **Daftar Akun**.
+
+<Shot
+  name="bagan-akun"
+  alt="Tab Daftar Akun di halaman Buku Besar"
+  labels={{
+    cari: 'Cari akun berdasarkan kode atau nama.',
+    tambah: 'Tambah akun satu per satu.',
+    saldo: 'Saldo normal: Debit atau Kredit. Aset dan beban bertambah di debit; kewajiban, ekuitas, dan pendapatan di kredit.',
+  }}
+/>
+
+## Perusahaan baru: tiga cara mengisinya
+
+Daftar akun perusahaan baru **kosong**. Pilih salah satu:
+
+1. **Bagan akun standar.** Di halaman yang kosong, tekan **Isi bagan akun standar (14 akun)**. Isinya cukup untuk usaha
+   kecil: Kas, Bank, Piutang Usaha, Persediaan Barang, Peralatan Kantor, Akumulasi Penyusutan Peralatan, Utang Usaha,
+   Utang Bank Jangka Pendek, Modal Pemilik, Pendapatan Jasa, Harga Pokok Penjualan, Beban Gaji, Beban Sewa, dan Beban
+   Listrik & Air. Anda bisa menambah atau menonaktifkan akun setelahnya.
+2. **Tambah satu per satu.** Tekan **Tambah Akun**, lalu isi kode, nama, tipe, dan saldo normal.
+3. **Impor dari Excel.** Kalau daftar akun Anda sudah ada di Excel, lihat [Import Excel](../memindahkan-data/import-excel.mdx),
+   tab **Daftar Akun (CoA)**.
+
+## Klasifikasi khusus
+
+Saat mengedit akun, ada isian **Klasifikasi Khusus**. Beberapa fitur hanya bekerja bila akunnya sudah ditandai:
+
+| Klasifikasi | Dibutuhkan oleh |
+| --- | --- |
+| Kas & Bank | [Rekonsiliasi Bank](../harian/rekonsiliasi-bank.mdx) |
+| Piutang Usaha, Utang Usaha | [Pelanggan & Pemasok](../harian/piutang-utang.mdx): tagihan per pelanggan dan umurnya |
+| PPN Keluaran, PPN Masukan | Laporan PPN |
+| Utang PPh, PPh dibayar dimuka | Modul pajak |
+
+Akun dari bagan standar **belum** ditandai. Menandainya cukup sekali.
+
+## Menonaktifkan akun
+
+Tombol **Nonaktif** menandai akun sebagai tidak aktif (barisnya tampil redup dengan status Nonaktif) tanpa menghapus
+jurnal lama yang memakainya. Tombolnya berubah menjadi **Aktifkan** bila Anda ingin memakainya lagi. Ledgr tidak punya
+tombol hapus akun, jadi akun yang salah buat cukup dinonaktifkan.

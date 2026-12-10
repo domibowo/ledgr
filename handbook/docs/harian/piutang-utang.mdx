@@ -1,0 +1,65 @@
+---
+title: Piutang dan utang
+sidebar_position: 3
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Sheet "daftar piutang" atau "daftar utang" dengan kolom nama, tanggal jatuh tempo, dan sisa tagihan → menu **Pelanggan
+& Pemasok**. Ledgr menghitung sisa tagihan dan umurnya dari jurnal, jadi tidak ada lagi dua catatan yang harus dicocokkan.
+:::
+
+<Shot
+  name="piutang-utang"
+  alt="Daftar pelanggan dan pemasok dengan saldo piutang dan utang"
+  labels={{
+    tambah: 'Tambah pelanggan atau pemasok.',
+    pelanggan: 'Saring daftar: Semua, Pelanggan, atau Pemasok.',
+    piutang: 'Berapa yang masih harus dibayar pihak itu kepada Anda.',
+    utang: 'Berapa yang masih harus Anda bayar kepada pihak itu.',
+  }}
+/>
+
+## 1. Tandai akun piutang dan utang
+
+Fitur ini bekerja pada akun yang ditandai sebagai **Piutang Usaha** atau **Utang Usaha**. Di perusahaan yang memakai
+bagan akun standar, akun-akun itu belum ditandai. Halaman **Pelanggan & Pemasok** menampilkan kotak kuning dengan tombol
+seperti **Tandai 1-1100 — Piutang Usaha** dan **Tandai 2-1000 — Utang Usaha**. Tekan keduanya sekali. Bila tidak ada
+tombol yang cocok, ikuti petunjuk di [Bagan akun](../menyiapkan/bagan-akun.mdx) untuk mengatur **Klasifikasi Khusus**.
+
+Jurnal yang sudah ada tidak berubah.
+
+## 2. Tambah pelanggan dan pemasok
+
+Tekan **Tambah Pihak**, lalu isi **Jenis** (Pelanggan, Pemasok, atau Pelanggan & Pemasok), **Nama**, dan **Termin
+pembayaran (hari)**. Telepon, alamat, dan NPWP boleh dikosongkan. Termin dipakai untuk menghitung tanggal jatuh tempo
+tagihan secara otomatis.
+
+## 3. Catat tagihan di Jurnal
+
+Saat membuat [jurnal](./jurnal.mdx) yang memakai akun Piutang Usaha (atau Utang Usaha), baris itu menampilkan pilihan
+**Pelanggan** (atau **Pemasok**). Pilih pihaknya. Tanggal jatuh tempo terisi otomatis dari termin pembayarannya, dan
+Anda bisa mengubahnya.
+
+Contoh, menagih pelanggan Rp 10.000.000: **Piutang Usaha** didebit 10.000.000 dengan pelanggan dipilih, **Pendapatan
+Jasa** dikredit 10.000.000.
+
+Tekan **Posting** pada entri itu. Tagihan baru bisa dialokasikan setelah diposting.
+
+## 4. Catat pembayaran dan alokasikan
+
+Saat pelanggan membayar, catat jurnalnya: **Kas** didebit dan **Piutang Usaha** dikredit dengan pelanggan yang sama, lalu
+posting. Buka pelanggan itu dari daftar. Di kartunya Anda melihat **Piutang terbuka**, **Lewat jatuh tempo**,
+**Tagihan terbuka**, dan **Penerimaan belum dialokasikan**.
+
+Tekan **Alokasikan** pada pembayaran itu untuk menentukan tagihan mana yang dilunasi. Pilihan **Otomatis (jatuh tempo
+terlama dulu)** melunasi tagihan yang paling lama dulu; Anda juga bisa mengisi jumlahnya sendiri per tagihan. Alokasi
+yang salah bisa dihapus, dan tagihan serta pembayarannya kembali terbuka.
+
+Untuk pemasok, alurnya sama dengan arah sebaliknya: **Utang Usaha** dikredit saat tagihan datang dan didebit saat Anda
+membayar.
+
+## Melihat umur tagihan
+
+Umur piutang dan utang (belum jatuh tempo, 1–30 hari, dan seterusnya) ada di menu **Laporan**, laporan aging.

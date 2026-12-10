@@ -1,0 +1,34 @@
+---
+title: Saldo awal
+sidebar_position: 3
+---
+
+:::info[Di Excel → di Ledgr]
+Baris "saldo awal" di bagian atas sheet Anda → **satu jurnal** bertanggal hari pertama pembukuan di Ledgr.
+:::
+
+Ledgr tidak punya layar khusus untuk saldo awal. Saldo awal dicatat sebagai jurnal biasa, dan caranya sama dengan yang
+dilakukan akuntan.
+
+## Caranya
+
+1. Siapkan angka per akun pada hari pertama pembukuan, misalnya 1 Januari: saldo kas, saldo bank, piutang, persediaan,
+   peralatan, utang, dan modal.
+2. Buka **Jurnal → Jurnal Baru**. Isi **Tanggal** dengan hari pertama pembukuan dan **Keterangan** dengan "Saldo awal".
+3. Untuk setiap akun, tambahkan satu baris:
+   - **Aset** (Kas, Bank, Piutang, Persediaan, Peralatan): pilih **Debit**.
+   - **Kewajiban dan Ekuitas** (Utang, Modal Pemilik): pilih **Kredit**.
+4. Pastikan kolom **Selisih** di bawah menunjukkan **Seimbang**. Kalau tidak seimbang, selisihnya biasanya harus
+   dicatat di **Modal Pemilik**: modal adalah angka penyeimbang antara apa yang Anda miliki dan apa yang Anda utang.
+5. Simpan, lalu tekan **Posting** di daftar jurnal. Rinciannya ada di bab [Jurnal](../harian/jurnal.mdx).
+
+## Piutang dan utang per pelanggan
+
+Kalau pelanggan masih punya tagihan yang belum dibayar, catat piutangnya di baris **Piutang Usaha** dan pilih
+pelanggannya di baris itu, supaya umur piutang di laporan benar. Syaratnya, akun Piutang Usaha sudah ditandai di
+[Bagan akun](./bagan-akun.mdx) dan pelanggannya sudah ada di [Pelanggan & Pemasok](../harian/piutang-utang.mdx).
+
+:::note
+Catat saldo awal **sekali**, sebelum transaksi harian. Kalau Anda memindahkan data lama dengan
+[Import Excel](../memindahkan-data/import-excel.mdx) dan saldo awalnya sudah termasuk di sana, jangan mencatatnya lagi.
+:::

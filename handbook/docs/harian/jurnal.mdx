@@ -1,0 +1,99 @@
+---
+title: Jurnal
+sidebar_position: 1
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Satu baris transaksi di sheet Anda → satu **entri jurnal** dengan minimal dua baris: satu **Debit** dan satu **Kredit**.
+Kolom "Masuk" berarti debit pada akun kas atau bank; kolom "Keluar" berarti kredit pada akun yang sama. Lawannya, yaitu
+pendapatan atau beban, ada di baris satunya.
+:::
+
+## Daftar jurnal
+
+Buka menu **Jurnal**. Daftarnya menampilkan nomor jurnal, tanggal, keterangan, tipe, status, dan total.
+
+<Shot
+  name="jurnal-daftar"
+  alt="Daftar jurnal"
+  labels={{
+    cari: 'Cari berdasarkan keterangan, nomor jurnal, atau referensi.',
+    baru: 'Buat entri jurnal baru.',
+    status: 'Status: Draft atau Diposting.',
+  }}
+/>
+
+Klik sebuah baris untuk membuka rinciannya. Tombol **Ekspor Excel** menyimpan daftar ke Excel.
+
+## Mencatat transaksi
+
+1. Tekan **Jurnal Baru**.
+2. Isi bagian atas formulir:
+   - **Tanggal** (wajib).
+   - **No. Jurnal** terisi otomatis (misalnya `JE-2026-001`).
+   - **Keterangan** (wajib): jelaskan transaksinya dengan singkat.
+   - **Referensi** (opsional): nomor invoice atau PO.
+   - **Tipe Entri**: Manual, Import, Berulang, atau Penyesuaian. Untuk pencatatan sehari-hari pilih **Manual**.
+3. Di **Baris Jurnal**, pilih **Akun**, pilih **Debit** atau **Kredit**, lalu isi **Jumlah**. Keterangan baris boleh
+   dikosongkan. Tekan **Tambah Baris** bila butuh lebih dari dua baris.
+4. Perhatikan **Total Debit**, **Total Kredit**, dan **Selisih** di bagian bawah. Bila sudah **Seimbang**, tombol
+   **Simpan** aktif.
+
+<Shot
+  name="jurnal-form"
+  alt="Formulir entri jurnal baru"
+  labels={{
+    tanggal: 'Tanggal transaksi.',
+    keterangan: 'Penjelasan singkat tentang transaksinya.',
+    baris: 'Satu baris per akun. Pilih akunnya, Debit atau Kredit, lalu jumlahnya.',
+    tambah: 'Tambah baris bila akunnya lebih dari dua.',
+    simpan: 'Simpan. Aktif hanya bila entri seimbang dan semua baris sudah punya akun.',
+  }}
+/>
+
+### Dua contoh
+
+**Menerima Rp 5.000.000 dari pelanggan (kas masuk):**
+
+| Akun | Debit / Kredit | Jumlah |
+| --- | --- | --- |
+| Kas | Debit | 5.000.000 |
+| Pendapatan Jasa | Kredit | 5.000.000 |
+
+**Membayar sewa Rp 3.000.000 (kas keluar):**
+
+| Akun | Debit / Kredit | Jumlah |
+| --- | --- | --- |
+| Beban Sewa | Debit | 3.000.000 |
+| Kas | Kredit | 3.000.000 |
+
+Pola yang sama berlaku untuk setiap transaksi: uang masuk berarti **Kas didebit**, uang keluar berarti **Kas dikredit**,
+dan sisi lainnya adalah apa yang terjadi pada usaha Anda.
+
+## Draft dan Posting
+
+Entri yang baru disimpan berstatus **Draft**. Di daftar, setiap entri punya tiga tombol di kolom **Aksi**:
+
+- **Lihat detail**: membuka rincian debit dan kredit per akun.
+- **Posting**: mengunci entri supaya tidak bisa diubah atau dihapus. Pakai ini sebagai tanda bahwa entri sudah Anda
+  periksa.
+- **Riwayat perubahan**: catatan apa yang terjadi pada entri itu.
+
+Perlu diketahui: **Buku Besar** dan **Laporan** saat ini menghitung semua entri pada periodenya, termasuk yang masih
+berstatus Draft. Jadi entri yang belum Anda periksa tetap memengaruhi angka laporan.
+
+Entri yang sudah diposting bisa dikembalikan ke draft dengan tombol **Batalkan posting**, selama periodenya belum
+ditutup lewat menu **Tutup Buku**. Setelah periode ditutup, entri di dalamnya tidak bisa diubah lagi sampai periodenya
+dibuka kembali.
+
+:::caution
+Pada versi ini daftar jurnal tidak punya tombol untuk mengubah atau menghapus entri. Periksa isi entri sebelum menekan
+**Simpan**. Entri yang keliru dikoreksi dengan entri baru yang membaliknya, misalnya bertipe **Penyesuaian**, lalu
+mencatat yang benar.
+:::
+
+## Yang tidak ada di edisi web
+
+Membaca faktur atau struk PDF menjadi draf jurnal (**Baca Dokumen**) hanya ada di aplikasi desktop.

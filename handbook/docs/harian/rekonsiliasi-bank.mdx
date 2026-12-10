@@ -1,0 +1,59 @@
+---
+title: Rekonsiliasi bank
+sidebar_position: 4
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Mencentang satu per satu baris rekening koran terhadap catatan kas Anda → **Rekonsiliasi Bank**. Ledgr mencocokkan yang
+bisa dicocokkan dan hanya menyisakan selisihnya.
+:::
+
+<Shot
+  name="rekonsiliasi-bank"
+  alt="Halaman Rekonsiliasi Bank"
+  labels={{
+    impor: 'Masukkan mutasi rekening koran dari file Excel atau CSV.',
+    cocok: 'Cocokkan otomatis mutasi dengan catatan di jurnal.',
+  }}
+/>
+
+## Sebelum mulai
+
+Akun kas atau bank yang mau direkonsiliasi harus ditandai **Kas & Bank**. Kalau belum ada, halaman ini memberi tahu Anda
+untuk mengaturnya di Buku Besar → Daftar Akun → Edit Akun → **Klasifikasi Khusus**. Lihat [Bagan akun](../menyiapkan/bagan-akun.mdx).
+
+## Menyiapkan file rekening koran
+
+Ledgr membaca **sheet pertama** file `.xlsx`, `.xls`, atau `.csv`, dengan baris pertama sebagai judul kolom. Tiga kolom
+yang dibutuhkan, dikenali dari judulnya:
+
+| Kolom | Judul yang dikenali |
+| --- | --- |
+| Tanggal | tanggal, date, tgl |
+| Keterangan | keterangan, deskripsi, description, uraian |
+| Jumlah | jumlah, amount, nominal, nilai |
+
+Kalau judulnya tidak cocok, Ledgr memakai tiga kolom pertama sebagai tanggal, keterangan, dan jumlah, dalam urutan itu.
+
+:::caution
+Tulis jumlah sebagai **angka biasa** di Excel, tanpa titik pemisah ribuan yang berupa teks. Teks seperti `1.500.000`
+dibaca sebagai 1,5. Pakai tanda minus untuk uang keluar dan angka positif untuk uang masuk, sama seperti daftar jurnal di
+sebelahnya: debit kas positif, kredit kas negatif.
+:::
+
+## Langkah demi langkah
+
+1. Buka **Rekonsiliasi Bank**. Pilih akun, bulan, dan tahun di bagian atas.
+2. Tekan **Import Rekening Koran** dan pilih filenya.
+3. Tekan **Cocokkan Otomatis**. Ledgr memasangkan mutasi dengan catatan jurnal pada akun yang sama bila **tanggalnya
+   sama persis dan jumlahnya (beserta tandanya) sama persis**. Yang selisih sedikit sengaja tidak ditebak: selisih itulah
+   yang ingin Anda temukan.
+4. Sisanya tampil di dua daftar: **Belum Cocok (Bank)**, yaitu mutasi di rekening koran yang belum ada di jurnal, dan
+   **Belum Cocok (Jurnal)**, yaitu catatan di jurnal yang belum muncul di rekening koran.
+5. Untuk yang masih belum cocok, klik satu mutasi dan satu catatan jurnal yang sepasang, lalu tekan
+   **Cocokkan Pilihan**. Mutasi bank yang belum ada di jurnal berarti ada transaksi yang belum Anda [catat](./jurnal.mdx).
+
+Kalau Anda ingin mengulang dari awal untuk akun itu, **Hapus Data Rekening** menghapus semua data rekening koran yang
+sudah diimpor untuk akun itu. Jurnal Anda tidak ikut terhapus.

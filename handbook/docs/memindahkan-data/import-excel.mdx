@@ -1,0 +1,55 @@
+---
+title: Import dari Excel
+sidebar_position: 1
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Data lama di sheet Anda tidak perlu diketik ulang. Menu **Import Excel** membaca file `.xlsx`, `.xls`, atau `.csv`, dan
+Anda hanya menunjukkan kolom mana berisi apa.
+:::
+
+<Shot
+  name="import-excel"
+  alt="Halaman Import Excel dengan dua tab"
+  labels={{
+    jurnal: 'Tab untuk mengimpor jurnal atau transaksi.',
+    akun: 'Tab untuk mengimpor daftar akun (bagan akun).',
+  }}
+/>
+
+## Sebelum mulai
+
+- **Akun harus ada lebih dulu.** Baris yang memakai akun yang tidak dikenal ditolak dengan alasan yang jelas; Ledgr tidak
+  membuat akun baru diam-diam. Kalau daftar akun Anda juga masih di Excel, impor dulu lewat tab **Daftar Akun (CoA)**.
+- Satu baris di file adalah satu baris jurnal. Baris-baris dalam satu file yang **nomor jurnalnya sama** menjadi satu
+  entri; kalau file Anda tidak punya nomor jurnal, baris dengan tanggal dan keterangan yang sama dianggap satu entri.
+  Karena sebuah entri hanya bisa disimpan utuh dan seimbang, **satu baris bermasalah membuat seluruh entrinya
+  dilewati** (alasannya ditampilkan), dan impor berlanjut ke entri berikutnya.
+- Kolom yang disarankan untuk jurnal: **Tanggal, No. Jurnal, Keterangan, Kode Akun, Nama Akun, Debit, Kredit,
+  Referensi**. Untuk daftar akun: **Kode, Nama Akun, Tipe, Normal Balance, Aktif**. Urutan kolom di file Anda bebas;
+  Ledgr mengenali namanya.
+- Angka berformat Indonesia (1.234.567,89) dan angka negatif dalam kurung dibaca dengan benar.
+
+## Langkah demi langkah
+
+1. Buka **Import Excel** dan pilih tab **Jurnal / Transaksi** atau **Daftar Akun (CoA)**.
+2. Tarik file ke kotak yang tersedia, atau klik kotak itu untuk memilih file. Anda boleh memilih beberapa file sekaligus.
+   Tekan **Lanjutkan**.
+3. **Petakan kolom.** Ledgr menebak otomatis; yang sudah cocok ditandai **Auto**. Untuk memperbaiki atau melengkapi, klik
+   kolom dari file di sebelah kiri, lalu klik field tujuannya di sebelah kanan. Kolom jumlah harus dipetakan sebagai
+   **Debit dan Kredit** atau sebagai **Jumlah (±)** (positif berarti debit, negatif berarti kredit). Saat Anda
+   melanjutkan, Ledgr mengingat pemetaan itu sebagai **Profil Pemetaan Tersimpan**, jadi file berikutnya dengan judul
+   kolom yang sama langsung terpetakan. Tekan **Lanjut ke Preview**.
+4. **Periksa preview.** Setiap baris diberi status: **Baru**, **Duplikat** (sudah ada di jurnal, dilewati), **Mungkin
+   Duplikat** (tanggal, akun, dan jumlahnya sama dengan entri yang ada, dilewati), atau **Peringatan**. Ringkasan Debit
+   dan Kredit di atas tabel menunjukkan apakah angkanya **Seimbang**; entri yang tidak seimbang dilewati. Klik sebuah sel
+   untuk memperbaikinya langsung, atau batalkan koreksinya.
+5. Tekan tombol **Import … Baris Baru** (angkanya sesuai jumlah baris baru). Ledgr menampilkan **Import Berhasil!**
+   beserta jumlah yang diimpor dan yang dilewati. **Import File Lain** mengulang dari awal.
+
+## Setelah impor
+
+Entri hasil impor bertipe **Import** dan muncul di [Jurnal](../harian/jurnal.mdx). Periksa beberapa angkanya terhadap
+file asal sebelum Anda melanjutkan mencatat.

@@ -1,0 +1,49 @@
+---
+title: Membuat perusahaan
+sidebar_position: 1
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Satu file Excel untuk satu usaha → satu **perusahaan** di menu **Perusahaan**. Bedanya, semua perusahaan Anda ada di
+satu aplikasi dan Anda berpindah di antaranya dari bagian atas layar.
+:::
+
+## Menambah perusahaan
+
+1. Buka menu **Perusahaan**.
+2. Tekan **Tambah Perusahaan**.
+3. Isi formulirnya. Hanya **Nama Perusahaan** yang wajib; sisanya bisa dilengkapi nanti lewat tombol **Edit**.
+4. Tekan **Simpan**.
+
+<Shot
+  name="perusahaan"
+  alt="Halaman Perusahaan berisi satu perusahaan"
+  labels={{
+    tambah: 'Tambah perusahaan baru.',
+    edit: 'Ubah data perusahaan yang sudah ada.',
+  }}
+/>
+
+Perusahaan pertama yang Anda simpan langsung menjadi perusahaan **aktif**. Perusahaan berikutnya tidak mengganti yang
+aktif; pilih dari pemilih perusahaan di bagian atas layar.
+
+## Isi formulir
+
+| Isian | Keterangan |
+| --- | --- |
+| Nama Perusahaan | Wajib. Tampil di bagian atas layar dan di laporan. |
+| Nama Legal, NPWP, Email, Alamat, Telepon | Opsional. Dipakai di laporan dan dokumen pajak. |
+| Mata Uang | IDR, USD, atau SGD. |
+| Awal Tahun Fiskal | Bulan pertama tahun buku Anda. Kebanyakan usaha memakai Januari. |
+| Tarif PPN (%) | Dipakai untuk perhitungan PPN. |
+| Skema PPh Badan | Menentukan estimasi PPh di laporan Laba Rugi. "Belum diatur" berarti laporan tidak menampilkan estimasi PPh. |
+
+Skema PPh Badan yang tersedia: Bukan Objek PPh Badan, PPh Final UMKM 0,5%, PPh Badan dengan fasilitas Pasal 31E (11%),
+dan PPh Badan tarif umum (22%). Pilihan ini hanya alat bantu hitung; tanyakan pada akuntan atau konsultan pajak mana
+yang berlaku untuk usaha Anda.
+
+## Langkah berikutnya
+
+Perusahaan baru belum punya akun apa pun. Lanjut ke [Bagan akun](./bagan-akun.mdx).

@@ -1,0 +1,84 @@
+---
+title: Dari Excel ke Ledgr
+sidebar_position: 1
+---
+
+import Shot from '@site/src/components/Shot'
+
+Kalau selama ini pembukuan Anda hidup di satu file Excel, hampir semua yang Anda lakukan di sana punya padanan di Ledgr.
+Bedanya: di Excel Anda yang menjaga rumus dan memastikan angkanya cocok, di Ledgr aplikasi yang menjaganya.
+
+:::info[Di Excel → di Ledgr]
+
+| Di Excel | Di Ledgr |
+| --- | --- |
+| Satu file (workbook) per usaha | Satu **perusahaan**. Satu aplikasi bisa menyimpan beberapa perusahaan. |
+| Sheet transaksi, satu baris per transaksi | **Jurnal**: satu entri berisi minimal dua baris, satu debit dan satu kredit. |
+| Kolom "Masuk" dan "Keluar" | Baris **Debit** dan **Kredit** pada akun yang dipakai. |
+| Daftar kategori atau nama akun | **Bagan Akun** (Buku Besar → Daftar Akun). |
+| Rumus SUM, SUMIF, pivot | **Laporan** yang dihitung otomatis: Laba Rugi, Neraca, Arus Kas, Trial Balance. |
+| Satu sheet per bulan | **Periode**. Menu Tutup Buku mengunci bulan yang sudah selesai. |
+| Daftar piutang di sheet terpisah | **Pelanggan & Pemasok**, lengkap dengan umur tagihan. |
+| Mencocokkan rekening koran dengan mata | **Rekonsiliasi Bank**. |
+| Menyalin file sebagai cadangan | **Pengaturan → Backup**. |
+
+:::
+
+## Satu hal yang berbeda
+
+Setiap transaksi di Ledgr harus **seimbang**: total debit sama dengan total kredit. Contoh: Anda menerima Rp 5.000.000
+dari pelanggan. Di Excel Anda cukup menulis angkanya di kolom "Masuk". Di Ledgr Anda mencatat dua sisi: uang masuk ke
+**Kas** (debit) dan **Pendapatan Jasa** bertambah (kredit). Aplikasi tidak mau menyimpan entri yang tidak seimbang, jadi
+kesalahan ketik angka ketahuan saat itu juga, bukan akhir bulan.
+
+Satu lagi: entri yang baru disimpan berstatus **Draft**. Setelah Anda memeriksanya, tekan **Posting** untuk mengunci
+entri itu supaya tidak berubah lagi. Anda akan melihat ini di bab [Jurnal](../harian/jurnal.mdx).
+
+## Urutan yang disarankan
+
+1. [Buat perusahaan](../menyiapkan/perusahaan.mdx).
+2. [Siapkan bagan akun](../menyiapkan/bagan-akun.mdx).
+3. [Catat saldo awal](../menyiapkan/saldo-awal.mdx).
+4. Kalau Anda punya data lama, [pindahkan dari Excel](../memindahkan-data/import-excel.mdx).
+5. [Catat transaksi harian](../harian/jurnal.mdx).
+6. Lihat hasilnya di menu **Laporan**.
+
+## Mengenal layarnya
+
+Menu ada di sisi kiri. Perusahaan yang sedang aktif tampil di bagian atas; semua yang Anda lihat dan catat milik
+perusahaan itu.
+
+<Shot
+  name="menu-utama"
+  alt="Dashboard Ledgr dengan menu di sisi kiri dan pemilih perusahaan di bagian atas"
+  labels={{
+    sidebar: 'Menu utama: semua fitur ada di sini.',
+    company: 'Perusahaan yang sedang aktif. Klik untuk berganti atau menambah perusahaan.',
+    guide: 'Panduan di dalam aplikasi: tur singkat dan penjelasan tiap fungsi.',
+    prefs: 'Bahasa (Indonesia atau Inggris) dan tema terang atau gelap.',
+  }}
+/>
+
+Gambar di handbook ini diambil dari perusahaan contoh, supaya layarnya terisi. Layar Anda akan kosong sampai Anda
+mencatat sesuatu.
+
+## Mencoba tanpa risiko
+
+Di **Pengaturan**, bagian **Data Contoh**, tombol **Buat** membuat satu perusahaan contoh lengkap dengan jurnal, piutang,
+aset, anggaran, dan rekening koran. Perusahaan Anda sendiri tidak tersentuh, dan perusahaan contoh bisa dihapus kapan
+saja dari menu Perusahaan.
+
+<Shot
+  name="pengaturan-data-contoh"
+  alt="Halaman Pengaturan, bagian Data Contoh"
+  labels={{
+    judul: 'Bagian Data Contoh.',
+    buat: 'Tombol Buat membuat perusahaan contoh.',
+  }}
+/>
+
+## Web atau desktop
+
+Ledgr tersedia sebagai aplikasi desktop dan sebagai edisi web untuk mencoba. Keduanya memakai layar yang sama. Di edisi
+web, data tersimpan **hanya di browser dan perangkat itu**; baca [Data dan backup](./data-dan-backup.mdx) sebelum
+memasukkan data yang penting.

@@ -1,0 +1,38 @@
+---
+title: Data dan backup
+sidebar_position: 2
+---
+
+Di Excel, "datanya" adalah file yang bisa Anda lihat di folder. Di Ledgr datanya satu database di perangkat Anda. Tidak
+ada yang dikirim ke server mana pun.
+
+:::info[Di Excel → di Ledgr]
+Menyalin file Excel sebagai cadangan → **Pengaturan → Backup & Restore**. Hasilnya satu file `.db` berisi seluruh
+perusahaan, akun, dan jurnal.
+:::
+
+## Di mana data tersimpan
+
+- **Aplikasi desktop:** database di komputer Anda. Setiap komputer punya data sendiri.
+- **Edisi web:** database di dalam browser Anda. Data di browser atau perangkat lain berbeda, dan alamat situs yang
+  berbeda (misalnya alamat pratinjau yang berubah) juga berarti data yang berbeda. **Menghapus data situs di browser
+  ikut menghapus data Ledgr.** Hanya satu tab yang bisa membuka data pada satu waktu.
+
+## Membuat backup
+
+1. Buka **Pengaturan**.
+2. Di bagian **Backup & Restore**, baris **Buat Backup**, tekan **Backup**.
+3. Simpan file yang dihasilkan di tempat yang aman.
+
+Backup **tidak dienkripsi**. Karena itu simpan di tempat yang aman, terutama bila berisi NPWP, NIK, atau gaji.
+
+## Memulihkan
+
+Di bagian yang sama, baris **Pulihkan dari Backup**, tekan **Pulihkan**, lalu **Pilih File & Pulihkan** dan pilih file
+`.db`-nya. Memulihkan mengganti seluruh data yang ada dengan isi file backup, jadi pastikan itu yang Anda inginkan. File backup bisa dipulihkan di komputer atau browser lain, dan itulah cara memindahkan
+data antar perangkat.
+
+## Kebiasaan yang disarankan
+
+Buat backup setiap kali Anda selesai mencatat sesuatu yang penting, dan sebelum memulihkan atau menghapus apa pun. Di
+edisi web, ini satu-satunya cadangan Anda.

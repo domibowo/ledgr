@@ -1,0 +1,51 @@
+---
+title: Jurnal berulang
+sidebar_position: 2
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Baris yang Anda salin ke bawah setiap bulan (sewa, gaji, langganan) → **template jurnal berulang**. Anda menyusunnya
+sekali, lalu Ledgr membuatkan entrinya.
+:::
+
+Jurnal berulang tidak pernah dibuat diam-diam. Entri baru dibuat **hanya saat Anda menekan tombolnya**.
+
+<Shot
+  name="jurnal-berulang"
+  alt="Halaman Jurnal Berulang berisi beberapa template"
+  labels={{
+    tambah: 'Buat template baru.',
+    semua: 'Buat entri untuk semua template yang sudah jatuh tempo sekaligus.',
+    satu: 'Buat entri hanya untuk template ini.',
+  }}
+/>
+
+## Membuat template
+
+1. Buka **Jurnal Berulang** dan tekan **Tambah**.
+2. Isi **Nama** (wajib), misalnya "Sewa kantor". **Keterangan jurnal** boleh dikosongkan; kalau kosong, nama template
+   dipakai sebagai keterangan.
+3. Pilih **Frekuensi**: Mingguan, Bulanan, Kuartalan, atau Tahunan. Isi **Setiap** dengan angka 1 sampai 60 (misalnya
+   frekuensi Bulanan dan setiap 1 berarti tiap bulan).
+4. Isi **Mulai** (wajib) dan, bila perlu, **Berakhir**. Ledgr menampilkan **Tanggal berikutnya** sebagai pengecekan.
+5. Isi baris jurnalnya seperti di [Jurnal](./jurnal.mdx): akun, Debit atau Kredit, dan jumlah. Template juga harus
+   **Seimbang**.
+6. Pilih apakah entri **diposting otomatis saat dibuat**. Kalau tidak dicentang, entri dibuat sebagai **Draft** supaya
+   bisa diperiksa dulu; ini cocok untuk tagihan yang nominalnya berubah-ubah, seperti listrik.
+7. Tekan **Simpan**.
+
+## Membuat entrinya
+
+- **Buat sekarang** di sebuah template membuat entri untuk template itu.
+- **Buat semua sekarang** membuat entri untuk semua template yang sudah jatuh tempo.
+
+Entri yang dihasilkan muncul di [Jurnal](./jurnal.mdx) dengan tipe **Berulang**.
+
+## Yang perlu diketahui
+
+- Setelah ada entri yang dibuat dari sebuah template, **jadwalnya terkunci**. Untuk jadwal baru, nonaktifkan template itu
+  dan buat yang baru.
+- Menghapus entri draf berarti **melewati** tanggal itu; entri untuk tanggal tersebut tidak dibuat lagi.
+- Tiap template punya tombol **Edit**, **Nonaktifkan**, dan **Hapus**.
