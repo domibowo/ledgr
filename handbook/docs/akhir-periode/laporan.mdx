@@ -1,0 +1,60 @@
+---
+title: Laporan keuangan
+sidebar_position: 4
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Sheet laba rugi, neraca, dan arus kas yang Anda susun dengan rumus tiap akhir bulan → halaman **Laporan**. Semua laporan
+terhitung otomatis dari jurnal, dan bisa diekspor.
+:::
+
+## 1. Pilih laporan dan periode
+
+Buka **Laporan**. Ada tujuh tab, lalu pilih bulan dan tahun di atasnya.
+
+<Shot
+  name="laporan"
+  alt="Halaman Laporan"
+  labels={{
+    tab: 'Tujuh laporan: Laba Rugi, Neraca, Arus Kas, Trial Balance, Aging Piutang, Aging Hutang, dan PPN.',
+    periode: 'Bulan dan tahun laporan.',
+    pdf: 'Mengekspor tab yang sedang terbuka ke PDF.',
+    excel: 'Mengekspor tab yang sedang terbuka ke Excel.',
+  }}
+/>
+
+| Tab | Isinya |
+| --- | --- |
+| **Laba Rugi** | Pendapatan dan beban satu bulan. Bisa memuat baris **Estimasi PPh Badan**, tergantung skema PPh perusahaan. |
+| **Neraca** | Aset, kewajiban, dan ekuitas per akhir bulan. |
+| **Arus Kas** | Metode tidak langsung, disederhanakan. |
+| **Trial Balance** | Saldo debit dan kredit tiap akun; ada penanda **Seimbang**. |
+| **Aging Piutang** / **Aging Hutang** | Umur tagihan per tanggal akhir bulan, dengan pencocokan ke buku besar. |
+| **PPN** | PPN keluaran dikurangi PPN masukan; hasilnya **Kurang Bayar** atau lebih bayar. |
+
+## 2. Hal yang perlu Anda ketahui
+
+- **Jurnal draf ikut terhitung.** Laporan membaca semua jurnal pada rentang tanggalnya, diposting atau belum. Postingkan
+  atau hapus dulu jurnal draf yang tidak seharusnya masuk sebelum mengekspor.
+- **Arus Kas** menghitung saldo kas dari akun yang diklasifikasikan **Kas & Bank**. Bila belum ada, tandai akun kas dan
+  bank di [Bagan akun](../menyiapkan/bagan-akun.mdx). Aktivitas investasi dan pendanaan digabung jadi satu baris.
+- **Aging Piutang** dan **Aging Hutang** menampilkan pesan hijau bila totalnya cocok dengan saldo Buku Besar. Bila tidak
+  cocok, periksa jurnal yang belum diberi pihak (lihat [Piutang dan utang](../harian/piutang-utang.mdx)).
+- **PPN** hanya mengenali akun yang diklasifikasikan PPN Keluaran atau PPN Masukan.
+
+## 3. Ekspor
+
+Klik **Export Excel** atau **Export PDF** untuk tab yang sedang terbuka. Di aplikasi desktop, Ledgr menanyakan lokasi
+simpan. Di edisi web, file langsung diunduh oleh browser, misalnya `LabaRugi_Nov_2026.xlsx`.
+
+Setiap ekspor tercatat otomatis di **Riwayat Laporan**, lihat [Mengirim laporan lewat email](./kirim-laporan-email.mdx).
+
+## Rutinitas akhir bulan
+
+1. Selesaikan [rekonsiliasi bank](../harian/rekonsiliasi-bank.mdx).
+2. Buat [jurnal penyusutan](./aset-tetap.mdx), dan [penggajian](../pajak/penggajian-pph21.mdx) bila ada.
+3. Cek **Trial Balance**: harus **Seimbang**.
+4. Ekspor Laba Rugi, Neraca, dan Arus Kas.
+5. [Tutup periodenya](./tutup-buku.mdx).

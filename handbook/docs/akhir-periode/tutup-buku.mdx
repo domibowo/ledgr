@@ -1,0 +1,65 @@
+---
+title: Tutup buku
+sidebar_position: 3
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Kebiasaan "jangan ubah sheet bulan lalu" atau mengunci file bulan yang sudah dilaporkan → **Tutup Buku**. Ledgr yang
+menjaganya: jurnal di periode tertutup tidak bisa lagi diubah.
+:::
+
+## 1. Buat periode
+
+Buka **Tutup Buku** lalu klik **Buat Periode Baru**. Isi **Nama Periode** (misalnya "November 2026"), **Tanggal Mulai**,
+dan **Tanggal Akhir**.
+
+- Tanggal akhir tidak boleh sebelum tanggal mulai.
+- Rentangnya tidak boleh tumpang tindih dengan periode yang sudah ada.
+- Periode baru berstatus **Terbuka**.
+
+<Shot
+  name="tutup-buku"
+  alt="Halaman Tutup Buku"
+  labels={{
+    baru: 'Membuat periode, satu per bulan atau satu per tahun.',
+    status: 'Terbuka atau Ditutup.',
+    tutup: 'Menutup periode ini.',
+  }}
+/>
+
+## 2. Tutup periode
+
+Sebelum menutup, pastikan [rekonsiliasi bank](../harian/rekonsiliasi-bank.mdx) dan [laporan](./laporan.mdx) bulan itu sudah
+benar. Klik ikon **Tutup periode**; Ledgr minta konfirmasi. Setelah ditutup, semua jurnal bertanggal di dalam rentang itu
+tidak bisa:
+
+- diubah,
+- dihapus,
+- diposting atau dibatalkan postingnya.
+
+Penutupan tercatat di riwayat audit.
+
+Ledgr tidak membuat jurnal penutup dan tidak memindahkan laba ke Laba Ditahan. Menutup periode hanya mengunci. Neraca
+menghitung laba tahun berjalan dari jurnalnya.
+
+## 3. Yang ikut terkunci
+
+Bukan hanya halaman Jurnal. Jurnal otomatis dari fitur lain pun menolak tanggal di periode tertutup:
+
+- **Penyusutan aset tetap** ([bab ini](./aset-tetap.mdx)).
+- **Penggajian** dan **setoran PPh** ([Penggajian](../pajak/penggajian-pph21.mdx), [PPh dipotong](../pajak/pph-dipotong.mdx)).
+- **Impor jurnal**: seluruh impor dibatalkan bila ada satu entri di periode tertutup.
+- **Jurnal berulang**: kemunculan di periode tertutup tidak dibuat, tetap menunggu sampai periode dibuka kembali.
+
+Pesan yang muncul berbunyi seperti: `Entri JE-2026-001 berada di periode "Oktober 2026" yang sudah ditutup. Buka kembali
+periode tersebut jika perlu koreksi.`
+
+## 4. Koreksi setelah ditutup
+
+Klik ikon **Buka kembali**, lakukan koreksinya, lalu tutup lagi. Membuka dan menutup kembali dicatat di riwayat audit. Bila
+bulan itu sudah dilaporkan ke DJP, pertimbangkan koreksi sebagai jurnal di periode berjalan agar angka yang sudah dilaporkan
+tidak berubah.
+
+**Hapus** periode hanya untuk periode yang belum ditutup; yang sudah ditutup harus dibuka dulu.

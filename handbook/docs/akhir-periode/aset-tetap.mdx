@@ -1,0 +1,80 @@
+---
+title: Aset tetap dan penyusutan
+sidebar_position: 1
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Sheet "daftar aset" dengan kolom penyusutan yang Anda hitung dan salin tiap bulan → daftar aset di **Aset Tetap**.
+Jurnal penyusutan bulanan dibuat dengan satu klik.
+:::
+
+## 1. Siapkan tiga akun
+
+Setiap aset memakai tiga akun, jadi buat dulu di [Bagan akun](../menyiapkan/bagan-akun.mdx) bila belum ada:
+
+- **Akun aset**, misalnya Peralatan Komputer.
+- **Akun beban penyusutan**, misalnya Beban Penyusutan.
+- **Akun akumulasi penyusutan**, misalnya Akumulasi Penyusutan Peralatan Komputer. Akun ini bersaldo kredit.
+
+Bagan akun standar sudah memuat ketiganya.
+
+## 2. Daftarkan aset
+
+Buka **Aset Tetap** lalu klik **Tambah Aset**. Isi:
+
+| Kolom | Isinya |
+| --- | --- |
+| **Nama Aset** | Nama yang mudah dikenali. |
+| **Kategori** | Opsional. |
+| **Tanggal Perolehan** | Penyusutan dimulai pada bulan ini. |
+| **Harga Perolehan (Rp)** | Harga beli. |
+| **Nilai Residu (Rp)** | Nilai sisa di akhir umur. Boleh dikosongkan. |
+| **Umur Ekonomis (bulan)** | Isian awalnya 36. |
+| **Akun Aset**, **Akun Beban Penyusutan**, **Akun Akum. Penyusutan** | Tiga akun dari langkah 1. |
+
+Ledgr memakai **garis lurus**: (harga perolehan − nilai residu) ÷ umur ekonomis, per bulan.
+
+<Shot
+  name="aset-tetap"
+  alt="Halaman Aset Tetap"
+  labels={{
+    jurnal: 'Membuat jurnal penyusutan untuk bulan yang dipilih di sebelahnya.',
+    buku: 'Nilai buku: harga perolehan dikurangi akumulasi penyusutan.',
+    akum: 'Total penyusutan yang sudah dijurnalkan.',
+  }}
+/>
+
+## 3. Buat jurnal penyusutan tiap bulan
+
+Pilih bulan dan tahun di sebelah **Buat Jurnal Penyusutan:**, lalu klik **Buat Jurnal**. Untuk tiap aset yang layak, Ledgr
+membuat satu jurnal **yang langsung diposting**: debit akun beban penyusutan, kredit akun akumulasi. Tanggalnya akhir bulan
+yang dipilih, nomornya berawalan `PENYST-`.
+
+Setelah itu Ledgr menampilkan daftar aset yang dibuatkan jurnal dan daftar **Dilewati**. Aset dilewati bila:
+
+- belum diperoleh pada bulan itu,
+- jurnal bulan itu sudah pernah dibuat (aman diklik dua kali),
+- atau sudah disusutkan penuh.
+
+Aset yang **Nonaktif** tidak diproses sama sekali dan tidak muncul di daftar itu.
+Bulan terakhir otomatis disesuaikan agar total penyusutan tidak melebihi harga perolehan dikurangi nilai residu. Status
+**Lunas Susut** muncul di daftar bila sudah penuh.
+
+:::caution[Periode yang sudah ditutup]
+Jurnal penyusutan ditolak seluruhnya bila bulannya berada di periode yang sudah ditutup. Buka kembali periodenya dulu, lihat
+[Tutup buku](./tutup-buku.mdx).
+:::
+
+## 4. Mengubah dan menghapus
+
+- **Nonaktifkan** menghentikan penyusutan berikutnya tanpa menghapus riwayat.
+- **Hapus** hanya bisa untuk aset yang belum punya riwayat penyusutan. Setelah ada, Ledgr menolak dan menyarankan
+  menonaktifkan.
+- Jurnal penyusutan yang sudah dibuat tidak dihapus dari halaman ini. Koreksi lewat jurnal lain di [Jurnal](../harian/jurnal.mdx).
+
+## Periksa hasilnya
+
+Buka **Buku Besar** dan lihat akun akumulasi penyusutan. Saldonya harus sama dengan kolom **Akum. Penyusutan** di daftar
+aset. Beban penyusutan ikut masuk **Laba Rugi** pada bulan yang sama.

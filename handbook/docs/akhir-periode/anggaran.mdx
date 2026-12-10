@@ -1,0 +1,47 @@
+---
+title: Anggaran dan realisasi
+sidebar_position: 2
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Sheet "budget vs actual" yang Anda isi anggarannya lalu tempel angka realisasi dari buku besar → tab **Realisasi vs
+Anggaran**. Realisasinya dihitung otomatis dari jurnal.
+:::
+
+## 1. Isi anggaran setahun
+
+Buka **Anggaran**, tab **Input Anggaran**. Pilih tahun. Setiap akun **Pendapatan** dan **Beban** yang aktif punya satu baris
+dengan 12 kolom bulan. Isi angka per bulan, lalu klik **Simpan Anggaran**. Tombolnya berubah menjadi **Tersimpan ✓**.
+
+Hanya akun Pendapatan dan Beban yang bisa dianggarkan. Akun neraca tidak muncul. Bila daftarnya kosong, tambahkan akun
+dulu di [Bagan akun](../menyiapkan/bagan-akun.mdx).
+
+## 2. Bandingkan dengan realisasi
+
+Pindah ke tab **Realisasi vs Anggaran**, lalu pilih bulan dan tahun.
+
+<Shot
+  name="anggaran"
+  alt="Tab Realisasi vs Anggaran"
+  labels={{
+    input: 'Tab untuk mengisi anggaran.',
+    realisasi: 'Tab perbandingan, tempat Anda sekarang.',
+    anggaran: 'Angka yang Anda isi di tab Input Anggaran.',
+    capaian: 'Realisasi dibagi anggaran, dalam persen.',
+  }}
+/>
+
+Kolom yang tampil: **Anggaran**, **Realisasi**, **Selisih**, dan **% Capaian**.
+
+- **Realisasi** diambil dari semua jurnal pada bulan itu, termasuk yang masih draf. Untuk akun Pendapatan, realisasi adalah
+  kredit dikurangi debit; untuk akun Beban, debit dikurangi kredit.
+- **Selisih** = realisasi − anggaran. Warna hijau berarti baik: pendapatan di atas target, atau beban di bawah anggaran.
+  Merah berarti sebaliknya.
+- **% Capaian** menunjukkan "—" bila anggarannya 0 tetapi ada realisasi.
+
+## Tips
+
+Isi anggaran sekali di awal tahun, lalu buka tab perbandingan setiap tutup bulan, bersamaan dengan
+[laporan keuangan](./laporan.mdx).

@@ -1,0 +1,67 @@
+---
+title: Mengirim laporan lewat email
+sidebar_position: 5
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Menyimpan file, membuka email, lalu melampirkan sendiri → **Riwayat Laporan** menyimpan semua ekspor, dan halaman **Email**
+mengirimnya langsung dari aplikasi desktop.
+:::
+
+## 1. Riwayat Laporan
+
+Setiap kali Anda mengekspor laporan, Ledgr mencatatnya di **Riwayat Laporan**: jenis laporan, periode, nama file, waktu,
+dan kolom **Dikirim ke**. Baris yang belum pernah dikirim berstatus **Belum dikirim**, dan ada tombol **Unduh** untuk
+mengambil filenya lagi.
+
+<Shot
+  name="riwayat-laporan"
+  alt="Halaman Riwayat Laporan"
+  labels={{
+    jenis: 'Jenis laporan dan periodenya.',
+    kirim: 'Penerima email, bila laporan ini pernah dikirim.',
+  }}
+/>
+
+Daftar ini kosong sampai Anda mengekspor laporan pertama di [Laporan](./laporan.mdx).
+
+## 2. Email di edisi web
+
+Pengiriman email lewat SMTP **hanya tersedia di aplikasi desktop**. Di edisi web, halaman **Email** hanya menampilkan
+catatan itu. Ekspor laporan, lalu lampirkan sendiri ke email Anda.
+
+<Shot
+  name="email"
+  alt="Halaman Email di edisi web"
+  labels={{
+    catatan: 'Di edisi web, pengiriman email tidak tersedia.',
+  }}
+/>
+
+## 3. Email di aplikasi desktop
+
+Halaman **Email** punya dua tab.
+
+### Konfigurasi SMTP
+
+Pilih **Provider Email**: **Gmail**, **Outlook**, **Yahoo**, atau **Custom SMTP**. Untuk tiga penyedia pertama, host, port,
+dan SSL/TLS terisi otomatis dan tidak bisa diubah; untuk Custom SMTP, isi sendiri **Host SMTP**, port, dan SSL/TLS di
+**Pengaturan Teknis SMTP**. Isi juga **Username / Email Akun**, **Password / App Password**, **Nama Pengirim**, dan
+**Email Pengirim**, lalu klik **Test Koneksi** dan **Simpan Konfigurasi**.
+
+- Untuk Gmail, aktifkan 2-Step Verification lalu buat **App Password** (16 karakter) di akun Google Anda, dan pakai itu
+  sebagai password.
+- Password disimpan terenkripsi di keychain sistem operasi, tidak pernah berupa teks biasa. Setelah tersimpan, kolom password
+  tidak wajib diisi lagi.
+
+### Kirim Laporan
+
+Isi **Kepada** (tekan Enter untuk menambah penerima), cc bila perlu, **Subjek**, dan **Pesan**. Di **Lampiran Laporan**,
+pilih satu atau lebih laporan dari riwayat ekspor. Klik **Kirim Email**.
+
+- Minimal satu penerima dan satu subjek wajib diisi, dan alamat email harus valid.
+- Bila SMTP belum dikonfigurasi, Ledgr meminta Anda mengaturnya di tab Konfigurasi dulu.
+- Bila belum ada laporan yang diekspor, tidak ada yang bisa dilampirkan: ekspor dulu dari **Laporan**.
+- Setelah terkirim, kolom **Dikirim ke** di Riwayat Laporan terisi.
