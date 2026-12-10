@@ -98,6 +98,19 @@ describe('handlers on the web adapter', () => {
     await expect(call('demo:seed')).rejects.toThrow(/sudah ada/)
   })
 
+  it('saves a journal entry whose optional fields (reference, line description) were left blank', async () => {
+    const accounts = await call<{ id: string }[]>('accounts:list', C)
+    const [a, b] = accounts
+    const id = 'je-blank-optionals'
+    // The form sends `undefined` for blank optional fields, as the page does; SQLite can only bind null for "no value".
+    const entry = { id, company_id: C, period_id: null, entry_number: 'JE-BLANK-001', date: '2026-11-20', description: 'Uji kolom kosong', reference: undefined, entry_type: 'MANUAL', is_posted: 0 }
+    const line = (lid: string, account_id: string, type: string, n: number) => ({ id: lid, entry_id: id, account_id, type, amount: 1000, description: undefined, sort_order: n, party_id: null, due_date: null, wh: null })
+    await call('journal:upsert', entry, [line('l1', a.id, 'DEBIT', 1), line('l2', b.id, 'CREDIT', 2)])
+    const saved = await call('journal:get', id)
+    expect(saved).toMatchObject({ entry_number: 'JE-BLANK-001', reference: null })
+    expect(saved.lines.map((l: { description: unknown }) => l.description)).toEqual([null, null])
+  })
+
   it('exports Excel as a download (a real xlsx archive)', async () => {
     downloads.length = 0
     const res = await call('reports:export', C, 'PROFIT_LOSS', 'November 2026', 11, 2026, 'xlsx')

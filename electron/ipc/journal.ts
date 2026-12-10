@@ -121,7 +121,11 @@ export function registerJournalHandlers() {
     return { ...entry as object, lines }
   })
 
-  ipcMain.handle('journal:upsert', (_e, entry: Record<string, unknown>, lines: Record<string, unknown>[]) => {
+  ipcMain.handle('journal:upsert', (_e, rawEntry: Record<string, unknown>, rawLines: Record<string, unknown>[]) => {
+    // The form leaves blank optional fields (reference, line description) undefined; SQLite can only bind null for "no value".
+    const blankToNull = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === undefined ? null : v]))
+    const entry = blankToNull(rawEntry)
+    const lines = rawLines.map(blankToNull)
     assertBalanced(lines as { type: string; amount: unknown }[], String(entry.entry_number ?? entry.id ?? ''))
 
     const now = new Date().toISOString()
