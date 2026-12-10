@@ -1,0 +1,127 @@
+---
+title: Penggajian dan PPh 21
+sidebar_position: 4
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Sheet gaji bulanan (gaji pokok, tunjangan, potongan, rumus PPh 21, gaji bersih) dan jurnal gaji yang Anda ketik ulang →
+halaman **Penggajian (PPh 21)**. Satu proses per bulan menghitung PPh 21 tiap karyawan dan, saat diposting, membuat
+jurnal gajinya.
+:::
+
+:::caution[Modul beta]
+Penghitungan PPh 21 masih **beta**: alat bantu hitung dan kertas kerja, bukan nasihat pajak. Aturannya bisa berubah, dan
+berkas untuk Coretax belum diuji pada Coretax sungguhan. Bandingkan hasilnya dengan Coretax dan periksa dengan akuntan
+atau konsultan pajak sebelum melapor.
+:::
+
+## Cara Ledgr menghitung
+
+Masa Januari sampai November memakai **tarif efektif bulanan (TER)**. Masa terakhir, yaitu Desember atau bulan karyawan
+berhenti, dihitung ulang untuk setahun dengan tarif progresif Pasal 17 dan PTKP sesuai PMK 168/2023. Status PTKP
+karyawan menentukan kategori TER (A, B, atau C) dan PTKP setahun. Di tabel penggajian, kolom **Metode** menampilkan
+kategori dan tarif TER yang dipakai, atau "Perhitungan setahun".
+
+## 1. Tambah karyawan
+
+Buka **Penggajian (PPh 21)**, tab **Karyawan**, lalu **Tambah karyawan**.
+
+<Shot
+  name="gaji-karyawan"
+  alt="Tab Karyawan berisi daftar karyawan contoh"
+  labels={{
+    tab: 'Tiga tab halaman Penggajian.',
+    ptkp: 'Status PTKP: menentukan kategori TER.',
+    gaji: 'Isian bulanan standar tiap karyawan.',
+  }}
+/>
+
+Isian utamanya:
+
+- **Nama** dan **Mulai bekerja** wajib. **Berhenti (jika ada)** tidak boleh lebih awal dari tanggal mulai.
+- **NPWP/NIK** (15 atau 16 digit) wajib untuk bukti potong Coretax. Untuk karyawan asing ada isian **Warga negara asing**
+  dan **No. paspor**.
+- **Status PTKP**, misalnya TK/0 atau K/1.
+- **Gaji pokok / bulan**, **Tunjangan tetap**, **Premi ditanggung perusahaan**, **Iuran pensiun/JHT/JP karyawan**,
+  **Zakat wajib**, dan **Potongan lain (tidak kena pajak)**. Ini isian bulanan standar; lembur, bonus, dan THR diisi per
+  bulan saat penggajian.
+- **Saldo awal tahun berjalan**, bila karyawan sudah digaji sebelum Anda memakai Ledgr: isi **Tahun**, **Sampai bulan
+  (1–11)**, **Penghasilan bruto**, dan **PPh 21 sudah dipotong**. Isian ini dibutuhkan agar perhitungan bulan terakhir
+  benar: isi total Januari sampai bulan terakhir sebelum penggajian pertama di Ledgr.
+
+Karyawan yang sudah masuk penggajian tidak bisa dihapus. Isi tanggal berhenti atau nonaktifkan.
+
+## 2. Atur akun penggajian
+
+Di tab **Penggajian**, kotak **Akun penggajian** punya tombol **Atur**. Pilih akun untuk:
+
+| Isian | Akun yang dipilih |
+| --- | --- |
+| **Beban gaji (debit)** | Akun bertipe Beban |
+| **Utang PPh 21 (kredit)** | Akun bertipe Kewajiban, **terpisah** dari akun PPh 23/4(2) |
+| **Utang iuran, zakat & potongan (kredit)** | Akun Kewajiban; hanya wajib bila ada iuran, zakat, atau premi |
+| **Gaji bersih dibayar dari (kredit)** | Akun kas atau bank, atau utang gaji |
+
+Akun kontrol piutang atau utang usaha ditolak. Akun yang ditandai untuk PPh 23/4(2) juga ditolak, supaya rekap PPh
+23/4(2) tetap cocok dengan buku besar.
+
+## 3. Hitung dan posting satu bulan
+
+<Shot
+  name="gaji-penggajian"
+  alt="Tab Penggajian berisi daftar penggajian bulanan"
+  labels={{
+    tab: 'Tiga tab halaman Penggajian.',
+    hitung: 'Menghitung atau membuka penggajian untuk masa yang dipilih.',
+    bersih: 'Gaji bersih per bulan setelah PPh 21 dan potongan.',
+  }}
+/>
+
+1. Pilih **Masa pajak**, lalu tekan **Hitung / buka penggajian**. Bila belum ada karyawan aktif pada masa itu, Ledgr
+   meminta Anda menambahkannya dulu.
+2. Untuk tiap karyawan, isian bulan itu bisa diubah: **Gaji pokok**, **Tunjangan**, **Lembur**, **Bonus/THR**, **Premi
+   perusahaan**, **Iuran karyawan**, **Zakat**, dan **Potongan lain**. Tabel menampilkan **Metode**, **Bruto**, PPh 21,
+   dan **Gaji bersih**.
+3. **Tanggal bayar** boleh dikosongkan; kosong berarti akhir bulan.
+4. **Simpan draf** menyimpan hitungannya. **Hapus draf** membuangnya dan baru tersedia setelah draf tersimpan. Bulan
+   terakhir bisa menampilkan catatan, misalnya "PPh 21 kelebihan potong: dikembalikan ke karyawan bersama gaji bulan
+   ini".
+5. **Posting** membuat satu jurnal bernomor `GAJI-` diikuti masa, yang langsung diposting:
+   **Debit** beban gaji sebesar bruto; **Kredit** utang PPh 21, utang iuran dan potongan bila ada, dan akun pembayaran
+   gaji bersih.
+
+Aturan yang ditegakkan saat posting:
+
+- Penggajian yang sudah diposting tidak bisa diubah.
+- Akun penggajian harus sudah diatur.
+- Tanggal bayar tidak boleh berada di periode yang sudah ditutup.
+- Bila data bulan-bulan sebelumnya berubah sejak draf dihitung, Ledgr meminta Anda membuka dan menyimpan ulang draf
+  dulu, karena bulan terakhir bergantung pada bulan-bulan sebelumnya.
+
+Bulan yang sudah diposting terbuka sebagai tampilan baca-saja, dengan tombol **Isi template Coretax (BPMP)**, **Ekspor
+rekap**, dan **Tutup**. Di situ juga ada kolom **No. bukti potong** dan tanggalnya.
+
+Setelah diposting, isi **No. bukti potong** dan tanggalnya per karyawan di tabel penggajian. Isian itu hanya bisa diisi
+sesudah posting dan nomornya diterbitkan oleh Coretax.
+
+## 4. Setoran dan SPT Masa
+
+Tab **SPT Masa** untuk PPh 21 bentuknya mirip tab SPT Masa Unifikasi: kartu PPh 21 dipotong, sudah disetor, sisa, dan
+status; tenggat; **Sesuai Buku Besar**; serta tabel per karyawan yang menunjukkan jenis bukti potongnya (BPMP untuk
+bulan TER, A1 untuk masa terakhir). Di atas tabel, Ledgr menampilkan catatan bila perlu, misalnya bukti potong yang
+belum bernomor atau kelebihan potong di masa terakhir yang harus dikembalikan ke karyawan. Formulir **Catat setoran** muncul bila penggajian bulan itu sudah diposting dan masih
+ada sisa. Caranya sama dengan [mencatat setoran PPh Unifikasi](./spt-dan-coretax.mdx), dan **Ekspor kertas kerja**
+menyimpan bahannya ke Excel. SPT-nya sendiri dibuat di Coretax dari bukti potong yang sudah terbit.
+
+## 5. Template Coretax untuk PPh 21
+
+Seperti di [bab sebelumnya](./spt-dan-coretax.mdx), Ledgr mengisi template resmi DJP yang Anda pilih sendiri:
+
+- **Isi template Coretax (BPMP)** pada sebuah penggajian: template "BPMP Excel to XML" untuk bulan TER.
+- **Isi template Coretax (A1)** di bagian **Bukti potong A1 tahun** untuk masa terakhir: template "BPA1 Excel to XML".
+- **Ekspor rekap** membuat rekap penggajian ke Excel.
+
+Hasilnya tidak boleh disimpan di atas template asli. Untuk A1, Ledgr juga menampilkan PPh 21 setahun menurut hitungannya
+sendiri supaya Anda bisa membandingkannya dengan hasil Coretax.

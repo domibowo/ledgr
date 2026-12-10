@@ -1,0 +1,83 @@
+---
+title: SPT Masa dan Coretax
+sidebar_position: 3
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Lembar kerja bulanan untuk menyusun SPT Masa (jumlah pemotongan, setoran, tenggat) dan template yang Anda salin ke
+Coretax → tab **SPT Masa Unifikasi** dan tombol **Isi template Coretax (BPPU)**. Ledgr menyiapkan datanya; pelaporan
+tetap di Coretax.
+:::
+
+:::caution[Modul beta]
+Modul pajak masih **beta**: kertas kerja dan pengisian template belum diuji pada Coretax sungguhan. Coba dengan satu atau
+dua baris dulu, dan periksa hasilnya dengan akuntan atau konsultan pajak sebelum melapor.
+:::
+
+## Tab SPT Masa Unifikasi
+
+Ini kertas kerja untuk SPT Masa PPh Unifikasi (PPh 23 dan 4(2) yang Anda potong). SPT-nya dibuat di Coretax dari bukti
+potong yang sudah terbit; tidak ada berkas untuk diimpor dari sini.
+
+<Shot
+  name="pajak-spt"
+  alt="Tab SPT Masa Unifikasi untuk September 2026"
+  labels={{
+    tab: 'Empat tab halaman Pajak.',
+    kertas: 'Mengunduh kertas kerja SPT Masa dalam Excel.',
+    setor: 'Tenggat setor dan lapor untuk masa ini.',
+    cocok: 'Pemeriksaan: apakah rekap sama dengan buku besar.',
+  }}
+/>
+
+Pilih **Masa pajak** di bagian atas. Yang tampil:
+
+- **Empat kartu**: PPh dipotong, Sudah disetor, Sisa harus disetor, dan Status setoran. Statusnya salah satu dari
+  "Tidak ada yang disetor", "Lunas, tepat waktu", "Lunas, terlambat", "Belum disetor (belum jatuh tempo)", atau "Belum
+  disetor, lewat jatuh tempo".
+- **Tenggat**: **Setor paling lambat** dan **Lapor paling lambat**. Aplikasi memakai tanggal 15 dan 20 bulan berikutnya
+  (sejak PMK 81/2024; masa sebelum Desember 2024 memakai tanggal 10 untuk setoran). Tanggal ini belum memperhitungkan
+  hari libur.
+- **Bukti potong terbit** (sudah berapa dari berapa yang punya nomor) dan **Sesuai Buku Besar** (cocok atau selisih).
+- **Tabel per jenis**: jenis, pasal, kode objek pajak, jumlah bukti potong, DPP, dan PPh. Kode yang kosong diberi tanda
+  "belum diisi".
+- **Setoran untuk masa ini**: daftar jurnal setoran yang sudah tercatat.
+
+**Ekspor kertas kerja** menyimpan semuanya sebagai berkas Excel untuk bahan menyusun SPT di Coretax.
+
+## Mencatat setoran
+
+Bila **Sisa harus disetor** masih di atas nol, di bawah kartu muncul formulir setoran. Isi **Tanggal setor**, **Jumlah**,
+**Dari bank** (akun bank atau kas), dan **NTPN / referensi**, lalu tekan **Catat setoran**.
+
+Ledgr hanya **mencatat** setoran yang sudah Anda bayar; ia tidak membayar. Hasilnya satu jurnal yang langsung diposting,
+bernomor `SETOR-UNI-` diikuti masa dan urutan, dengan Debit pada akun Utang PPh dan Kredit pada akun bank yang dipilih.
+Setoran ditolak bila jumlahnya melebihi sisa, bila tidak ada PPh yang perlu disetor, atau bila tanggal setornya berada di
+periode yang sudah ditutup.
+
+## Mengisi template Coretax (BPPU)
+
+Bukti potong diterbitkan di Coretax. Untuk menghindari mengetik ulang, Ledgr mengisi template Excel resmi DJP.
+
+1. **Unduh template terbaru** "BPPU Excel to XML" dari pajak.go.id. Ledgr tidak membawa template-nya.
+2. Pastikan **NPWP perusahaan** terisi di menu **Perusahaan**. Bila belum, Ledgr menolak dengan pesan yang
+   menyebutkannya.
+3. Di tab **PPh Dipotong**, pilih **Masa pajak**, lalu tekan **Isi template Coretax (BPPU)**.
+4. **Pilih template** yang tadi diunduh. Ledgr hanya mengisi barisnya; struktur dan daftar acuan di dalam template tidak
+   diubah. Template dengan susunan lain ditolak, bukan ditebak.
+5. **Simpan hasilnya dengan nama lain**. Ledgr menolak bila Anda menimpa template asli.
+6. Buka berkas hasil di Excel, lalu ikuti panduan DJP "Cara menggunakan Converter dan Impor Data" untuk membuat XML dan
+   mengimpornya di Coretax.
+7. Setelah bukti potong terbit di Coretax, **isi nomor dan tanggalnya** di tabel tab PPh Dipotong.
+
+Yang perlu diketahui:
+
+- Hanya pemotongan dari jurnal yang **sudah diposting** dan **belum punya nomor bukti potong** yang diisikan. Jurnal
+  draf dilewati, dan yang sudah bernomor dilewati supaya tidak terbit dua kali. Jumlah yang dilewati ditampilkan.
+- Baris tanpa NPWP atau NIK yang valid, atau tanpa kode objek pajak, **tidak diisikan** dan dicantumkan dalam daftar
+  masalah ("N baris TIDAK diisikan"). Lengkapi datanya lalu ulangi.
+- **ID TKU** pemotong dan penerima diisi NPWP atau NIK ditambah `000000` (kantor pusat atau tanpa cabang). **Jenis dokumen
+  referensi** diisi "CommercialInvoice" dengan nomor referensi jurnal. Ubah di berkas hasil bila perlu.
+- Di edisi web, template dipilih lewat jendela pilih berkas dan hasilnya diunduh oleh browser.

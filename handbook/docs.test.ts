@@ -18,6 +18,7 @@ const REQUIRED = [
   'menyiapkan/perusahaan', 'menyiapkan/bagan-akun', 'menyiapkan/saldo-awal',
   'memindahkan-data/import-excel',
   'harian/jurnal', 'harian/jurnal-berulang', 'harian/piutang-utang', 'harian/rekonsiliasi-bank',
+  'pajak/gambaran', 'pajak/pph-dipotong', 'pajak/spt-dan-coretax', 'pajak/penggajian-pph21',
 ]
 
 describe('handbook docs', () => {
@@ -51,6 +52,14 @@ describe('handbook docs', () => {
       for (const m of readFileSync(f, 'utf8').matchAll(/\]\((\.{1,2}\/[^)#\s]+\.mdx?)(?:#[^)]*)?\)/g)) {
         expect(existsSync(resolve(dirname(f), m[1])), `${relative(DOCS, f)}: ${m[1]}`).toBe(true)
       }
+    }
+  })
+
+  it('every tax and payroll chapter carries the beta caution', () => {
+    const taxDocs = DOC_FILES.filter(f => relative(DOCS, f).startsWith('pajak/'))
+    expect(taxDocs.length).toBeGreaterThan(0)
+    for (const f of taxDocs) {
+      expect(readFileSync(f, 'utf8'), relative(DOCS, f)).toMatch(/:::caution[^\n]*\n[\s\S]*?beta[\s\S]*?:::/i)
     }
   })
 })

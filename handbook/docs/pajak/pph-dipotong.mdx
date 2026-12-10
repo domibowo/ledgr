@@ -1,0 +1,118 @@
+---
+title: PPh 23 dan 4(2) yang dipotong
+sidebar_position: 2
+---
+
+import Shot from '@site/src/components/Shot'
+
+:::info[Di Excel → di Ledgr]
+Sheet "rekap bukti potong" yang Anda isi tiap kali membayar vendor → rincian pemotongan di **Jurnal**, direkap otomatis
+di halaman **Pajak (PPh)**. Satu pemotongan dicatat sekali, di jurnalnya.
+:::
+
+:::caution[Modul beta]
+Modul pajak masih **beta**: alat bantu hitung dan kertas kerja, bukan nasihat pajak. Tarif, kode objek pajak, dan
+tenggat di sini bisa berubah mengikuti aturan. Periksa hasilnya sebelum melapor.
+:::
+
+## 1. Tandai akun PPh
+
+Ledgr hanya mengenali akun yang sudah ditandai. Bagan akun standar tidak memuat akun PPh, jadi tambahkan sendiri di
+**Buku Besar → Daftar Akun → Tambah Akun**, lalu isi **Klasifikasi Khusus**:
+
+| Akun | Tipe | Klasifikasi Khusus |
+| --- | --- | --- |
+| Utang PPh 23/4(2), untuk PPh yang Anda potong dari pihak lain | Kewajiban | **Utang PPh (PPh 23/4(2) yang dipotong)** |
+| PPh dibayar dimuka, untuk PPh yang dipotong pelanggan dari Anda | Aset | **PPh dibayar dimuka (dipotong pelanggan)** |
+
+Opsi klasifikasi hanya muncul sesuai tipe akun. Penjelasan umum ada di [Bagan akun](../menyiapkan/bagan-akun.mdx). Jangan
+pakai akun yang sama untuk PPh 21 gaji, supaya rekap PPh 23/4(2) tetap cocok dengan buku besar.
+
+## 2. Periksa Jenis & Tarif
+
+Buka **Pajak (PPh)** lalu tab **Jenis & Tarif**. Ini daftar jenis pemotongan yang bisa dipilih di jurnal.
+
+<Shot
+  name="pajak-jenis-tarif"
+  alt="Tab Jenis dan Tarif di halaman Pajak"
+  labels={{
+    tab: 'Empat tab halaman Pajak.',
+    tambah: 'Tambah jenis pemotongan sendiri.',
+    kode: 'Kode objek pajak. Selalu Anda isi sendiri dari daftar resmi DJP.',
+    tarif: 'Tarif dalam persen, beserta kelipatan bila penerima tanpa NPWP.',
+  }}
+/>
+
+- Tiap baris punya **Pasal** (PPh 23 atau PPh 4(2)), **Tarif**, kelipatan **× tanpa NPWP**, dan **Kode objek pajak**.
+- Tarif dan kode mengikuti aturan yang bisa berubah, jadi daftar ini bisa diubah lewat **Edit**. Nilai awal hanya yang
+  terkonfirmasi dari sumber DJP; tarif yang belum pasti dikosongkan. Jenis yang tarifnya kosong muncul di jurnal sebagai
+  "tarif belum diisi" dan tidak bisa dipilih.
+- Kode objek pajak harus ada di daftar resmi pada template DJP dan tarifnya harus sama; kalau tidak, Coretax menolak
+  barisnya.
+- Banner kuning "jenis aktif belum lengkap" menunjukkan masih ada tarif atau kode yang kosong.
+- **Tambah jenis** membuka formulir dengan **Nama** (wajib), **Pasal**, **Tarif (%)**, kelipatan tanpa NPWP, **Kode objek
+  pajak**, dan **Catatan**.
+- **Nonaktifkan** menyembunyikan jenis dari pilihan baru. **Hapus** ditolak bila jenisnya sudah dipakai di pemotongan:
+  nonaktifkan saja.
+
+## 3. Catat pemotongan di jurnal
+
+Di [Jurnal](../harian/jurnal.mdx), pakai akun yang sudah ditandai pada salah satu baris. Di bawah baris itu muncul
+bagian rincian pemotongan:
+
+- **Jenis pemotongan**: pilih dari daftar Jenis & Tarif.
+- **DPP**: dasar pengenaan pajak, yaitu nilai yang dipotong.
+- **Dipotong dari** (untuk PPh yang Anda potong) atau **Pemotong** (untuk PPh yang dipotong pelanggan): pilih
+  pelanggan atau pemasok.
+
+Ledgr menampilkan `PPh = DPP × tarif`. Bila jumlah baris berbeda, tombol **Isi jumlah baris** mengisinya. Bila pihaknya
+tidak punya NPWP yang valid, muncul catatan bahwa tarifnya dikalikan.
+
+**Contoh: membayar jasa konsultan Rp 6.000.000 dengan PPh 23 sebesar 2%** (tarif sesuai yang tampil di Jenis & Tarif
+Data Contoh):
+
+| Akun | Debit | Kredit |
+| --- | --- | --- |
+| Beban Jasa Profesional | 6.000.000 | |
+| Utang PPh 23 (baris yang ditandai; DPP 6.000.000, jenis jasa konsultan) | | 120.000 |
+| Kas atau Bank | | 5.880.000 |
+
+Perhatikan sisinya: PPh yang Anda potong dicatat di **Kredit**; PPh yang dipotong pelanggan dicatat di **Debit** pada
+akun PPh dibayar dimuka. Ledgr memperingatkan bila terbalik. Aturan lain yang ditegakkan: DPP harus lebih dari nol dan
+jenis yang sudah dinonaktifkan tidak bisa dipakai.
+
+## 4. Baca tab PPh Dipotong
+
+Pemotongan muncul di tab ini setelah jurnalnya disimpan. Pemotongan dari jurnal yang masih **Draft** ikut tampil dengan
+tanda **draf**.
+
+<Shot
+  name="pajak-dipotong"
+  alt="Tab PPh Dipotong untuk September 2026 berisi satu pemotongan"
+  labels={{
+    tab: 'Empat tab halaman Pajak.',
+    tarif: 'Tarif yang dipakai pada pemotongan itu.',
+    potong: 'Jumlah PPh yang dipotong.',
+    rekap: 'Rekap internal ke Excel untuk Anda periksa.',
+    coretax: 'Mengisi template resmi DJP untuk Coretax. Lihat bab SPT Masa dan Coretax.',
+  }}
+/>
+
+Pilih **Masa pajak** (bulan) di bagian atas. Di Data Contoh, bulan default (November 2026) kosong; September 2026 punya
+satu pemotongan.
+
+- **Empat kartu**: PPh dipotong, Total DPP, Jumlah bukti potong, dan Belum ada nomor bukti potong.
+- **Pemeriksaan buku besar**: pesan hijau "Sesuai dengan jurnal" berarti rekap sama dengan yang dijurnal ke akun PPh
+  bulan itu. Banner merah menyebut selisihnya, misalnya karena ada baris pada akun PPh yang belum diberi rincian.
+  Banner kuning muncul bila belum ada akun yang ditandai.
+- **Tabel**: tanggal, pihak (NPWP-nya, atau "tanpa NPWP yang valid"), jenis beserta kode objek pajak, DPP, tarif, PPh,
+  dan nomor jurnal. Baris tanpa kode objek diberi tanda "kode objek belum diisi".
+- **No. bukti potong** dan **Tgl bukti potong** diisi sesudah Anda menerbitkan bukti potongnya di Coretax. Nomor itu
+  hanya catatan; jurnalnya tidak berubah, jadi tetap bisa diisi pada jurnal yang sudah diposting.
+- **Ekspor rekap (Excel)** membuat rekap internal untuk diperiksa. Ia sengaja bukan berkas impor Coretax.
+
+## 5. PPh yang dipotong pelanggan
+
+Tab **Dipotong Pelanggan** bentuknya sama, dengan kolom **Pemotong** dan kartu **Kredit pajak**. Catat dengan jurnal
+penerimaan: baris **Debit** pada akun PPh dibayar dimuka beserta rincian pemotongannya. Isi nomor dan tanggal dari bukti
+potong yang diterima dari pelanggan; ini menjadi dasar kredit pajak di SPT. Tab ini tidak memiliki tombol Coretax.

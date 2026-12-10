@@ -1,0 +1,50 @@
+---
+title: Gambaran pajak dan gaji
+sidebar_position: 1
+---
+
+:::info[Di Excel → di Ledgr]
+Sheet rekap bukti potong PPh 23, sheet rekap gaji bulanan dengan rumus PPh 21, dan catatan setoran pajak yang Anda
+cocokkan sendiri dengan buku kas → menu **Pajak (PPh)** dan **Penggajian (PPh 21)**. Keduanya mengambil angkanya dari
+jurnal, jadi rekap dan buku besar tidak perlu dicocokkan dua kali.
+:::
+
+:::caution[Modul beta]
+Bagian pajak dan penggajian di Ledgr masih **beta**. Ia adalah alat bantu hitung dan kertas kerja, bukan nasihat pajak.
+Aturan pajak bisa berubah, dan berkas untuk Coretax belum diuji pada Coretax sungguhan. Periksa hasilnya dengan akuntan
+atau konsultan pajak sebelum melapor.
+:::
+
+## Yang dikerjakan Ledgr, dan yang tidak
+
+| Ledgr | Tetap Anda kerjakan di Coretax |
+| --- | --- |
+| Mencatat pemotongan PPh 23 dan 4(2) dari jurnal Anda | Menerbitkan bukti potong. Nomornya dibuat Coretax |
+| Merekap per masa pajak dan mencocokkannya dengan buku besar | Membuat dan melaporkan SPT Masa |
+| Menyiapkan kertas kerja SPT Masa dan mencatat setoran | Membayar dan mendapatkan NTPN |
+| Mengisi template resmi DJP supaya bisa diubah menjadi XML | Mengubah template menjadi XML dan mengimpornya |
+| Menghitung PPh 21 bulanan karyawan dan membuat jurnal gajinya | Menerbitkan bukti potong PPh 21 |
+
+## Alurnya dari awal sampai akhir
+
+1. **Tandai akun pajak** di Bagan Akun: satu akun kewajiban sebagai **Utang PPh** dan satu akun aset sebagai **PPh
+   dibayar dimuka**. Bagan akun standar belum memilikinya, jadi Anda menambahkannya sendiri. Lihat
+   [PPh 23 dan 4(2) yang dipotong](./pph-dipotong.mdx).
+2. **Periksa Jenis & Tarif** dan lengkapi yang masih kosong.
+3. **Catat pemotongan di Jurnal**: pada baris akun PPh, isi rincian pemotongannya.
+4. **Cek tab PPh Dipotong** untuk melihat rekap per masa pajak dan apakah angkanya cocok dengan jurnal.
+5. **Catat setoran** dan siapkan kertas kerja di tab **SPT Masa Unifikasi**, lalu isi template Coretax. Lihat
+   [SPT Masa dan Coretax](./spt-dan-coretax.mdx).
+6. Untuk gaji, ikuti bab [Penggajian dan PPh 21](./penggajian-pph21.mdx).
+
+## Sebelum mulai
+
+- **NPWP perusahaan** harus terisi di menu **Perusahaan** (15 atau 16 digit). Tanpa itu, pengisian template Coretax
+  ditolak dengan pesan yang menyebutkannya. Lihat [Perusahaan](../menyiapkan/perusahaan.mdx).
+- Pastikan **NPWP atau NIK** pelanggan dan pemasok terisi di **Pelanggan & Pemasok**. Tanpa NPWP yang valid, tarif
+  pemotongan memakai kelipatan yang ditetapkan di Jenis & Tarif, dan barisnya tidak ikut diisikan ke template Coretax.
+
+## Di web dan di desktop
+
+Pajak dan penggajian bisa dipakai di keduanya. Di edisi web, berkas hasil ekspor diunduh lewat browser, dan template DJP
+dipilih lewat jendela pilih berkas.
