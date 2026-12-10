@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const DOCS = join(__dirname, 'docs')
@@ -42,6 +42,14 @@ describe('handbook docs', () => {
       for (const m of readFileSync(f, 'utf8').matchAll(/<Shot\s+name="([^"]+)"/g)) {
         expect(existsSync(join(__dirname, 'static/shots', `${m[1]}.png`)), `${relative(DOCS, f)}: ${m[1]}`).toBe(true)
         expect(existsSync(join(__dirname, 'static/shots', `${m[1]}.json`)), `${relative(DOCS, f)}: ${m[1]}.json`).toBe(true)
+      }
+    }
+  })
+
+  it('every relative markdown link points at a file that exists (chapters are .mdx or .md)', () => {
+    for (const f of DOC_FILES) {
+      for (const m of readFileSync(f, 'utf8').matchAll(/\]\((\.{1,2}\/[^)#\s]+\.mdx?)(?:#[^)]*)?\)/g)) {
+        expect(existsSync(resolve(dirname(f), m[1])), `${relative(DOCS, f)}: ${m[1]}`).toBe(true)
       }
     }
   })
