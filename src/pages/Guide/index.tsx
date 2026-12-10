@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from '../../lib/i18n'
 import { ALL_GUIDE_IDS, SECTIONS, guideEntry, paragraphs, type GuideId, type GuideSection } from '../../guide/content'
 import { startTour } from '../../guide/tour'
+import { HandbookLink } from '../../components/HandbookLink'
 
 const ORDER: GuideSection[] = ['start', 'records', 'tax', 'reports', 'system']
 
@@ -36,7 +37,10 @@ export function Guide() {
 
   return (
     <div style={{ maxWidth: 820, margin: '0 auto' }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px' }}>{t('Panduan', 'Guide')}</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
+        <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px' }}>{t('Panduan', 'Guide')}</h1>
+        <HandbookLink path="/" label={t('Buka handbook', 'Open the handbook')} />
+      </div>
       <p style={{ margin: '0 0 16px', fontSize: 13, color: 'var(--text-secondary)' }}>
         {t('Penjelasan tiap halaman dan fungsi. Ikon ⓘ di sebelah fungsi membuka penjelasan yang sama.', 'An explanation of every page and function. The ⓘ icons next to functions open the same text.')}
       </p>
@@ -69,6 +73,7 @@ export function Guide() {
                   </div>
                   <p style={{ margin: '4px 0 0', fontSize: 13, lineHeight: 1.55, color: 'var(--text-secondary)' }}>{e.short[lang]}</p>
                   {paragraphs(e.long?.[lang]).map((p, i) => <p key={i} style={{ margin: '8px 0 0', fontSize: 13, lineHeight: 1.55, color: 'var(--text-secondary)' }}>{p}</p>)}
+                  {e.handbook && <div style={{ marginTop: 8 }}><HandbookLink path={e.handbook} label={t('Panduan di handbook', 'Handbook guide')} /></div>}
                   {id === 'guide.tour' && (
                     <button type="button" onClick={() => startTour('app', t)} style={{ marginTop: 10, padding: '6px 12px', borderRadius: 7, border: '1px solid var(--brand)', background: 'transparent', color: 'var(--brand)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
                       {t('Mulai tur', 'Start the tour')}

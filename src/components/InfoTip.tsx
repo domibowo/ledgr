@@ -3,6 +3,7 @@ import { Info } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from '../lib/i18n'
 import { guideEntry, type GuideId } from '../guide/content'
+import { HandbookLink } from './HandbookLink'
 
 /**
  * The small ⓘ next to a function. Click (or Enter/Space) opens a short explanation; "Panduan lengkap"
@@ -52,6 +53,11 @@ export function InfoTip({ id, size = 15 }: { id: GuideId; size?: number }) {
               {hasMore ? t('Baca selengkapnya →', 'Read more →') : t('Buka di Panduan →', 'Open in Guide →')}
             </button>
           </Popover.Close>
+          {e.handbook && (
+            <div style={{ marginTop: 6 }}>
+              <HandbookLink path={e.handbook} label={t('Panduan di handbook', 'Handbook guide')} />
+            </div>
+          )}
           <Popover.Arrow style={{ fill: 'var(--card-bg)' }} />
         </Popover.Content>
       </Popover.Portal>

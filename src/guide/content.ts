@@ -12,6 +12,8 @@ export type GuideEntry = {
   long?: [id: string, en: string]
   /** Where the function lives; lets the guide page link to it. */
   route?: string
+  /** The handbook chapter that walks through this function (a path such as '/harian/jurnal'). */
+  handbook?: string
   section: GuideSection
 }
 

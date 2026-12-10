@@ -1,8 +1,9 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ALL_GUIDE_IDS, SECTIONS, guideEntry, paragraphs } from './content'
 import { TOURS, tourForPath } from './tour'
+import { isValidHandbookPath } from '../../electron/handbook'
 
 function sources(dir: string, keep: (file: string) => boolean = () => true): string[] {
   return readdirSync(dir).flatMap(f => {
@@ -29,6 +30,16 @@ describe('guide content', () => {
     for (const id of ALL_GUIDE_IDS) {
       const r = guideEntry(id).route
       if (r && r !== '/') expect(ROUTES, id).toContain(r.slice(1))
+    }
+  })
+  it('handbook links are valid paths and point at a chapter that exists in handbook/docs', () => {
+    for (const id of ALL_GUIDE_IDS) {
+      const h = guideEntry(id).handbook
+      if (h === undefined) continue
+      expect(isValidHandbookPath(h), `${id}: ${h}`).toBe(true)
+      if (h === '/') continue
+      const doc = join(__dirname, '../../handbook/docs', h.slice(1).split('#')[0])
+      expect(existsSync(`${doc}.md`) || existsSync(`${doc}.mdx`), `${id}: no handbook chapter for ${h}`).toBe(true)
     }
   })
   it('every ⓘ id used in the code exists, and every entry is referenced outside the registry', () => {
