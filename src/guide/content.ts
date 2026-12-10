@@ -33,7 +33,7 @@ export const GUIDE = {
     short: ['Ringkasan kondisi keuangan perusahaan aktif: kas, piutang, utang, dan laba bulan berjalan.', 'A snapshot of the active company: cash, receivables, payables and profit for the current month.'],
   },
   'page.journal': {
-    section: 'records', route: '/journal',
+    section: 'records', route: '/journal', handbook: '/harian/jurnal',
     title: ['Jurnal', 'Journal'],
     short: ['Tempat mencatat semua transaksi. Setiap entri harus seimbang: total debit sama dengan total kredit.', 'Where every transaction is recorded. Each entry must balance: total debit equals total credit.'],
     long: [
@@ -42,17 +42,17 @@ export const GUIDE = {
     ],
   },
   'page.recurring': {
-    section: 'records', route: '/recurring',
+    section: 'records', route: '/recurring', handbook: '/harian/jurnal-berulang',
     title: ['Jurnal Berulang', 'Recurring Journals'],
     short: ['Template untuk biaya rutin seperti sewa, gaji, dan langganan. Jurnal dibuat saat Anda menekan tombolnya, tidak pernah diam-diam.', 'Templates for routine costs such as rent, salaries and subscriptions. A journal is only created when you press the button, never silently.'],
   },
   'page.ledger': {
-    section: 'records', route: '/ledger',
+    section: 'records', route: '/ledger', handbook: '/menyiapkan/bagan-akun',
     title: ['Buku Besar', 'Ledger'],
     short: ['Rincian mutasi dan saldo berjalan per akun, dari entri yang sudah di-posting.', 'Movements and running balance per account, from posted entries.'],
   },
   'page.parties': {
-    section: 'records', route: '/parties',
+    section: 'records', route: '/parties', handbook: '/harian/piutang-utang',
     title: ['Pelanggan & Pemasok', 'Customers & Vendors'],
     short: ['Daftar pihak lawan transaksi beserta NPWP/NIK, saldo piutang atau utang, dan umur tagihannya.', 'Counterparties with their NPWP/NIK, receivable or payable balance and the age of what they owe.'],
     long: [
@@ -94,7 +94,7 @@ export const GUIDE = {
     short: ['Rencanakan anggaran pendapatan dan beban, lalu bandingkan dengan realisasi dari jurnal.', 'Plan income and expense budgets, then compare them with actuals from the journal.'],
   },
   'page.bank-reconciliation': {
-    section: 'records', route: '/bank-reconciliation',
+    section: 'records', route: '/bank-reconciliation', handbook: '/harian/rekonsiliasi-bank',
     title: ['Rekonsiliasi Bank', 'Bank Reconciliation'],
     short: ['Cocokkan mutasi rekening koran dengan catatan kas/bank di buku untuk menemukan selisih.', 'Match the bank statement lines against the cash/bank records in the books to find differences.'],
   },
@@ -109,12 +109,12 @@ export const GUIDE = {
     short: ['Daftar laporan yang pernah diekspor, supaya mudah dicari kembali.', 'A list of the reports you have exported, so they are easy to find again.'],
   },
   'page.companies': {
-    section: 'system', route: '/companies',
+    section: 'system', route: '/companies', handbook: '/menyiapkan/perusahaan',
     title: ['Perusahaan', 'Companies'],
     short: ['Kelola beberapa perusahaan. Setiap perusahaan punya akun, jurnal, dan laporan sendiri.', 'Manage several companies. Each has its own accounts, journals and reports.'],
   },
   'page.import': {
-    section: 'records', route: '/import',
+    section: 'records', route: '/import', handbook: '/memindahkan-data/import-excel',
     title: ['Import Excel', 'Import Excel'],
     short: ['Masukkan banyak jurnal sekaligus dari file Excel; kolom dikenali otomatis dan bisa dipetakan manual.', 'Bring many journal lines in from an Excel file; columns are recognised automatically and can be mapped by hand.'],
     long: [
@@ -226,7 +226,7 @@ export const GUIDE = {
     short: ['Membuat perusahaan lengkap dengan jurnal, PPh 23, aset, anggaran, dan rekening koran untuk mencoba semua fitur. Data aslinya tidak tersentuh.', 'Creates a full company with journals, PPh 23, assets, budget and bank lines to try every feature. Your real data is untouched.'],
   },
   'settings.backup': {
-    section: 'system', route: '/settings',
+    section: 'system', route: '/settings', handbook: '/mulai/data-dan-backup',
     title: ['Backup & Restore', 'Backup & Restore'],
     short: ['Simpan seluruh data ke satu file .db, atau pulihkan dari file itu. Data hanya ada di komputer ini, jadi buat backup berkala.', 'Save all data to a single .db file, or restore from it. Data lives only on this computer, so back up regularly.'],
     long: [
