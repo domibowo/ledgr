@@ -8,6 +8,10 @@ import { assertNotLocked, findLockingPeriod } from './periods'
 import { CONTROL_SUB_TYPES, isIsoDate } from '../subledger'
 import { syncWithholdings } from './withholding'
 
+// A key sent as `undefined` (the Excel import leaves the optional ones out that way) would override a default of `null`
+// in a spread and then fail to bind ("SQLite3 can only bind numbers, strings, …"): leave such keys out.
+const withoutUndefined = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))
+
 function idr(n: number) {
   return new Intl.NumberFormat('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n)
 }
@@ -331,7 +335,7 @@ export function registerJournalHandlers() {
       // the audit trail below only logs real creations.
       const created: Record<string, unknown>[] = []
       for (const e of entries) {
-        const info = eStmt.run({ period_id: null, reference: null, ...e, created_at: now, updated_at: now })
+        const info = eStmt.run({ period_id: null, reference: null, ...withoutUndefined(e), created_at: now, updated_at: now })
         if (info.changes > 0) created.push(e)
       }
 
@@ -341,7 +345,7 @@ export function registerJournalHandlers() {
       `)
       // The statements use named parameters, which throw when a key is absent: callers (the Excel import) leave
       // the optional ones out, so they default to null here.
-      for (const l of resolvedLines) lStmt.run({ description: null, ...l })
+      for (const l of resolvedLines) lStmt.run({ description: null, ...withoutUndefined(l) })
 
       for (const e of created) {
         logAudit(db(), {

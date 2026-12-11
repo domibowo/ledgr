@@ -74,7 +74,7 @@ describe('account template', () => {
 
   it('shows an account with a normal balance that differs from its type (accumulated depreciation)', () => {
     const r = parseAccountRows(aoa, new Set())
-    if (!r.ok) throw new Error(r.error)
+    if (!r.ok) throw new Error(r.error.id)
     expect(r.rows.some(x => x.type === 'ASSET' && x.normal_balance === 'CREDIT')).toBe(true)
   })
 })

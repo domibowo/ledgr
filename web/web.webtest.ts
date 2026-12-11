@@ -154,6 +154,52 @@ describe('handlers on the web adapter', () => {
     await call('periods:delete', p.id)
   })
 
+  it('an Excel import saved as drafts can be reviewed, edited, deleted or posted; the default stays posted', async () => {
+    const accounts = await call<{ id: string; sub_type: string | null }[]>('accounts:list', C)
+    const bank = accounts.find(a => a.sub_type === 'CASH_BANK')!
+    const other = accounts.find(a => a.id !== bank.id && a.sub_type !== 'CASH_BANK')!
+    const entry = (id: string, no: string, is_posted: number) => ({ id, company_id: C, period_id: null, entry_number: no, date: '2026-12-07', description: 'Impor ' + no, entry_type: 'IMPORT', is_posted })
+    const lines = (id: string) => [
+      { id: id + '-a', entry_id: id, account_id: bank.id, type: 'DEBIT', amount: 750, description: null, sort_order: 0, party_id: null, due_date: null },
+      { id: id + '-b', entry_id: id, account_id: other.id, type: 'CREDIT', amount: 750, description: null, sort_order: 1, party_id: null, due_date: null },
+    ]
+    await call('journal:bulk-insert', [entry('imp-draft', 'IMP-D', 0), entry('imp-posted', 'IMP-P', 1)], [...lines('imp-draft'), ...lines('imp-posted')])
+    expect((await call('journal:get', 'imp-draft')).is_posted).toBe(0)
+    expect((await call('journal:get', 'imp-posted')).is_posted).toBe(1)
+
+    // the draft can be corrected through the normal edit path, then posted
+    await call('journal:upsert', { ...entry('imp-draft', 'IMP-D', 0), reference: null, description: 'Impor diperbaiki' }, lines('imp-draft'))
+    expect((await call('journal:get', 'imp-draft')).description).toBe('Impor diperbaiki')
+    await call('journal:post', 'imp-draft')
+    expect((await call('journal:get', 'imp-draft')).is_posted).toBe(1)
+
+    // a posted import is refused for delete; a draft one can go
+    await expect(call('journal:delete', 'imp-posted')).rejects.toThrow(/sudah diposting/)
+    await call('journal:bulk-insert', [entry('imp-draft2', 'IMP-D2', 0)], lines('imp-draft2'))
+    await call('journal:delete', 'imp-draft2')
+    expect(await call('journal:get', 'imp-draft2')).toBeNull()
+    await call('journal:unpost', 'imp-posted'); await call('journal:delete', 'imp-posted')
+    await call('journal:unpost', 'imp-draft'); await call('journal:delete', 'imp-draft')
+  })
+
+  it('an Excel import row without a reference (the UI sends it as undefined) is saved, not rejected', async () => {
+    const accounts = await call<{ id: string; sub_type: string | null }[]>('accounts:list', C)
+    const bank = accounts.find(a => a.sub_type === 'CASH_BANK')!
+    const other = accounts.find(a => a.id !== bank.id && a.sub_type !== 'CASH_BANK')!
+    const id = 'imp-noref'
+    const entry = { id, company_id: C, period_id: null, entry_number: 'IMP-NOREF', date: '2026-12-08', description: 'Tanpa referensi', reference: undefined, entry_type: 'IMPORT', is_posted: 0 }
+    const lines = [
+      { id: id + '-a', entry_id: id, account_id: bank.id, type: 'DEBIT', amount: 100, sort_order: 0, party_id: null, due_date: null },
+      { id: id + '-b', entry_id: id, account_id: other.id, type: 'CREDIT', amount: 100, description: undefined, sort_order: 1, party_id: null, due_date: null },
+    ]
+    await call('journal:bulk-insert', [entry], lines)
+    const saved = await call('journal:get', id)
+    expect(saved.entry_number).toBe('IMP-NOREF')
+    expect(saved.reference ?? null).toBeNull()
+    expect(saved.lines).toHaveLength(2)
+    await call('journal:delete', id)
+  })
+
   it('exports Excel as a download (a real xlsx archive)', async () => {
     downloads.length = 0
     const res = await call('reports:export', C, 'PROFIT_LOSS', 'November 2026', 11, 2026, 'xlsx')

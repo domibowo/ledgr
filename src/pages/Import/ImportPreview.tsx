@@ -99,6 +99,8 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
   const [importing, setImporting] = useState(false)
   const [done, setDone]           = useState(false)
   const [importedCount, setImportedCount] = useState(0)
+  const [asDraft, setAsDraft] = useState(false)
+  const [importedAsDraft, setImportedAsDraft] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
   const [accounts, setAccounts] = useState<Account[] | null>(null)
   // Inline edit state: { rowIdx, field }
@@ -324,7 +326,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
             description:  first.description,
             reference:    first.reference || undefined,
             entry_type:   'IMPORT',
-            is_posted:    1,
+            is_posted:    asDraft ? 0 : 1,
             created_at:   now,
             updated_at:   now,
           })
@@ -349,6 +351,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
         await journalDb.bulk(entries, lines)
       }
       setImportedCount(newRows.length)
+      setImportedAsDraft(asDraft)
       setDone(true)
     } catch (err) {
       console.error('Import failed', err)
@@ -369,6 +372,11 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
           {nearRows.length > 0 && <StatChip label={t('Dilewati (mungkin dup)', 'Skipped (possible dup)')}    value={nearRows.length} color="var(--pending)" />}
           {warnRows.length > 0 && <StatChip label={t('Dilewati (peringatan)', 'Skipped (warning)')}     value={warnRows.length} color="var(--expense)" />}
         </div>
+        {importedAsDraft && (
+          <p style={{ margin: 0, maxWidth: 460, textAlign: 'center', fontSize: 12.5, color: 'var(--text-secondary)' }}>
+            {t('Entri disimpan sebagai Draf. Periksa di menu Jurnal; ubah atau hapus yang keliru, lalu Posting yang sudah benar.', 'Entries were saved as Drafts. Review them under Journal; edit or delete any that are wrong, then Post the correct ones.')}
+          </p>
+        )}
         <button
           type="button"
           onClick={onSuccess}
@@ -665,6 +673,14 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
         >
           {t('← Kembali', '← Back')}
         </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        <label
+          title={t('Draf bisa diperiksa, diubah, atau dihapus sebelum diposting. Entri yang sudah diposting tidak bisa dihapus begitu saja.', 'Drafts can be reviewed, edited or deleted before posting. A posted entry cannot simply be deleted.')}
+          style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: 'var(--text-secondary)', cursor: 'pointer' }}
+        >
+          <input type="checkbox" checked={asDraft} onChange={e => setAsDraft(e.target.checked)} />
+          {t('Simpan sebagai draf (belum diposting)', 'Save as drafts (not posted yet)')}
+        </label>
         <button
           type="button"
           onClick={doImport}
@@ -680,6 +696,7 @@ export function ImportPreview({ mappedRows, onBack, onSuccess }: Props) {
         >
           {importing ? t('Mengimpor…', 'Importing…') : t(`Import ${newRows.length} Baris Baru`, `Import ${newRows.length} New Row(s)`)}
         </button>
+        </div>
       </div>
     </div>
   )

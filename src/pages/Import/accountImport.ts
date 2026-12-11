@@ -1,5 +1,8 @@
 import type { AccountType, NormalBalance } from '../../types/account.types'
 
+/** A message in both languages: the parser runs outside any component, so the UI picks one with t(id, en). */
+export type Msg = { id: string; en: string }
+
 export type AccountImportRow = {
   /** Row number in the sheet (1-based), so a problem can be pointed out in the user's own file. */
   line: number
@@ -10,10 +13,10 @@ export type AccountImportRow = {
   is_active: 0 | 1
   /** new = will be created; exists = the code is already in this company (skipped); invalid = cannot be imported. */
   state: 'new' | 'exists' | 'invalid'
-  issue?: string
+  issue?: Msg
 }
 
-export type AccountImportResult = { ok: true; rows: AccountImportRow[] } | { ok: false; error: string }
+export type AccountImportResult = { ok: true; rows: AccountImportRow[] } | { ok: false; error: Msg }
 
 const norm = (v: unknown) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ')
 
@@ -50,8 +53,8 @@ export function parseAccountRows(aoa: unknown[][], existingCodes: Set<string>): 
     const c = { code: find(cells, HEADERS.code), name: find(cells, HEADERS.name), type: find(cells, HEADERS.type), normal: find(cells, HEADERS.normal), active: find(cells, HEADERS.active) }
     if (c.code >= 0 && c.name >= 0) { headerAt = i; cols = c; break }
   }
-  if (headerAt < 0) return { ok: false, error: 'Header tidak ditemukan. File harus punya kolom Kode, Nama Akun, dan Tipe (lihat template).' }
-  if (cols.type < 0) return { ok: false, error: 'Kolom Tipe tidak ditemukan. File harus punya kolom Kode, Nama Akun, dan Tipe (lihat template).' }
+  if (headerAt < 0) return { ok: false, error: { id: 'Header tidak ditemukan. File harus punya kolom Kode, Nama Akun, dan Tipe (lihat template).', en: 'Header row not found. The file needs the columns Code, Account Name and Type (see the template).' } }
+  if (cols.type < 0) return { ok: false, error: { id: 'Kolom Tipe tidak ditemukan. File harus punya kolom Kode, Nama Akun, dan Tipe (lihat template).', en: 'The Type column was not found. The file needs the columns Code, Account Name and Type (see the template).' } }
 
   const rows: AccountImportRow[] = []
   const seen = new Set<string>()
@@ -65,27 +68,31 @@ export function parseAccountRows(aoa: unknown[][], existingCodes: Set<string>): 
     const activeText = cols.active >= 0 ? norm(r[cols.active]) : ''
     const base = { line: i + 1, code, name }
 
-    const bad = (issue: string): AccountImportRow => ({ ...base, type: 'ASSET', normal_balance: 'DEBIT', is_active: 1, state: 'invalid', issue })
-    if (!code) { rows.push(bad('Kode kosong')); continue }
-    if (!name) { rows.push(bad('Nama akun kosong')); continue }
+    const bad = (issue: Msg): AccountImportRow => ({ ...base, type: 'ASSET', normal_balance: 'DEBIT', is_active: 1, state: 'invalid', issue })
+    if (!code) { rows.push(bad({ id: 'Kode kosong', en: 'Code is empty' })); continue }
+    if (!name) { rows.push(bad({ id: 'Nama akun kosong', en: 'Account name is empty' })); continue }
     const type = TYPES[typeText]
-    if (!type) { rows.push(bad(`Tipe "${String(r[cols.type] ?? '').trim()}" tidak dikenal (pakai Aset, Kewajiban, Ekuitas, Pendapatan, atau Beban)`)); continue }
+    if (!type) {
+      const v = String(r[cols.type] ?? '').trim()
+      rows.push(bad({ id: `Tipe "${v}" tidak dikenal (pakai Aset, Kewajiban, Ekuitas, Pendapatan, atau Beban)`, en: `Type "${v}" is not recognised (use Asset, Liability, Equity, Income or Expense)` }))
+      continue
+    }
     let normal_balance = defaultSide(type)
     if (normalText) {
       if (DEBIT.has(normalText)) normal_balance = 'DEBIT'
       else if (CREDIT.has(normalText)) normal_balance = 'CREDIT'
-      else { rows.push(bad(`Normal Balance "${String(r[cols.normal]).trim()}" tidak dikenal (pakai Debit atau Kredit)`)); continue }
+      else { const v = String(r[cols.normal]).trim(); rows.push(bad({ id: `Normal Balance "${v}" tidak dikenal (pakai Debit atau Kredit)`, en: `Normal Balance "${v}" is not recognised (use Debit or Credit)` })); continue }
     }
     let is_active: 0 | 1 = 1
     if (activeText) {
       if (YES.has(activeText)) is_active = 1
       else if (NO.has(activeText)) is_active = 0
-      else { rows.push(bad(`Aktif "${String(r[cols.active]).trim()}" tidak dikenal (pakai Ya atau Tidak)`)); continue }
+      else { const v = String(r[cols.active]).trim(); rows.push(bad({ id: `Aktif "${v}" tidak dikenal (pakai Ya atau Tidak)`, en: `Active "${v}" is not recognised (use Yes or No)` })); continue }
     }
-    if (seen.has(code)) { rows.push(bad('Kode ganda di file ini')); continue }
+    if (seen.has(code)) { rows.push(bad({ id: 'Kode ganda di file ini', en: 'Duplicate code in this file' })); continue }
     seen.add(code)
     rows.push({ ...base, type, normal_balance, is_active, state: existingCodes.has(code) ? 'exists' : 'new' })
   }
-  if (rows.length === 0) return { ok: false, error: 'Tidak ada baris data di bawah header.' }
+  if (rows.length === 0) return { ok: false, error: { id: 'Tidak ada baris data di bawah header.', en: 'There are no data rows below the header.' } }
   return { ok: true, rows }
 }

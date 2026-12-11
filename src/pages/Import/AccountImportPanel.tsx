@@ -10,7 +10,7 @@ import { parseAccountRows } from './accountImport'
 import type { AccountImportRow } from './accountImport'
 import type { Account } from '../../types/account.types'
 
-const TYPE_ID: Record<string, string> = { ASSET: 'Aset', LIABILITY: 'Kewajiban', EQUITY: 'Ekuitas', INCOME: 'Pendapatan', EXPENSE: 'Beban' }
+const TYPE_NAME: Record<string, [string, string]> = { ASSET: ['Aset', 'Asset'], LIABILITY: ['Kewajiban', 'Liability'], EQUITY: ['Ekuitas', 'Equity'], INCOME: ['Pendapatan', 'Income'], EXPENSE: ['Beban', 'Expense'] }
 
 export function AccountImport() {
   const { t } = useTranslation()
@@ -31,7 +31,7 @@ export function AccountImport() {
       const aoa = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' })
       const existing = new Set((await accountDb.list(activeCompanyId!)).map(a => a.code))
       const result = parseAccountRows(aoa, existing)
-      if (result.ok) setRows(result.rows); else setError(result.error)
+      if (result.ok) setRows(result.rows); else setError(t(result.error.id, result.error.en))
     } catch {
       setError(t('File tidak bisa dibaca. Pastikan formatnya .xlsx, .xls, atau .csv.', 'The file could not be read. Use .xlsx, .xls or .csv.'))
     }
@@ -79,7 +79,7 @@ export function AccountImport() {
           <CheckCircle2 size={36} color="var(--income)" />
           <p style={{ margin: '8px 0 2px', fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>{t('Import Berhasil!', 'Import complete!')}</p>
           <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-            {t(`${done.added} akun ditambahkan, ${done.skipped} dilewati.`, `${done.added} accounts added, ${done.skipped} skipped.`)}
+            {t(`${done.added} akun ditambahkan, ${done.skipped} dilewati.`, `${done.added} ${done.added === 1 ? 'account' : 'accounts'} added, ${done.skipped} skipped.`)}
           </p>
           <button type="button" onClick={() => setDone(null)} style={{ marginTop: 12, padding: '7px 16px', borderRadius: 7, border: '1px solid var(--border)', background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
             {t('Import File Lain', 'Import Another File')}
@@ -91,13 +91,13 @@ export function AccountImport() {
         <div style={{ ...card, overflow: 'hidden' }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-              <strong style={{ color: 'var(--text-primary)' }}>{fileName}</strong> — {t(`${counts.new} baru, ${counts.exists} sudah ada (dilewati), ${counts.invalid} bermasalah`, `${counts.new} new, ${counts.exists} already exist (skipped), ${counts.invalid} with problems`)}
+              <strong style={{ color: 'var(--text-primary)' }}>{fileName}</strong> — {t(`${counts.new} baru, ${counts.exists} sudah ada (dilewati), ${counts.invalid} bermasalah`, `${counts.new} new, ${counts.exists} already in the chart (skipped), ${counts.invalid} with problems`)}
             </span>
             <div style={{ display: 'flex', gap: 8 }}>
               <button type="button" onClick={() => setRows(null)} style={{ padding: '7px 14px', borderRadius: 7, border: '1px solid var(--border)', background: 'var(--card-bg)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>{t('Batal', 'Cancel')}</button>
               <button type="button" disabled={busy || counts.new === 0} onClick={() => void doImport()} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 16px', borderRadius: 7, border: 'none', background: 'var(--brand)', color: '#fff', fontSize: 13, fontWeight: 600, cursor: counts.new === 0 ? 'not-allowed' : 'pointer', opacity: counts.new === 0 ? 0.5 : 1 }}>
                 {busy && <Loader2 size={13} />}
-                {t(`Import ${counts.new} Akun Baru`, `Import ${counts.new} New Accounts`)}
+                {t(`Import ${counts.new} Akun Baru`, `Import ${counts.new} New ${counts.new === 1 ? 'Account' : 'Accounts'}`)}
               </button>
             </div>
           </div>
@@ -105,7 +105,7 @@ export function AccountImport() {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--text-hint)', fontSize: 11, textTransform: 'uppercase' }}>
-                  {['Baris', 'Kode', 'Nama Akun', 'Tipe', 'Normal', 'Aktif', 'Status'].map(h => <th key={h} style={{ padding: '8px 12px' }}>{h}</th>)}
+                  {[t('Baris', 'Row'), t('Kode', 'Code'), t('Nama Akun', 'Account Name'), t('Tipe', 'Type'), t('Normal', 'Normal'), t('Aktif', 'Active'), t('Status', 'Status')].map(h => <th key={h} style={{ padding: '8px 12px' }}>{h}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -114,11 +114,11 @@ export function AccountImport() {
                     <td style={{ padding: '7px 12px', color: 'var(--text-hint)' }}>{r.line}</td>
                     <td style={{ padding: '7px 12px', fontFamily: 'monospace' }}>{r.code}</td>
                     <td style={{ padding: '7px 12px' }}>{r.name}</td>
-                    <td style={{ padding: '7px 12px' }}>{r.state === 'invalid' ? '—' : TYPE_ID[r.type]}</td>
-                    <td style={{ padding: '7px 12px' }}>{r.state === 'invalid' ? '—' : r.normal_balance === 'DEBIT' ? 'Debit' : 'Kredit'}</td>
-                    <td style={{ padding: '7px 12px' }}>{r.state === 'invalid' ? '—' : r.is_active ? 'Ya' : 'Tidak'}</td>
+                    <td style={{ padding: '7px 12px' }}>{r.state === 'invalid' ? '—' : t(...TYPE_NAME[r.type])}</td>
+                    <td style={{ padding: '7px 12px' }}>{r.state === 'invalid' ? '—' : r.normal_balance === 'DEBIT' ? 'Debit' : t('Kredit', 'Credit')}</td>
+                    <td style={{ padding: '7px 12px' }}>{r.state === 'invalid' ? '—' : r.is_active ? t('Ya', 'Yes') : t('Tidak', 'No')}</td>
                     <td style={{ padding: '7px 12px', color: r.state === 'new' ? 'var(--income)' : r.state === 'exists' ? 'var(--text-hint)' : 'var(--expense)' }}>
-                      {r.state === 'new' ? t('Baru', 'New') : r.state === 'exists' ? t('Sudah ada — dilewati', 'Exists — skipped') : r.issue}
+                      {r.state === 'new' ? t('Baru', 'New') : r.state === 'exists' ? t('Sudah ada — dilewati', 'Exists — skipped') : r.issue ? t(r.issue.id, r.issue.en) : ''}
                     </td>
                   </tr>
                 ))}
