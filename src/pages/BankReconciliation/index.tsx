@@ -8,6 +8,7 @@ import { formatIDR } from '../../utils/currency'
 import { formatDate } from '../../utils/date'
 import { useTranslation } from '../../lib/i18n'
 import { InfoTip } from '../../components/InfoTip'
+import { NoCompanyNotice } from '../../components/NoCompanyNotice'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
@@ -170,7 +171,7 @@ export function BankReconciliation() {
       </p>
 
       {!activeCompanyId ? (
-        <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>{t('Pilih perusahaan terlebih dahulu.', 'Please select a company first.')}</p>
+        <NoCompanyNotice />
       ) : cashAccounts.length === 0 ? (
         <div style={{ padding: '10px 14px', background: 'var(--pending-bg)', border: '1px solid var(--pending)', borderRadius: 8, fontSize: 12.5, color: 'var(--pending)' }}>
           ⚠ {t('Belum ada akun yang ditandai Kas & Bank — atur di Daftar Akun (Buku Besar → Daftar Akun → Edit Akun → Klasifikasi Khusus) agar rekonsiliasi bisa dipakai.', 'No account is marked as Cash & Bank yet — set it in Chart of Accounts (General Ledger → Chart of Accounts → Edit Account → Special Classification) so reconciliation can be used.')}

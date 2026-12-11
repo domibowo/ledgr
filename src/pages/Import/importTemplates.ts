@@ -8,21 +8,25 @@ const sheet = (rows: Cell[][], widths: number[]) => {
   return ws
 }
 
+/** The journal template's example rows start their description with this; the preview warns about rows that still do. */
+export const EXAMPLE_MARKER = 'Contoh:'
+export const isTemplateExample = (description: string) => description.trim().toLowerCase().startsWith(EXAMPLE_MARKER.toLowerCase())
+
 const JOURNAL_HEADER = ['Tanggal', 'No. Jurnal', 'Keterangan', 'Kode Akun', 'Nama Akun', 'Debit', 'Kredit', 'Referensi']
 
 // Two balanced example entries on accounts of the standard chart, so they import into a company that has it.
 const journalRows = (today: string): Cell[][] => [
   JOURNAL_HEADER,
-  [today, 'JE-CONTOH-1', 'Contoh: terima pembayaran jasa (hapus baris contoh sebelum import)', '1-1002', 'Bank', 5000000, '', 'INV-001'],
-  [today, 'JE-CONTOH-1', 'Contoh: terima pembayaran jasa (hapus baris contoh sebelum import)', '4-1000', 'Pendapatan Jasa', '', 5000000, 'INV-001'],
-  [today, 'JE-CONTOH-2', 'Contoh: bayar sewa kantor (hapus baris contoh sebelum import)', '5-3000', 'Beban Sewa', 2000000, '', 'KWT-001'],
-  [today, 'JE-CONTOH-2', 'Contoh: bayar sewa kantor (hapus baris contoh sebelum import)', '1-1002', 'Bank', '', 2000000, 'KWT-001'],
+  [today, 'JE-CONTOH-1', `${EXAMPLE_MARKER} terima pembayaran jasa (hapus baris contoh sebelum import)`, '1-1002', 'Bank', 5000000, '', 'INV-001'],
+  [today, 'JE-CONTOH-1', `${EXAMPLE_MARKER} terima pembayaran jasa (hapus baris contoh sebelum import)`, '4-1000', 'Pendapatan Jasa', '', 5000000, 'INV-001'],
+  [today, 'JE-CONTOH-2', `${EXAMPLE_MARKER} bayar sewa kantor (hapus baris contoh sebelum import)`, '5-3000', 'Beban Sewa', 2000000, '', 'KWT-001'],
+  [today, 'JE-CONTOH-2', `${EXAMPLE_MARKER} bayar sewa kantor (hapus baris contoh sebelum import)`, '1-1002', 'Bank', '', 2000000, 'KWT-001'],
 ]
 
 const journalHelp: Cell[][] = [
   ['Petunjuk template import jurnal'],
   [''],
-  ['Isi sheet "Jurnal". Hapus baris contoh, lalu isi baris Anda sendiri di bawah judul kolom.'],
+  ['Isi sheet "Jurnal". Hapus baris contoh, lalu isi baris Anda sendiri di bawah judul kolom. Baris yang keterangannya masih berawalan "Contoh:" ditandai Peringatan dan tidak diimpor.'],
   [''],
   ['Kolom', 'Isinya'],
   ['Tanggal', 'Tanggal transaksi, misalnya 2026-12-01 atau 01/12/2026. Sel tanggal Excel biasa juga bisa.'],

@@ -9,6 +9,7 @@ import { formatDate } from '../../utils/date'
 import { useTranslation } from '../../lib/i18n'
 import type { Account } from '../../types/account.types'
 import { InfoTip } from '../../components/InfoTip'
+import { NoCompanyNotice } from '../../components/NoCompanyNotice'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
@@ -91,7 +92,7 @@ export function FixedAssets() {
       </p>
 
       {!activeCompanyId ? (
-        <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>{t('Pilih perusahaan terlebih dahulu.', 'Please select a company first.')}</p>
+        <NoCompanyNotice />
       ) : (
         <>
           {/* Depreciation generator bar */}

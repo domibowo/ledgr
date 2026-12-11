@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { detectMapping, extractRows } from './heuristics'
 import { mapRawRowsToMappedRows } from './mapRows'
 import { parseAccountRows } from './accountImport'
-import { buildTemplateWorkbook } from './importTemplates'
+import { buildTemplateWorkbook, isTemplateExample } from './importTemplates'
 import { standardAccounts } from '../Ledger/standardAccounts'
 import type { RawRow } from './index'
 
@@ -76,5 +76,29 @@ describe('account template', () => {
     const r = parseAccountRows(aoa, new Set())
     if (!r.ok) throw new Error(r.error)
     expect(r.rows.some(x => x.type === 'ASSET' && x.normal_balance === 'CREDIT')).toBe(true)
+  })
+})
+
+describe('template example rows', () => {
+  it('recognises a description that still starts with the example marker, whatever the case or spacing', () => {
+    expect(isTemplateExample('Contoh: terima pembayaran jasa')).toBe(true)
+    expect(isTemplateExample('  contoh:bayar sewa')).toBe(true)
+    expect(isTemplateExample('CONTOH: x')).toBe(true)
+  })
+
+  it('does not flag real descriptions, including ones that merely mention the word', () => {
+    expect(isTemplateExample('Pembayaran sewa kantor')).toBe(false)
+    expect(isTemplateExample('Contohnya pembelian ATK')).toBe(false)
+    expect(isTemplateExample('Biaya contoh: kemasan')).toBe(false)
+    expect(isTemplateExample('')).toBe(false)
+  })
+
+  it('flags every example row the journal template ships with', () => {
+    const wb = buildTemplateWorkbook('journal', TODAY)
+    const ws = wb.Sheets[wb.SheetNames[0]]
+    const d = detectMapping(ws)
+    const rows = mapRawRowsToMappedRows(extractRows(ws, d.dataStartRow, d.headers) as RawRow[], d.mapping, '')
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every(r => isTemplateExample(r.description))).toBe(true)
   })
 })

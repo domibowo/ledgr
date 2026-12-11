@@ -6,6 +6,7 @@ import { isElectron } from '../../lib/useDb'
 import { formatDate } from '../../utils/date'
 import { useTranslation } from '../../lib/i18n'
 import { InfoTip } from '../../components/InfoTip'
+import { NoCompanyNotice } from '../../components/NoCompanyNotice'
 
 function StatusBadge({ isClosed }: { isClosed: number }) {
   const { t } = useTranslation()
@@ -125,7 +126,7 @@ export function Periods() {
       </p>
 
       {!activeCompanyId ? (
-        <p style={{ fontSize: 13, color: 'var(--text-hint)' }}>{t('Pilih perusahaan terlebih dahulu.', 'Please select a company first.')}</p>
+        <NoCompanyNotice />
       ) : (
         <>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>

@@ -9,6 +9,7 @@ import { exactKey } from '../../lib/partyMatch'
 import { addDays } from '../../utils/date'
 import { resolveAccount } from './accountResolve'
 import { isIsoDate } from './importDate'
+import { isTemplateExample } from './importTemplates'
 import { applyGroupRules, SIBLING_ISSUE, UNBALANCED_ISSUE } from './groupRules'
 import { isElectron } from '../../lib/useDb'
 import { useCompanyStore } from '../../store/company.store'
@@ -48,9 +49,12 @@ function lineKey(date: string, accountId: string, type: string, amount: number):
   return `${date}|${accountId.trim().toLowerCase()}|${type}|${amount.toFixed(2)}`
 }
 
+const TEMPLATE_EXAMPLE_ISSUE = 'Baris contoh dari template — hapus dari file, atau ubah keterangannya'
+
 // `accounts` is null outside the desktop app (no chart of accounts to check against).
 function validateRow(row: MappedRow, accounts: Account[] | null): string[] {
   const issues: string[] = []
+  if (isTemplateExample(row.description)) issues.push(TEMPLATE_EXAMPLE_ISSUE)
   if (!row.date)         issues.push('Tanggal kosong')
   else if (!isIsoDate(row.date)) issues.push('Format tanggal tidak dikenali')
   if (!row.account_name) issues.push('Nama akun kosong')
@@ -67,6 +71,7 @@ function validateRow(row: MappedRow, accounts: Account[] | null): string[] {
 // This map supplies the English translation for display via t(id, ...).
 const ISSUE_TRANSLATIONS: Record<string, string> = {
   'Tanggal kosong': 'Date is empty',
+  [TEMPLATE_EXAMPLE_ISSUE]: 'Example row from the template — remove it from the file, or change its description',
   [SIBLING_ISSUE]: 'Another row of this entry has a problem — the whole entry is skipped',
   [UNBALANCED_ISSUE]: 'Entry is not balanced (debit ≠ credit) — skipped',
   'Format tanggal tidak dikenali': 'Date format not recognised (use dd/mm/yyyy or yyyy-mm-dd)',

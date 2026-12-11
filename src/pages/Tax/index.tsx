@@ -7,6 +7,7 @@ import { CatalogTab } from './CatalogTab'
 import { SptUnifikasiTab } from './SptUnifikasiTab'
 import { BetaNotice } from '../../components/BetaNotice'
 import { InfoTip } from '../../components/InfoTip'
+import { NoCompanyNotice } from '../../components/NoCompanyNotice'
 
 type Tab = 'withheld' | 'received' | 'spt' | 'catalog'
 
@@ -36,7 +37,7 @@ export function Tax() {
       {!isElectron ? (
         <p style={{ color: 'var(--text-hint)', fontSize: 13 }}>{t('Fitur ini hanya tersedia di aplikasi desktop.', 'This feature is only available in the desktop app.')}</p>
       ) : !activeCompanyId ? (
-        <p style={{ color: 'var(--text-hint)', fontSize: 13 }}>{t('Pilih perusahaan terlebih dahulu.', 'Select a company first.')}</p>
+        <NoCompanyNotice />
       ) : (
         <>
           <BetaNotice scope="tax" />

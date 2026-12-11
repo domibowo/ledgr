@@ -14,7 +14,7 @@ export function NoCompanyNotice() {
         <Link to="/companies" style={{ color: 'var(--brand)', fontWeight: 600 }}>{t('Perusahaan', 'Companies')}</Link>
         {t(', atau coba dulu dengan data contoh di ', ', or try it with sample data under ')}
         <Link to="/settings" style={{ color: 'var(--brand)', fontWeight: 600 }}>{t('Pengaturan', 'Settings')}</Link>
-        {t('. Tombol di halaman ini aktif setelah itu.', '. The buttons on this page work after that.')}
+        {t('. Fitur di halaman ini aktif setelah itu.', '. This page works after that.')}
       </span>
     </div>
   )

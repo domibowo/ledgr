@@ -7,6 +7,7 @@ import { EmployeesTab } from './EmployeesTab'
 import { SptTab } from './SptTab'
 import { BetaNotice } from '../../components/BetaNotice'
 import { InfoTip } from '../../components/InfoTip'
+import { NoCompanyNotice } from '../../components/NoCompanyNotice'
 
 type Tab = 'runs' | 'employees' | 'spt'
 
@@ -37,7 +38,7 @@ export function Payroll() {
       {!isElectron ? (
         <p style={{ color: 'var(--text-hint)', fontSize: 13 }}>{t('Fitur ini hanya tersedia di aplikasi desktop.', 'This feature is only available in the desktop app.')}</p>
       ) : !activeCompanyId ? (
-        <p style={{ color: 'var(--text-hint)', fontSize: 13 }}>{t('Pilih perusahaan terlebih dahulu.', 'Select a company first.')}</p>
+        <NoCompanyNotice />
       ) : (
         <>
           <BetaNotice scope="payroll" />
