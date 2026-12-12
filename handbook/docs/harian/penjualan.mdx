@@ -1,0 +1,115 @@
+---
+title: Penjualan
+sidebar_position: 6
+---
+
+:::info[Di Excel → di Ledgr]
+File Excel "faktur" yang Anda salin tiap kali menagih, plus daftar siapa yang sudah membayar → menu **Penjualan**. Ledgr
+menomori faktur, mencetaknya sebagai PDF, dan membuat jurnalnya sendiri. Pembayaran yang Anda catat langsung melunasi
+piutang pelanggan, jadi daftar tagihan dan Buku Besar selalu sama.
+:::
+
+Bab ini untuk **faktur penjualan** dan **pembayaran dari pelanggan**. Faktur menjadi jurnal piutang, pendapatan, dan PPN
+Keluaran. Barang yang Anda jual dari [Persediaan](./persediaan.mdx) ikut mengurangi stok dan mencatat HPP.
+
+## 1. Siapkan akunnya
+
+Faktur memakai beberapa akun, dan Ledgr mencarinya dari **Klasifikasi Khusus**:
+
+- **Piutang Usaha**: tandai satu akun lewat kotak kuning di [Pelanggan & Pemasok](./piutang-utang.mdx). Tanpa ini faktur
+  tidak bisa diterbitkan.
+- **PPN Keluaran**: akun kewajiban untuk PPN yang Anda pungut. Wajib hanya bila faktur memakai PPN.
+- **Akun pendapatan**: dipilih di tiap baris faktur, misalnya *4-1100 Pendapatan Jasa Konsultasi*.
+- **Kas/Bank**: tempat uang pembayaran masuk, dipilih saat mencatat pembayaran.
+
+Pelanggan didaftarkan di **Pelanggan & Pemasok**. Isi **Termin** (jumlah hari), karena tanggal jatuh tempo faktur
+otomatis dihitung dari situ.
+
+## 2. Buat faktur (draf)
+
+Buka **Penjualan**, tekan **Faktur Baru**, lalu isi:
+
+1. **Pelanggan**, **Tanggal**, dan **Jatuh Tempo** (terisi dari termin pelanggan, tetap bisa Anda ubah).
+2. **PPN (%)**, terisi dari tarif PPN perusahaan. Isi 0 bila fakturnya tanpa PPN.
+3. **Baris faktur**: uraian, jumlah, harga, dan akun pendapatan. Hilangkan centang **PPN** pada baris yang tidak kena
+   PPN, misalnya biaya materai. Kalau barangnya ada di Persediaan, pilih barangnya di kolom **Barang**.
+4. **Catatan**, misalnya nomor rekening untuk transfer. Catatan ikut tercetak di faktur.
+
+Tekan **Simpan Draf**. Draf belum membuat jurnal apa pun dan bebas diubah atau dihapus.
+
+## 3. Terbitkan
+
+Buka drafnya, lalu tekan **Terbitkan**. Ledgr memberi nomor `FP-<tahun>-<urutan>` (misalnya `FP-2027-0001`) dan memposting
+satu jurnal. Contoh: 10 × Rp 100.000 dengan PPN 11%.
+
+| Akun | Debit | Kredit |
+| --- | --- | --- |
+| Piutang Usaha (atas nama pelanggan) | Rp 1.110.000 | |
+| Pendapatan Jasa | | Rp 1.000.000 |
+| PPN Keluaran | | Rp 110.000 |
+
+Piutangnya langsung muncul di **Aging Piutang** dan kartu pelanggan, lengkap dengan jatuh temponya.
+
+Bila fakturnya memuat barang dari Persediaan, Ledgr juga membuat jurnal stok dan HPP (**Debit** HPP, **Kredit**
+persediaan) pada tanggal faktur. Penerbitan ditolak seluruhnya bila stok tidak cukup, atau bila tanggal fakturnya lebih awal
+daripada mutasi terakhir barang itu. Tidak ada jurnal yang tertinggal setengah jalan, dan nomor faktur tidak terpakai.
+
+:::caution
+Penerbitan, pembayaran, dan pembatalannya ditolak pada periode yang sudah ditutup. Buka dulu periodenya di
+[Tutup buku](../akhir-periode/tutup-buku.mdx).
+:::
+
+## 4. Terima pembayaran
+
+Pada faktur yang sudah terbit, tekan **Terima Pembayaran**. Isi tanggal, jumlah (terisi dengan sisa tagihan), dan akun
+kas/bank penerimanya. Ledgr membuat jurnal **Debit** kas/bank, **Kredit** piutang, lalu melunasi faktur sebesar itu.
+Pembayaran **sebagian** boleh. Statusnya menjadi **Sebagian dibayar** dan sisa tagihan menyusut. Pembayaran yang melebihi
+sisa tagihan ditolak.
+
+### Potongan
+
+Pelanggan sering membayar kurang dari total faktur karena memotong sesuatu. Tekan **+ Ada potongan** dan isi jumlah serta
+akunnya. Contoh: faktur Rp 1.110.000 dengan PPh 23 sebesar Rp 22.200 yang dipotong pelanggan.
+
+| Akun | Debit | Kredit |
+| --- | --- | --- |
+| Bank | Rp 1.087.800 | |
+| PPh dibayar di muka | Rp 22.200 | |
+| Piutang Usaha | | Rp 1.110.000 |
+
+Seluruh Rp 1.110.000 melunasi faktur. Potongan juga cocok untuk biaya transfer atau diskon pelunasan, dengan akun beban
+sebagai lawannya.
+
+## 5. Status faktur
+
+| Status | Artinya |
+| --- | --- |
+| **Draf** | Belum diterbitkan. Belum ada jurnal dan belum bernomor. |
+| **Terbit** | Sudah bernomor dan berjurnal, belum ada pembayaran. |
+| **Sebagian dibayar** | Sudah dibayar sebagian. |
+| **Lunas** | Sisa tagihan nol. |
+
+Faktur terbit yang belum lunas dan sudah lewat jatuh tempo diberi tanda **Jatuh tempo** di daftar. Alokasi yang Anda buat
+sendiri di Pelanggan & Pemasok ikut dihitung sebagai pembayaran.
+
+## 6. Membatalkan
+
+- **Batalkan pembayaran**: tombol **Batalkan** di baris pembayaran. Jurnalnya dihapus dan faktur kembali berhutang.
+- **Batalkan penerbitan**: faktur kembali menjadi draf **dengan nomor yang sama**, jurnalnya dihapus, dan stok kembali. Ini
+  ditolak bila faktur sudah dibayar atau dialokasikan (batalkan dulu pembayarannya), atau bila barangnya sudah punya mutasi
+  yang lebih baru.
+- **Hapus**: hanya untuk draf.
+
+## 7. Cetak atau simpan PDF
+
+Tekan **Cetak / PDF** pada faktur yang sudah terbit. Faktur memuat identitas perusahaan, pelanggan, baris, PPN, total,
+catatan, dan sisa tagihan. Di edisi web, tombol ini membuka tampilan cetak browser, dan Anda bisa memilih **Simpan sebagai
+PDF**.
+
+## Yang belum ada
+
+- **Faktur Pajak (e-Faktur)** tidak dibuat oleh Ledgr. Terbitkan di Coretax, lalu cocokkan nomornya secara manual.
+- Penawaran, pesanan penjualan, dan surat jalan.
+- Nota kredit dan retur penjualan. Koreksi dengan membatalkan faktur, atau dengan jurnal manual.
+- Mata uang asing (semua faktur dalam rupiah) dan faktur berulang.
+- Mengirim faktur lewat email dari Ledgr, dan bukti potong PPh yang dipotong pelanggan (PPh hanya dicatat sebagai potongan).

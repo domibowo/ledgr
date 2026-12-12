@@ -126,6 +126,15 @@ interface Window {
     inventoryHistory:     (itemId: string)                                       => Promise<unknown[]>
     cancelInventoryMove:  (movementId: string)                                   => Promise<{ ok: boolean }>
     inventoryReport:      (companyId: string, asOf: string)                      => Promise<unknown>
+    listSalesInvoices:    (companyId: string)                                    => Promise<unknown[]>
+    getSalesInvoice:      (id: string)                                           => Promise<unknown>
+    saveSalesInvoice:     (input: unknown)                                       => Promise<{ ok: boolean; id: string }>
+    deleteSalesInvoice:   (id: string)                                           => Promise<{ ok: boolean }>
+    issueSalesInvoice:    (id: string)                                           => Promise<{ ok: boolean; number: string; entry_id: string; total: number }>
+    cancelSalesIssue:     (id: string)                                           => Promise<{ ok: boolean }>
+    paySalesInvoice:      (id: string, input: unknown)                           => Promise<{ ok: boolean; payment_id: string; entry_id: string; outstanding: number }>
+    cancelSalesPayment:   (paymentId: string)                                    => Promise<{ ok: boolean }>
+    printSalesInvoice:    (id: string)                                           => Promise<{ ok: boolean; path?: string; canceled?: boolean }>
     // Budgets
     listBudgetGrid:    (companyId: string, year: number)                         => Promise<unknown[]>
     saveBudgetGrid:    (companyId: string, year: number, rows: unknown[])        => Promise<{ ok: boolean }>

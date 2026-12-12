@@ -526,6 +526,415 @@ describe('handlers on the web adapter', () => {
     expect(await call('inventory:history', item.id)).toEqual([])
   })
 
+  // ---- sales (penjualan) -------------------------------------------------------------------
+  const newCustomer = async (company: string, over: Record<string, unknown> = {}) =>
+    (await call('parties:upsert', { company_id: company, type: 'CUSTOMER', name: `Pelanggan ${Math.random().toString(36).slice(2, 7)}`, payment_terms_days: 14, ...over })).party as { id: string }
+  const salesAccounts = async (company: string) => {
+    const accounts = await call<Acc[]>('accounts:list', company)
+    const ok = (a: Acc) => a.is_header === 0
+    return {
+      accounts,
+      revenue: accounts.filter(a => a.type === 'INCOME' && ok(a)),
+      ar: accounts.find(a => a.sub_type === 'AR_CONTROL' && ok(a))!,
+      ppn: accounts.find(a => a.sub_type === 'PPN_KELUARAN' && ok(a))!,
+      bank: accounts.find(a => a.sub_type === 'CASH_BANK' && ok(a))!,
+    }
+  }
+  const draft = async (company: string, over: Record<string, unknown> = {}, lines?: Record<string, unknown>[]) => {
+    const a = await salesAccounts(company)
+    const customer = (over.customer_id as string | undefined) ?? (await newCustomer(company)).id
+    const res = await call('sales:save', {
+      company_id: company, customer_id: customer, date: '2027-07-01', tax_rate: 0.11,
+      lines: lines ?? [{ description: 'Jasa konsultasi', quantity: 10, unit_price: 100_000, revenue_account_id: a.revenue[0].id }],
+      ...over,
+    })
+    return { id: res.id as string, customer, a }
+  }
+
+  it('sales drafts: create, read back with totals, edit, and delete', async () => {
+    const a = await salesAccounts(C)
+    const customer = await newCustomer(C)
+    const saved = await call('sales:save', { company_id: C, customer_id: customer.id, date: '2027-07-01', tax_rate: 0.11, notes: 'Termin 14 hari', lines: [{ description: 'Jasa konsultasi', quantity: 10, unit_price: 100_000, revenue_account_id: a.revenue[0].id }] })
+    expect(saved.ok).toBe(true)
+    const inv = await call('sales:get', saved.id)
+    expect(inv).toMatchObject({ status: 'DRAFT', number: null, due_date: '2027-07-15', subtotal: 1_000_000, tax_amount: 110_000, total: 1_110_000, settled: 0, notes: 'Termin 14 hari', displayStatus: 'DRAFT', overdue: false })
+    expect(inv.lines).toHaveLength(1)
+    expect(inv.lines[0]).toMatchObject({ description: 'Jasa konsultasi', quantity: 10, unit_price: 100_000, taxable: true, subtotal: 1_000_000 })
+    expect((await call<any[]>('sales:list', C)).find(i => i.id === saved.id)).toMatchObject({ displayStatus: 'DRAFT', total: 1_110_000, customer_name: expect.any(String) })
+
+    await call('sales:save', { id: saved.id, company_id: C, customer_id: customer.id, date: '2027-07-01', tax_rate: 0.11, lines: [
+      { description: 'Jasa A', quantity: 1, unit_price: 500_000, revenue_account_id: a.revenue[0].id },
+      { description: 'Biaya materai', quantity: 1, unit_price: 10_000, revenue_account_id: a.revenue[0].id, taxable: false },
+    ] })
+    const edited = await call('sales:get', saved.id)
+    expect(edited.lines).toHaveLength(2)
+    expect(edited).toMatchObject({ subtotal: 510_000, tax_amount: 55_000, total: 565_000 })
+
+    const noRate = await call('sales:save', { company_id: C, customer_id: customer.id, date: '2027-07-01', lines: [{ description: 'X', quantity: 1, unit_price: 1, revenue_account_id: a.revenue[0].id }] })
+    expect((await call('sales:get', noRate.id)).tax_rate).toBe(0.11)
+
+    await call('sales:delete', saved.id)
+    expect(await call('sales:get', saved.id)).toBeNull()
+  })
+
+  it('sales drafts refuse bad input and write nothing', async () => {
+    const a = await salesAccounts(C)
+    const customer = await newCustomer(C)
+    const vendor = await newCustomer(C, { type: 'VENDOR' })
+    const before = (await call<any[]>('sales:list', C)).length
+    const line = { description: 'Jasa', quantity: 1, unit_price: 1000, revenue_account_id: a.revenue[0].id }
+    const base = { company_id: C, customer_id: customer.id, date: '2027-07-01', lines: [line] }
+    const bad = (patch: Record<string, unknown>, re: RegExp) => expect(call('sales:save', { ...base, ...patch })).rejects.toThrow(re)
+
+    await bad({ lines: [] }, /baris/i)
+    await bad({ lines: [{ ...line, description: '  ' }] }, /uraian/i)
+    await bad({ lines: [{ ...line, quantity: 0 }] }, /jumlah/i)
+    await bad({ lines: [{ ...line, unit_price: -1 }] }, /harga/i)
+    await bad({ customer_id: vendor.id }, /pelanggan/i)
+    await bad({ customer_id: 'tidak-ada' }, /pelanggan/i)
+    await bad({ lines: [{ ...line, revenue_account_id: a.ar.id }] }, /pendapatan/i)
+    await bad({ lines: [{ ...line, revenue_account_id: 'tidak-ada' }] }, /pendapatan/i)
+    await bad({ date: 'bukan-tanggal' }, /tanggal/i)
+    await bad({ due_date: '2027-06-30' }, /jatuh tempo/i)
+    await bad({ lines: [{ ...line, item_id: 'tidak-ada' }] }, /barang/i)
+    await bad({ tax_rate: 2 }, /tarif/i)
+
+    // a customer and revenue account from another company
+    const other = 'company-sales-b'
+    await call('companies:upsert', { id: other, name: 'PT Lain Jual', legal_name: null, npwp: null, address: null, phone: null, email: null, currency: 'IDR', fiscal_year_start: 1, tax_rate: 0.11, is_active: 1 })
+    await call('accounts:upsert', { id: 'sales-b-rev', company_id: other, code: '4-9001', name: 'Pendapatan Lain', type: 'INCOME', is_header: 0, normal_balance: 'CREDIT', is_active: 1 })
+    const foreignCustomer = await newCustomer(other)
+    await bad({ customer_id: foreignCustomer.id }, /pelanggan/i)
+    await bad({ lines: [{ ...line, revenue_account_id: 'sales-b-rev' }] }, /pendapatan/i)
+    await call('companies:delete', other) // later tests expect only the demo company
+
+    expect((await call<any[]>('sales:list', C)).length).toBe(before)
+  })
+
+  const issued = async (company: string, over: Record<string, unknown> = {}, lines?: Record<string, unknown>[]) => {
+    const d = await draft(company, over, lines)
+    const res = await call('sales:issue', d.id)
+    return { ...d, ...res, invoice: await call('sales:get', d.id) }
+  }
+  const nextSeq = async (company: string, year: number) => {
+    const nums = (await call<any[]>('sales:list', company)).map(i => i.number as string | null).filter((n): n is string => !!n && n.startsWith(`FP-${year}-`))
+    return `FP-${year}-${String(Math.max(0, ...nums.map(n => Number(n.split('-')[2]))) + 1).padStart(4, '0')}`
+  }
+  const stockItem = async (company: string, qty = 10, cost = 1000, date = '2027-06-01') => {
+    const it = await newItem(company)
+    await call('inventory:move', { item_id: it.id, kind: 'IN', date, quantity: qty, unit_cost: cost, counter_account_id: it.a.bank.id })
+    return it
+  }
+  const itemRow = async (id: string) => (await call<any[]>('inventory:items', C)).find(i => i.id === id)
+  const counts = async (itemId?: string) => ({
+    journals: (await call<any[]>('journal:list', C)).length,
+    history: itemId ? (await call<any[]>('inventory:history', itemId)).length : 0,
+  })
+
+  it('sales: issuing posts the receivable, revenue and PPN, numbers the invoice, and shows in the receivable ledger', async () => {
+    const expected = await nextSeq(C, 2027)
+    const { id, a, customer, number, entry_id } = await issued(C)
+    expect(number).toBe(expected)
+    expect(number).toMatch(/^FP-2027-\d{4}$/)
+    const j = await jbal(entry_id)
+    expect(j.e).toMatchObject({ is_posted: 1, entry_type: 'ADJUSTMENT', entry_number: number, reference: number })
+    expect(j.debit).toBe(1_110_000)
+    expect(j.credit).toBe(1_110_000)
+    const arLine = j.e.lines.find((l: any) => l.account_id === a.ar.id && l.type === 'DEBIT')
+    expect(arLine).toMatchObject({ amount: 1_110_000, party_id: customer, due_date: '2027-07-15' })
+    expect(lineSum(j.e, a.revenue[0].id, 'CREDIT')).toBe(1_000_000)
+    expect(lineSum(j.e, a.ppn.id, 'CREDIT')).toBe(110_000)
+
+    const inv = await call('sales:get', id)
+    expect(inv).toMatchObject({ status: 'ISSUED', displayStatus: 'ISSUED', total: 1_110_000, outstanding: 1_110_000, settled: 0, number })
+    const aging = await call('subledger:aging', C, 'AR', '2027-07-31')
+    expect(aging.rows.find((r: any) => r.entryNumber === number)).toMatchObject({ open: 1_110_000, partyId: customer })
+
+    const second = await issued(C)
+    expect(second.number).toBe(await nextSeq(C, 2027).then(n => `FP-2027-${String(Number(n.split('-')[2]) - 1).padStart(4, '0')}`))
+    expect(Number(second.number.split('-')[2])).toBe(Number(number.split('-')[2]) + 1)
+  })
+
+  it('sales: odd amounts still balance, and a rate of 0 needs no PPN account', async () => {
+    const a = await salesAccounts(C)
+    const odd = await issued(C, {}, [{ description: 'Barang ganjil', quantity: 3, unit_price: 33_333.33, revenue_account_id: a.revenue[0].id }])
+    const j = await jbal(odd.entry_id)
+    expect(j.debit).toBe(j.credit)
+    expect(lineSum(j.e, a.ppn.id, 'CREDIT')).toBe(11_000)
+
+    const ppnAcc = a.accounts.find(x => x.id === a.ppn.id) as any
+    await call('accounts:upsert', { ...ppnAcc, sub_type: null })
+    try {
+      const taxed = await draft(C)
+      await expect(call('sales:issue', taxed.id)).rejects.toThrow(/ppn keluaran/i)
+      const free = await issued(C, { tax_rate: 0 })
+      expect(free.invoice).toMatchObject({ total: 1_000_000, tax_amount: 0 })
+      const fj = await jbal(free.entry_id)
+      expect(fj.e.lines).toHaveLength(2)
+      expect(fj.debit).toBe(1_000_000)
+    } finally {
+      await call('accounts:upsert', ppnAcc)
+    }
+  })
+
+  it('sales: an invoice with stock items books the stock and HPP, and cancelling brings it back', async () => {
+    const it = await stockItem(C)
+    const { id, a, number, entry_id } = await issued(C, {}, [
+      { description: 'Jasa pasang', quantity: 1, unit_price: 100_000, revenue_account_id: (await salesAccounts(C)).revenue[0].id },
+      { description: 'Kertas A4', item_id: it.id, quantity: 4, unit_price: 5000, revenue_account_id: (await salesAccounts(C)).revenue[0].id },
+    ])
+    expect(await itemRow(it.id)).toMatchObject({ quantity: 6, value: 6000 })
+    const hist = await call<any[]>('inventory:history', it.id)
+    expect(hist).toHaveLength(2)
+    expect(hist[1]).toMatchObject({ kind: 'OUT', quantity: 4, total_cost: 4000, reference: number })
+    const stockJournal = await jbal(hist[1].journal_entry_id)
+    expect(lineSum(stockJournal.e, (await itemRow(it.id)).cogs_account_id, 'DEBIT')).toBe(4000)
+    expect(lineSum(stockJournal.e, (await itemRow(it.id)).inventory_account_id, 'CREDIT')).toBe(4000)
+
+    await call('sales:cancel-issue', id)
+    expect(await call('journal:get', entry_id)).toBeNull()
+    expect(await call('journal:get', hist[1].journal_entry_id)).toBeNull()
+    expect(await itemRow(it.id)).toMatchObject({ quantity: 10, value: 10_000 })
+    expect(await call<any[]>('inventory:history', it.id)).toHaveLength(1)
+    expect(await call('sales:get', id)).toMatchObject({ status: 'DRAFT', number, displayStatus: 'DRAFT' }) // keeps its number
+    expect((await call('sales:issue', id)).number).toBe(number) // and issuing again gives the same one
+    void a
+  })
+
+  it('sales: issuing is all-or-nothing', async () => {
+    const a = await salesAccounts(C)
+    const it = await stockItem(C, 10, 1000, '2027-07-20')
+    const rev = a.revenue[0].id
+    const itemLine = (qty: number) => ({ description: 'Kertas', item_id: it.id, quantity: qty, unit_price: 5000, revenue_account_id: rev })
+
+    const attempt = async (over: Record<string, unknown>, lines: Record<string, unknown>[] | undefined, re: RegExp, setup?: () => Promise<() => Promise<void>>) => {
+      const d = await draft(C, over, lines)
+      const before = await counts(it.id)
+      const undo = setup ? await setup() : null
+      try {
+        await expect(call('sales:issue', d.id)).rejects.toThrow(re)
+      } finally {
+        if (undo) await undo()
+      }
+      expect(await counts(it.id)).toEqual(before)
+      expect(await call('sales:get', d.id)).toMatchObject({ status: 'DRAFT', number: null })
+    }
+
+    await attempt({ date: '2027-07-25' }, [itemLine(11)], /stok tidak cukup/i) // more than on hand
+    await attempt({ date: '2027-07-25' }, [{ description: 'Jasa', quantity: 1, unit_price: 0, revenue_account_id: rev }], /total/i)
+    await attempt({ date: '2027-07-05' }, [itemLine(1)], /sebelum mutasi terakhir/i) // before the item's latest movement
+    const arAcc = a.accounts.find(x => x.id === a.ar.id) as any
+    await attempt({ date: '2027-07-25' }, undefined, /piutang usaha/i, async () => {
+      await call('accounts:upsert', { ...arAcc, sub_type: null })
+      return async () => { await call('accounts:upsert', arAcc) }
+    })
+    await attempt({ date: '2027-08-10' }, undefined, /sudah ditutup/i, async () => {
+      const p = await call('periods:create', { company_id: C, name: 'Agu 2027 uji', start_date: '2027-08-01', end_date: '2027-08-31' })
+      await call('periods:close', p.id)
+      return async () => { await call('periods:reopen', p.id); await call('periods:delete', p.id) }
+    })
+
+    // no number was consumed by any of the failures
+    const expected = await nextSeq(C, 2027)
+    expect((await issued(C, { date: '2027-07-25' })).number).toBe(expected)
+  })
+
+  it('sales: cancelling an issue is refused when it would break something', async () => {
+    const a = await salesAccounts(C)
+    const it = await stockItem(C, 10, 1000, '2027-07-01')
+    const rev = a.revenue[0].id
+    const inv = await issued(C, { date: '2027-07-02' }, [{ description: 'Kertas', item_id: it.id, quantity: 2, unit_price: 5000, revenue_account_id: rev }])
+    const unchanged = async () => {
+      expect(await call('sales:get', inv.id)).toMatchObject({ status: 'ISSUED', number: inv.number })
+      expect(await call('journal:get', inv.entry_id)).not.toBeNull()
+      expect(await itemRow(it.id)).toMatchObject({ quantity: 8 })
+    }
+
+    // a later movement of one of its items
+    await call('inventory:move', { item_id: it.id, kind: 'IN', date: '2027-07-20', quantity: 1, unit_cost: 1000, counter_account_id: a.bank.id })
+    await expect(call('sales:cancel-issue', inv.id)).rejects.toThrow(/mutasi/i)
+    const hist = await call<any[]>('inventory:history', it.id)
+    await call('inventory:cancel-last', hist[hist.length - 1].id)
+
+    // a hand-made allocation against its receivable line
+    const j = await call('journal:get', inv.entry_id)
+    const arLine = j.lines.find((l: any) => l.account_id === a.ar.id)
+    const receipt = { id: 'je-sales-manual-receipt', company_id: C, period_id: null, entry_number: 'JE-SALES-RCPT', date: '2027-07-10', description: 'Terima manual', reference: null, entry_type: 'MANUAL', is_posted: 1 }
+    const rl = (lid: string, account_id: string, type: string, party: string | null) => ({ id: lid, entry_id: receipt.id, account_id, type, amount: 5000, description: null, sort_order: 1, party_id: party, due_date: null, wh: null })
+    await call('journal:upsert', receipt, [rl('rl-1', a.bank.id, 'DEBIT', null), rl('rl-2', a.ar.id, 'CREDIT', inv.customer)])
+    await call('subledger:allocate', [{ originLineId: arLine.id, settlingLineId: 'rl-2', amount: 5000 }])
+    await expect(call('sales:cancel-issue', inv.id)).rejects.toThrow(/dibayar|dialokasikan/i)
+    await unchanged()
+  })
+
+  it('sales: cancelling an issue in a closed period is refused', async () => {
+    const inv = await issued(C, { date: '2027-09-02' })
+    const p = await call('periods:create', { company_id: C, name: 'Sep 2027 uji', start_date: '2027-09-01', end_date: '2027-09-30' })
+    await call('periods:close', p.id)
+    try {
+      await expect(call('sales:cancel-issue', inv.id)).rejects.toThrow(/sudah ditutup/i)
+      expect(await call('sales:get', inv.id)).toMatchObject({ status: 'ISSUED', number: inv.number })
+      expect(await call('journal:get', inv.entry_id)).not.toBeNull()
+    } finally {
+      await call('periods:reopen', p.id); await call('periods:delete', p.id)
+    }
+    await call('sales:cancel-issue', inv.id) // fine once the period is open again
+  })
+
+  it('sales: only drafts can be edited or deleted, and only issued invoices cancel', async () => {
+    const inv = await issued(C)
+    await expect(call('sales:issue', inv.id)).rejects.toThrow(/sudah terbit/i)
+    await expect(call('sales:save', { id: inv.id, company_id: C, customer_id: inv.customer, date: '2027-07-01', lines: [{ description: 'x', quantity: 1, unit_price: 1, revenue_account_id: inv.a.revenue[0].id }] })).rejects.toThrow(/tidak bisa diubah/i)
+    await expect(call('sales:delete', inv.id)).rejects.toThrow(/sudah terbit/i)
+    const d = await draft(C)
+    await expect(call('sales:cancel-issue', d.id)).rejects.toThrow(/belum terbit/i)
+  })
+
+  const settledOn = (lineId: string) =>
+    (getDb().prepare('SELECT COALESCE(SUM(amount), 0) AS v FROM settlements WHERE origin_line_id = ?').get(lineId) as { v: number }).v
+  const settlementCount = () => (getDb().prepare('SELECT COUNT(*) AS n FROM settlements').get() as { n: number }).n
+  const pay = (id: string, over: Record<string, unknown>) => call('sales:pay', id, over)
+
+  it('sales: partial payments settle the invoice exactly and show in the receivable ledger', async () => {
+    const inv = await issued(C)
+    const { a, customer, number } = inv
+    const first = await pay(inv.id, { date: '2027-07-10', amount: 500_000, account_id: a.bank.id, reference: 'TF-001' })
+    expect(first).toMatchObject({ ok: true, outstanding: 610_000 })
+    let got = await call('sales:get', inv.id)
+    expect(got).toMatchObject({ displayStatus: 'PARTIAL', settled: 500_000, outstanding: 610_000 })
+    expect(got.payments).toHaveLength(1)
+    const pj = await jbal(first.entry_id)
+    expect(pj.e).toMatchObject({ is_posted: 1, entry_type: 'ADJUSTMENT', reference: number })
+    expect(pj.e.entry_number).toMatch(/^TRM-20270710-/)
+    expect(pj.debit).toBe(500_000)
+    expect(pj.credit).toBe(500_000)
+    expect(lineSum(pj.e, a.bank.id, 'DEBIT')).toBe(500_000)
+    const credit = pj.e.lines.find((l: any) => l.account_id === a.ar.id)
+    expect(credit).toMatchObject({ type: 'CREDIT', amount: 500_000, party_id: customer })
+
+    const second = await pay(inv.id, { date: '2027-07-12', amount: 610_000, account_id: a.bank.id })
+    expect(second.outstanding).toBe(0)
+    got = await call('sales:get', inv.id)
+    expect(got).toMatchObject({ displayStatus: 'PAID', outstanding: 0, settled: 1_110_000 })
+    expect(settledOn(inv.invoice.ar_line_id ?? (await call('journal:get', inv.entry_id)).lines.find((l: any) => l.account_id === a.ar.id).id)).toBe(1_110_000)
+    const aging = await call('subledger:aging', C, 'AR', '2027-07-31')
+    expect(aging.rows.filter((r: any) => r.partyId === customer && r.open !== 0)).toHaveLength(0)
+  })
+
+  it('sales: a deduction settles part of the invoice', async () => {
+    const inv = await issued(C)
+    const { a } = inv
+    const asset = a.accounts.find((x: any) => x.type === 'ASSET' && x.is_header === 0 && x.id !== a.bank.id && x.id !== a.ar.id)!
+    const res = await pay(inv.id, { date: '2027-07-10', amount: 1_087_800, account_id: a.bank.id, deduction_amount: 22_200, deduction_account_id: asset.id })
+    expect(res.outstanding).toBe(0)
+    expect(await call('sales:get', inv.id)).toMatchObject({ displayStatus: 'PAID', settled: 1_110_000 })
+    const j = await jbal(res.entry_id)
+    expect(j.debit).toBe(1_110_000)
+    expect(j.credit).toBe(1_110_000)
+    expect(lineSum(j.e, a.bank.id, 'DEBIT')).toBe(1_087_800)
+    expect(lineSum(j.e, asset.id, 'DEBIT')).toBe(22_200)
+    expect(lineSum(j.e, a.ar.id, 'CREDIT')).toBe(1_110_000)
+  })
+
+  it('sales: refuses a wrong payment and writes nothing', async () => {
+    const inv = await issued(C)
+    const { a } = inv
+    const asset = a.accounts.find((x: any) => x.type === 'ASSET' && x.is_header === 0 && x.id !== a.bank.id && x.id !== a.ar.id)!
+    const header = { id: 'sales-pay-header' }
+    await call('accounts:upsert', { id: header.id, company_id: C, code: '1-9990', name: 'Header uji penjualan', type: 'ASSET', is_header: 1, normal_balance: 'DEBIT', is_active: 1 })
+    const other = 'company-sales-pay'
+    await call('companies:upsert', { id: other, name: 'PT Lain Bayar', legal_name: null, npwp: null, address: null, phone: null, email: null, currency: 'IDR', fiscal_year_start: 1, tax_rate: 11, is_active: 1 })
+    await call('accounts:upsert', { id: 'sales-pay-bank', company_id: other, code: '1-9001', name: 'Kas Lain', type: 'ASSET', is_header: 0, normal_balance: 'DEBIT', is_active: 1 })
+    const ok = { date: '2027-07-10', amount: 1000, account_id: a.bank.id }
+    const jBefore = (await call<any[]>('journal:list', C)).length
+    const sBefore = settlementCount()
+    const bad = (patch: Record<string, unknown>, re: RegExp, id = inv.id) => expect(pay(id, { ...ok, ...patch })).rejects.toThrow(re)
+
+    await bad({ amount: 1_110_000.01 }, /melebihi/i)
+    await bad({ amount: 0 }, /jumlah/i)
+    await bad({ amount: -5 }, /jumlah/i)
+    await bad({ date: '2027-06-30' }, /tanggal/i)
+    await bad({ date: 'besok' }, /tanggal/i)
+    await bad({ account_id: 'sales-pay-bank' }, /akun/i)
+    await bad({ account_id: a.ar.id }, /akun/i)
+    await bad({ account_id: header.id }, /akun/i)
+    await bad({ deduction_amount: 100 }, /akun potongan/i)
+    await bad({ deduction_amount: 100, deduction_account_id: a.ar.id }, /akun potongan/i)
+    await bad({ amount: 1_110_000, deduction_amount: 1, deduction_account_id: asset.id }, /melebihi/i)
+    const d = await draft(C)
+    await bad({}, /belum terbit/i, d.id)
+    const p = await call('periods:create', { company_id: C, name: 'Okt 2027 uji', start_date: '2027-10-01', end_date: '2027-10-31' })
+    await call('periods:close', p.id)
+    try { await bad({ date: '2027-10-15' }, /sudah ditutup/i) } finally { await call('periods:reopen', p.id); await call('periods:delete', p.id) }
+    await pay(inv.id, { ...ok, amount: 1_110_000 })
+    await bad({ amount: 1 }, /melebihi/i) // already fully paid
+
+    await call('companies:delete', other)
+    await call('accounts:delete', header.id)
+    expect((await call<any[]>('journal:list', C)).length).toBe(jBefore + 1) // only the one valid payment
+    expect(settlementCount()).toBe(sBefore + 1)
+  })
+
+  it('sales: cancelling a payment reopens the invoice; an invoice with a payment cannot have its issue cancelled', async () => {
+    const inv = await issued(C)
+    const { a } = inv
+    const res = await pay(inv.id, { date: '2027-07-10', amount: 400_000, account_id: a.bank.id })
+    await expect(call('sales:cancel-issue', inv.id)).rejects.toThrow(/dibayar|dialokasikan/i)
+    const payment = (await call('sales:get', inv.id)).payments[0]
+
+    const p = await call('periods:create', { company_id: C, name: 'Jul 2027 bayar', start_date: '2027-07-01', end_date: '2027-07-31' })
+    await call('periods:close', p.id)
+    try { await expect(call('sales:cancel-payment', payment.id)).rejects.toThrow(/sudah ditutup/i) } finally { await call('periods:reopen', p.id); await call('periods:delete', p.id) }
+    expect(await call('journal:get', res.entry_id)).not.toBeNull()
+
+    await call('sales:cancel-payment', payment.id)
+    expect(await call('journal:get', res.entry_id)).toBeNull()
+    expect(await call('sales:get', inv.id)).toMatchObject({ displayStatus: 'ISSUED', outstanding: 1_110_000, settled: 0, payments: [] })
+    await call('sales:cancel-issue', inv.id) // now allowed
+    expect(await call('sales:get', inv.id)).toMatchObject({ status: 'DRAFT' })
+  })
+
+  it('sales: overdue is flagged for unpaid invoices past their due date', async () => {
+    const old = await issued(C, { date: '2020-01-01', due_date: '2020-01-31' }).catch(() => null)
+    // 2020 may sit in a closed period of the demo company: fall back to an issue date far in the past that is open
+    const inv = old ?? await issued(C, { date: '2027-01-05', due_date: '2027-01-20' })
+    expect((await call<any[]>('sales:list', C)).find(i => i.id === inv.id)).toMatchObject({ overdue: true, displayStatus: 'ISSUED' })
+    await pay(inv.id, { date: '2027-02-01', amount: 1_110_000, account_id: inv.a.bank.id })
+    expect((await call<any[]>('sales:list', C)).find(i => i.id === inv.id)).toMatchObject({ overdue: false, displayStatus: 'PAID' })
+    const d = await draft(C, { date: '2027-01-05', due_date: '2027-01-20' })
+    expect((await call<any[]>('sales:list', C)).find(i => i.id === d.id)).toMatchObject({ overdue: false })
+  })
+
+  it('sales: an issued invoice can be saved as PDF, a draft cannot', async () => {
+    const d = await draft(C)
+    await expect(call('sales:print', d.id)).rejects.toThrow(/belum terbit/i)
+    const inv = await issued(C)
+    downloads.length = 0; printed.length = 0
+    const res = await call('sales:print', inv.id)
+    expect(res.ok).toBe(true)
+    expect(printed).toHaveLength(1)
+    expect(printed[0]).toContain(inv.number)
+    expect(printed[0]).toContain('1.110.000')
+  })
+
+  it('sales: a company with issued and paid invoices can be deleted', async () => {
+    const other = 'company-sales-del'
+    await call('companies:upsert', { id: other, name: 'PT Hapus Jual', legal_name: null, npwp: null, address: null, phone: null, email: null, currency: 'IDR', fiscal_year_start: 1, tax_rate: 11, is_active: 1 })
+    const acc = (id: string, code: string, name: string, type: string, nb: string, sub_type: string | null = null) =>
+      call('accounts:upsert', { id, company_id: other, code, name, type, sub_type, is_header: 0, normal_balance: nb, is_active: 1 })
+    await acc('sd-bank', '1-1000', 'Bank', 'ASSET', 'DEBIT', 'CASH_BANK')
+    await acc('sd-ar', '1-1100', 'Piutang Usaha', 'ASSET', 'DEBIT', 'AR_CONTROL')
+    await acc('sd-ppn', '2-1200', 'PPN Keluaran', 'LIABILITY', 'CREDIT', 'PPN_KELUARAN')
+    await acc('sd-rev', '4-1000', 'Pendapatan', 'INCOME', 'CREDIT')
+    const customer = await newCustomer(other)
+    const saved = await call('sales:save', { company_id: other, customer_id: customer.id, date: '2027-07-01', tax_rate: 0.11, lines: [{ description: 'Jasa', quantity: 1, unit_price: 100_000, revenue_account_id: 'sd-rev' }] })
+    await call('sales:issue', saved.id)
+    await call('sales:pay', saved.id, { date: '2027-07-05', amount: 50_000, account_id: 'sd-bank' })
+    await call('companies:delete', other)
+    expect(await call('sales:get', saved.id)).toBeNull()
+    expect(await call<any[]>('companies:list')).toHaveLength(1)
+  })
+
   it('exports Excel as a download (a real xlsx archive)', async () => {
     downloads.length = 0
     const res = await call('reports:export', C, 'PROFIT_LOSS', 'November 2026', 11, 2026, 'xlsx')

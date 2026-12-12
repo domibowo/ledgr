@@ -101,6 +101,15 @@ export const GUIDE = {
       'Each item has an inventory account and a cost-of-goods-sold account. When you record stock in, out or an adjustment, Ledgr works out the cost at weighted average and posts the journal straight away. A sale only books stock and cost of goods sold; you still record the revenue as a normal journal.\n\nThe Stock Report tab shows stock and value per item at a date and compares it with the inventory accounts in the ledger. A difference means a manual journal touched one of those accounts.',
     ],
   },
+  'page.sales': {
+    section: 'records', route: '/sales', handbook: '/harian/penjualan',
+    title: ['Penjualan', 'Sales'],
+    short: ['Buat faktur penjualan, terbitkan menjadi jurnal piutang, lalu catat pembayaran dari pelanggan. Stok dan HPP ikut tercatat bila memakai barang.', 'Create sales invoices, issue them as receivable journals, then record customer payments. Stock and cost of goods sold follow when items are used.'],
+    long: [
+      'Faktur dimulai sebagai draf yang bebas diubah. Saat diterbitkan, faktur mendapat nomor dan Ledgr memposting jurnalnya: piutang pelanggan, pendapatan, dan PPN Keluaran. Pembayaran sebagian atau penuh dicatat dari faktur itu sendiri dan otomatis melunasi piutangnya.',
+      'An invoice starts as a draft you can change freely. When issued it gets a number and Ledgr posts its journal: the customer receivable, revenue and output VAT. Part or full payments are recorded from the invoice itself and settle the receivable automatically.',
+    ],
+  },
   'page.budget': {
     section: 'reports', route: '/budget', handbook: '/akhir-periode/anggaran',
     title: ['Anggaran', 'Budget'],

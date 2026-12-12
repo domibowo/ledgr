@@ -11,6 +11,7 @@ import { Payroll } from './pages/Payroll'
 import { Periods } from './pages/Periods'
 import { FixedAssets } from './pages/FixedAssets'
 import { Inventory } from './pages/Inventory'
+import { Sales } from './pages/Sales'
 import { Budget } from './pages/Budget'
 import { BankReconciliation } from './pages/BankReconciliation'
 import { Reports } from './pages/Reports'
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="periods" element={<Periods />} />
           <Route path="fixed-assets" element={<FixedAssets />} />
           <Route path="inventory" element={<Inventory />} />
+          <Route path="sales" element={<Sales />} />
           <Route path="budget" element={<Budget />} />
           <Route path="bank-reconciliation" element={<BankReconciliation />} />
           <Route path="reports" element={<Reports />} />

@@ -138,6 +138,15 @@ export function createDbBridge(ipcRenderer: IpcLike) {
     inventoryHistory:    (itemId: string)                        => ipcRenderer.invoke('inventory:history', itemId),
     cancelInventoryMove: (movementId: string)                    => ipcRenderer.invoke('inventory:cancel-last', movementId),
     inventoryReport:     (companyId: string, asOf: string)       => ipcRenderer.invoke('inventory:report', companyId, asOf),
+    listSalesInvoices:   (companyId: string)                     => ipcRenderer.invoke('sales:list', companyId),
+    getSalesInvoice:     (id: string)                            => ipcRenderer.invoke('sales:get', id),
+    saveSalesInvoice:    (input: unknown)                        => ipcRenderer.invoke('sales:save', input),
+    deleteSalesInvoice:  (id: string)                            => ipcRenderer.invoke('sales:delete', id),
+    issueSalesInvoice:   (id: string)                            => ipcRenderer.invoke('sales:issue', id),
+    cancelSalesIssue:    (id: string)                            => ipcRenderer.invoke('sales:cancel-issue', id),
+    paySalesInvoice:     (id: string, input: unknown)            => ipcRenderer.invoke('sales:pay', id, input),
+    cancelSalesPayment:  (paymentId: string)                     => ipcRenderer.invoke('sales:cancel-payment', paymentId),
+    printSalesInvoice:   (id: string)                            => ipcRenderer.invoke('sales:print', id),
 
     // Budgets
     listBudgetGrid: (companyId: string, year: number)            => ipcRenderer.invoke('budgets:list-grid', companyId, year),

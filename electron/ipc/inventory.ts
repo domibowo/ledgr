@@ -6,7 +6,7 @@ import { resolveLineParties } from './journal'
 import { isIsoDate } from '../subledger'
 import { applyMovement, type MovementKind } from '../inventoryCosting'
 
-type Db = ReturnType<typeof getDb>
+export type Db = ReturnType<typeof getDb>
 
 export type ItemRow = {
   id: string; company_id: string; code: string; name: string; unit: string
@@ -20,7 +20,7 @@ type ItemInput = {
   inventory_account_id: string; cogs_account_id: string; is_active?: boolean
 }
 
-type MoveInput = {
+export type MoveInput = {
   item_id: string; kind: MovementKind; date: string; quantity: number; unit_cost?: number
   counter_account_id?: string | null; party_id?: string | null; reference?: string | null; description?: string | null
 }
@@ -45,6 +45,102 @@ export function accountUsable(db: Db, companyId: string, accountId: string | nul
 export function latestMovement(db: Db, itemId: string) {
   return db.prepare('SELECT id, date, qty_after, value_after FROM inventory_movements WHERE item_id = ? ORDER BY date DESC, rowid DESC LIMIT 1')
     .get(itemId) as { id: string; date: string; qty_after: number; value_after: number } | undefined
+}
+
+// One stock movement = one posted journal entry + one movement row, in one transaction.
+// Nothing is written unless every check passes. Exported so the sales module can book stock inside its own transaction
+// (the inner transaction nests as a savepoint).
+export function postInventoryMovement(db: Db, input: MoveInput) {
+    const item = db.prepare('SELECT * FROM inventory_items WHERE id = ?').get(input?.item_id) as ItemRecord | undefined
+    if (!item) throw new Error('Barang tidak ditemukan.')
+    if (!item.is_active) throw new Error('Barang ini nonaktif.')
+    const companyId = item.company_id
+
+    const kind = input.kind
+    if (!['IN', 'OUT', 'ADJUST_IN', 'ADJUST_OUT'].includes(kind)) throw new Error('Jenis mutasi tidak valid.')
+    const date = input.date
+    if (!isIsoDate(date)) throw new Error('Tanggal mutasi tidak valid.')
+    const last = latestMovement(db, item.id)
+    if (last && date < last.date) throw new Error(`Tanggal tidak boleh sebelum mutasi terakhir barang ini (${last.date}).`)
+    assertNotLocked(db, companyId, date, 'Mutasi persediaan')
+
+    // The sale of goods needs no counter account (its HPP account is the item's own); the others do.
+    const needsCounter = kind !== 'OUT'
+    const counterId = needsCounter ? (input.counter_account_id ?? null) : null
+    if (needsCounter && (counterId === item.inventory_account_id || !accountUsable(db, companyId, counterId))) {
+      throw new Error('Pilih akun lawan yang aktif, bukan header, dan bukan akun persediaan barang ini.')
+    }
+
+    const state = { quantity: last?.qty_after ?? 0, value: last?.value_after ?? 0 }
+    const quantity = round4(Number(input.quantity)) // the quantity the cost is worked out on is the one stored
+    const r = applyMovement(state, { kind, quantity, unitCost: input.unit_cost === undefined || input.unit_cost === null ? undefined : Number(input.unit_cost) })
+
+    const movementId = randomUUID()
+    const entryId = randomUUID()
+    const entryNumber = `PERS-${date.replace(/-/g, '')}-${movementId.slice(0, 6)}`
+    const label = kind === 'IN' ? 'Pembelian' : kind === 'OUT' ? 'Penjualan (HPP)' : 'Penyesuaian stok'
+    const description = `${label} ${item.name}`
+    type L = { account_id: string; type: 'DEBIT' | 'CREDIT'; amount: number; description: string; party_id?: string | null }
+    const inv: L = { account_id: item.inventory_account_id, type: kind === 'IN' || kind === 'ADJUST_IN' ? 'DEBIT' : 'CREDIT', amount: r.totalCost, description }
+    const other: L = kind === 'OUT'
+      ? { account_id: item.cogs_account_id, type: 'DEBIT', amount: r.totalCost, description }
+      : { account_id: counterId as string, type: inv.type === 'DEBIT' ? 'CREDIT' : 'DEBIT', amount: r.totalCost, description, party_id: input.party_id ?? null }
+    const lines = resolveLineParties(db, companyId, kind === 'IN' || kind === 'ADJUST_IN' ? [inv, other] : [other, inv])
+    const counterLine = lines.find(l => l.account_id === counterId)
+    const partyId = needsCounter ? (counterLine?.party_id ?? null) : null
+
+    const now = new Date().toISOString()
+    const reference = input.reference ? String(input.reference).trim() || null : null
+    const note = input.description ? String(input.description).trim() || null : null
+    const tx = db.transaction(() => {
+      db.prepare(`
+        INSERT INTO journal_entries
+          (id, company_id, period_id, entry_number, date, description, reference,
+           entry_type, is_posted, posted_at, created_by, created_at, updated_at)
+        VALUES (?, ?, NULL, ?, ?, ?, ?, 'ADJUSTMENT', 1, ?, NULL, ?, ?)
+      `).run(entryId, companyId, entryNumber, date, note ? `${description} — ${note}` : description, reference, now, now, now)
+      const ins = db.prepare('INSERT INTO journal_lines (id, entry_id, account_id, type, amount, description, sort_order, party_id, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      lines.forEach((l, i) => ins.run(randomUUID(), entryId, l.account_id, l.type, l.amount, l.description, i, l.party_id, l.due_date))
+      db.prepare(`
+        INSERT INTO inventory_movements
+          (id, company_id, item_id, date, kind, quantity, unit_cost, total_cost, qty_after, value_after,
+           counter_account_id, party_id, reference, description, journal_entry_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(movementId, companyId, item.id, date, kind, quantity, r.unitCost, r.totalCost, r.after.quantity, r.after.value,
+        counterId, partyId, reference, note, entryId)
+      db.prepare(`
+        INSERT INTO audit_log (id, company_id, entity_type, entity_id, entry_number, action, snapshot_before, snapshot_after)
+        VALUES (?, ?, 'journal_entry', ?, ?, 'CREATE', NULL, ?)
+      `).run(randomUUID(), companyId, entryId, entryNumber, JSON.stringify({ source: 'inventory_movement', item: item.name, kind, quantity, totalCost: r.totalCost }))
+    })
+    tx()
+    return { ok: true as const, id: movementId, entry_id: entryId, entry_number: entryNumber, totalCost: r.totalCost, unitCost: r.unitCost, quantity_after: r.after.quantity, value_after: r.after.value }
+}
+
+// Takes back an item's latest movement: its journal entry goes too. Older ones stay, so costs already booked never change.
+export function cancelInventoryMovement(db: Db, movementId: string): void {
+    const mv = db.prepare('SELECT * FROM inventory_movements WHERE id = ?').get(movementId) as
+      { id: string; company_id: string; item_id: string; date: string; kind: string; quantity: number; total_cost: number; journal_entry_id: string | null } | undefined
+    if (!mv) throw new Error('Mutasi tidak ditemukan.')
+    const last = latestMovement(db, mv.item_id)
+    if (!last || last.id !== mv.id) throw new Error('Hanya mutasi terakhir barang ini yang bisa dibatalkan. Batalkan yang lebih baru dulu.')
+    assertNotLocked(db, mv.company_id, mv.date, 'Pembatalan mutasi persediaan')
+    const entry = mv.journal_entry_id
+      ? db.prepare('SELECT entry_number FROM journal_entries WHERE id = ?').get(mv.journal_entry_id) as { entry_number: string } | undefined
+      : undefined
+    const itemName = (db.prepare('SELECT name FROM inventory_items WHERE id = ?').get(mv.item_id) as { name: string } | undefined)?.name ?? ''
+    const tx = db.transaction(() => {
+      db.prepare('DELETE FROM inventory_movements WHERE id = ?').run(mv.id)
+      if (mv.journal_entry_id) {
+        db.prepare('DELETE FROM journal_lines WHERE entry_id = ?').run(mv.journal_entry_id)
+        db.prepare('DELETE FROM journal_entries WHERE id = ?').run(mv.journal_entry_id)
+        db.prepare(`
+          INSERT INTO audit_log (id, company_id, entity_type, entity_id, entry_number, action, snapshot_before, snapshot_after)
+          VALUES (?, ?, 'journal_entry', ?, ?, 'DELETE', ?, NULL)
+        `).run(randomUUID(), mv.company_id, mv.journal_entry_id, entry?.entry_number ?? '', JSON.stringify({ source: 'inventory_movement_cancelled', item: itemName, kind: mv.kind, quantity: mv.quantity, totalCost: mv.total_cost, date: mv.date }))
+      }
+    })
+    tx()
 }
 
 export function registerInventoryHandlers() {
@@ -116,74 +212,7 @@ export function registerInventoryHandlers() {
     return { ok: true as const }
   })
 
-  // One stock movement = one posted journal entry + one movement row, in one transaction.
-  // Nothing is written unless every check passes.
-  ipcMain.handle('inventory:move', (_e, input: MoveInput) => {
-    const item = db().prepare('SELECT * FROM inventory_items WHERE id = ?').get(input?.item_id) as ItemRecord | undefined
-    if (!item) throw new Error('Barang tidak ditemukan.')
-    if (!item.is_active) throw new Error('Barang ini nonaktif.')
-    const companyId = item.company_id
-
-    const kind = input.kind
-    if (!['IN', 'OUT', 'ADJUST_IN', 'ADJUST_OUT'].includes(kind)) throw new Error('Jenis mutasi tidak valid.')
-    const date = input.date
-    if (!isIsoDate(date)) throw new Error('Tanggal mutasi tidak valid.')
-    const last = latestMovement(db(), item.id)
-    if (last && date < last.date) throw new Error(`Tanggal tidak boleh sebelum mutasi terakhir barang ini (${last.date}).`)
-    assertNotLocked(db(), companyId, date, 'Mutasi persediaan')
-
-    // The sale of goods needs no counter account (its HPP account is the item's own); the others do.
-    const needsCounter = kind !== 'OUT'
-    const counterId = needsCounter ? (input.counter_account_id ?? null) : null
-    if (needsCounter && (counterId === item.inventory_account_id || !accountUsable(db(), companyId, counterId))) {
-      throw new Error('Pilih akun lawan yang aktif, bukan header, dan bukan akun persediaan barang ini.')
-    }
-
-    const state = { quantity: last?.qty_after ?? 0, value: last?.value_after ?? 0 }
-    const quantity = round4(Number(input.quantity)) // the quantity the cost is worked out on is the one stored
-    const r = applyMovement(state, { kind, quantity, unitCost: input.unit_cost === undefined || input.unit_cost === null ? undefined : Number(input.unit_cost) })
-
-    const movementId = randomUUID()
-    const entryId = randomUUID()
-    const entryNumber = `PERS-${date.replace(/-/g, '')}-${movementId.slice(0, 6)}`
-    const label = kind === 'IN' ? 'Pembelian' : kind === 'OUT' ? 'Penjualan (HPP)' : 'Penyesuaian stok'
-    const description = `${label} ${item.name}`
-    type L = { account_id: string; type: 'DEBIT' | 'CREDIT'; amount: number; description: string; party_id?: string | null }
-    const inv: L = { account_id: item.inventory_account_id, type: kind === 'IN' || kind === 'ADJUST_IN' ? 'DEBIT' : 'CREDIT', amount: r.totalCost, description }
-    const other: L = kind === 'OUT'
-      ? { account_id: item.cogs_account_id, type: 'DEBIT', amount: r.totalCost, description }
-      : { account_id: counterId as string, type: inv.type === 'DEBIT' ? 'CREDIT' : 'DEBIT', amount: r.totalCost, description, party_id: input.party_id ?? null }
-    const lines = resolveLineParties(db(), companyId, kind === 'IN' || kind === 'ADJUST_IN' ? [inv, other] : [other, inv])
-    const counterLine = lines.find(l => l.account_id === counterId)
-    const partyId = needsCounter ? (counterLine?.party_id ?? null) : null
-
-    const now = new Date().toISOString()
-    const reference = input.reference ? String(input.reference).trim() || null : null
-    const note = input.description ? String(input.description).trim() || null : null
-    const tx = db().transaction(() => {
-      db().prepare(`
-        INSERT INTO journal_entries
-          (id, company_id, period_id, entry_number, date, description, reference,
-           entry_type, is_posted, posted_at, created_by, created_at, updated_at)
-        VALUES (?, ?, NULL, ?, ?, ?, ?, 'ADJUSTMENT', 1, ?, NULL, ?, ?)
-      `).run(entryId, companyId, entryNumber, date, note ? `${description} — ${note}` : description, reference, now, now, now)
-      const ins = db().prepare('INSERT INTO journal_lines (id, entry_id, account_id, type, amount, description, sort_order, party_id, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      lines.forEach((l, i) => ins.run(randomUUID(), entryId, l.account_id, l.type, l.amount, l.description, i, l.party_id, l.due_date))
-      db().prepare(`
-        INSERT INTO inventory_movements
-          (id, company_id, item_id, date, kind, quantity, unit_cost, total_cost, qty_after, value_after,
-           counter_account_id, party_id, reference, description, journal_entry_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(movementId, companyId, item.id, date, kind, quantity, r.unitCost, r.totalCost, r.after.quantity, r.after.value,
-        counterId, partyId, reference, note, entryId)
-      db().prepare(`
-        INSERT INTO audit_log (id, company_id, entity_type, entity_id, entry_number, action, snapshot_before, snapshot_after)
-        VALUES (?, ?, 'journal_entry', ?, ?, 'CREATE', NULL, ?)
-      `).run(randomUUID(), companyId, entryId, entryNumber, JSON.stringify({ source: 'inventory_movement', item: item.name, kind, quantity, totalCost: r.totalCost }))
-    })
-    tx()
-    return { ok: true as const, id: movementId, entry_id: entryId, entry_number: entryNumber, totalCost: r.totalCost, unitCost: r.unitCost, quantity_after: r.after.quantity, value_after: r.after.value }
-  })
+  ipcMain.handle('inventory:move', (_e, input: MoveInput) => postInventoryMovement(getDb(), input))
 
   ipcMain.handle('inventory:history', (_e, itemId: string) => {
     const rows = db().prepare(`
@@ -197,30 +226,8 @@ export function registerInventoryHandlers() {
     return rows.map((r, i) => ({ ...r, isLatest: i === rows.length - 1 }))
   })
 
-  // Takes back an item's latest movement: its journal entry goes too. Older ones stay, so costs already booked never change.
   ipcMain.handle('inventory:cancel-last', (_e, movementId: string) => {
-    const mv = db().prepare('SELECT * FROM inventory_movements WHERE id = ?').get(movementId) as
-      { id: string; company_id: string; item_id: string; date: string; kind: string; quantity: number; total_cost: number; journal_entry_id: string | null } | undefined
-    if (!mv) throw new Error('Mutasi tidak ditemukan.')
-    const last = latestMovement(db(), mv.item_id)
-    if (!last || last.id !== mv.id) throw new Error('Hanya mutasi terakhir barang ini yang bisa dibatalkan. Batalkan yang lebih baru dulu.')
-    assertNotLocked(db(), mv.company_id, mv.date, 'Pembatalan mutasi persediaan')
-    const entry = mv.journal_entry_id
-      ? db().prepare('SELECT entry_number FROM journal_entries WHERE id = ?').get(mv.journal_entry_id) as { entry_number: string } | undefined
-      : undefined
-    const itemName = (db().prepare('SELECT name FROM inventory_items WHERE id = ?').get(mv.item_id) as { name: string } | undefined)?.name ?? ''
-    const tx = db().transaction(() => {
-      db().prepare('DELETE FROM inventory_movements WHERE id = ?').run(mv.id)
-      if (mv.journal_entry_id) {
-        db().prepare('DELETE FROM journal_lines WHERE entry_id = ?').run(mv.journal_entry_id)
-        db().prepare('DELETE FROM journal_entries WHERE id = ?').run(mv.journal_entry_id)
-        db().prepare(`
-          INSERT INTO audit_log (id, company_id, entity_type, entity_id, entry_number, action, snapshot_before, snapshot_after)
-          VALUES (?, ?, 'journal_entry', ?, ?, 'DELETE', ?, NULL)
-        `).run(randomUUID(), mv.company_id, mv.journal_entry_id, entry?.entry_number ?? '', JSON.stringify({ source: 'inventory_movement_cancelled', item: itemName, kind: mv.kind, quantity: mv.quantity, totalCost: mv.total_cost, date: mv.date }))
-      }
-    })
-    tx()
+    cancelInventoryMovement(getDb(), movementId)
     return { ok: true as const }
   })
 

@@ -437,6 +437,50 @@ export const inventoryDb = {
   report:     (companyId: string, asOf: string) => bridge().inventoryReport(companyId, asOf) as Promise<InventoryReport>,
 }
 
+// ── Sales (penjualan) ──────────────────────────────────────────────────────
+
+export type SalesStatus = 'DRAFT' | 'ISSUED' | 'PARTIAL' | 'PAID'
+
+export type SalesInvoice = {
+  id: string; company_id: string; number: string | null; customer_id: string; customer_name: string
+  date: string; due_date: string; tax_rate: number; status: 'DRAFT' | 'ISSUED'; displayStatus: SalesStatus; overdue: boolean
+  subtotal: number; tax_amount: number; total: number; settled: number; outstanding: number; notes: string | null
+}
+
+export type SalesInvoiceLine = {
+  id: string; sort_order: number; description: string; item_id: string | null; item_code: string | null
+  quantity: number; unit_price: number; revenue_account_id: string; taxable: boolean; subtotal: number
+}
+
+export type SalesPayment = {
+  id: string; date: string; amount: number; account_id: string; deduction_amount: number
+  deduction_account_id: string | null; reference: string | null; journal_entry_id: string | null
+}
+
+export type SalesInvoiceDetail = SalesInvoice & { lines: SalesInvoiceLine[]; payments: SalesPayment[] }
+
+export type SalesInvoiceInput = {
+  id?: string; company_id: string; customer_id: string; date: string; due_date?: string; tax_rate?: number; notes?: string | null
+  lines: { description: string; item_id?: string | null; quantity: number; unit_price: number; revenue_account_id: string; taxable?: boolean }[]
+}
+
+export type SalesPaymentInput = {
+  date: string; amount: number; account_id: string
+  deduction_amount?: number; deduction_account_id?: string | null; reference?: string | null
+}
+
+export const salesDb = {
+  list:          (companyId: string) => bridge().listSalesInvoices(companyId) as Promise<SalesInvoice[]>,
+  get:           (id: string) => bridge().getSalesInvoice(id) as Promise<SalesInvoiceDetail | null>,
+  save:          (input: SalesInvoiceInput) => bridge().saveSalesInvoice(input) as Promise<{ ok: boolean; id: string }>,
+  remove:        (id: string) => bridge().deleteSalesInvoice(id) as Promise<{ ok: boolean }>,
+  issue:         (id: string) => bridge().issueSalesInvoice(id) as Promise<{ ok: boolean; number: string; entry_id: string; total: number }>,
+  cancelIssue:   (id: string) => bridge().cancelSalesIssue(id) as Promise<{ ok: boolean }>,
+  pay:           (id: string, input: SalesPaymentInput) => bridge().paySalesInvoice(id, input) as Promise<{ ok: boolean; payment_id: string; entry_id: string; outstanding: number }>,
+  cancelPayment: (paymentId: string) => bridge().cancelSalesPayment(paymentId) as Promise<{ ok: boolean }>,
+  print:         (id: string) => bridge().printSalesInvoice(id) as Promise<{ ok: boolean; path?: string; canceled?: boolean }>,
+}
+
 // ── Budgets ────────────────────────────────────────────────────────────────
 
 export type BudgetGridRow = { account_id: string; code: string; name: string; type: 'INCOME' | 'EXPENSE'; months: number[] }

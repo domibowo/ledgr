@@ -610,6 +610,62 @@ function migrate(db: Database.Database) {
         CREATE INDEX IF NOT EXISTS idx_inv_mov_item ON inventory_movements(item_id, date);
       `,
     },
+    {
+      // Sales invoices. An invoice is a document: a draft until it is issued, then it has a number, a posted journal
+      // entry (journal_entry_id) and the receivable journal line (ar_line_id) that payments are settled against.
+      // Payments are journal entries of their own; each settles part of the invoice through the settlements table.
+      name: '024_sales',
+      sql: `
+        CREATE TABLE IF NOT EXISTS sales_invoices (
+          id               TEXT PRIMARY KEY,
+          company_id       TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          number           TEXT,
+          customer_id      TEXT NOT NULL REFERENCES parties(id),
+          date             TEXT NOT NULL,
+          due_date         TEXT NOT NULL,
+          tax_rate         REAL NOT NULL DEFAULT 0,
+          status           TEXT NOT NULL DEFAULT 'DRAFT' CHECK(status IN ('DRAFT','ISSUED')),
+          subtotal         REAL NOT NULL DEFAULT 0,
+          tax_amount       REAL NOT NULL DEFAULT 0,
+          total            REAL NOT NULL DEFAULT 0,
+          journal_entry_id TEXT,
+          ar_line_id       TEXT,
+          notes            TEXT,
+          created_at       TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_inv_number ON sales_invoices(company_id, number) WHERE number IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_sales_inv_customer ON sales_invoices(company_id, customer_id);
+
+        CREATE TABLE IF NOT EXISTS sales_invoice_lines (
+          id                 TEXT PRIMARY KEY,
+          invoice_id         TEXT NOT NULL REFERENCES sales_invoices(id) ON DELETE CASCADE,
+          sort_order         INTEGER NOT NULL DEFAULT 0,
+          description        TEXT NOT NULL,
+          item_id            TEXT REFERENCES inventory_items(id),
+          quantity           REAL NOT NULL,
+          unit_price         REAL NOT NULL,
+          revenue_account_id TEXT NOT NULL REFERENCES accounts(id),
+          taxable            INTEGER NOT NULL DEFAULT 1,
+          movement_id        TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_sales_lines_invoice ON sales_invoice_lines(invoice_id);
+
+        CREATE TABLE IF NOT EXISTS sales_payments (
+          id                   TEXT PRIMARY KEY,
+          invoice_id           TEXT NOT NULL REFERENCES sales_invoices(id) ON DELETE CASCADE,
+          date                 TEXT NOT NULL,
+          amount               REAL NOT NULL,
+          account_id           TEXT NOT NULL REFERENCES accounts(id),
+          deduction_amount     REAL NOT NULL DEFAULT 0,
+          deduction_account_id TEXT REFERENCES accounts(id),
+          reference            TEXT,
+          journal_entry_id     TEXT,
+          ar_line_id           TEXT,
+          created_at           TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_sales_pay_invoice ON sales_payments(invoice_id);
+      `,
+    },
   ]
 
   // An existing database that is about to change structure gets a copy first (a new database has nothing to lose).

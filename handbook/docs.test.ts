@@ -17,7 +17,7 @@ const REQUIRED = [
   'mulai/dari-excel-ke-ledgr', 'mulai/data-dan-backup',
   'menyiapkan/perusahaan', 'menyiapkan/bagan-akun', 'menyiapkan/saldo-awal',
   'memindahkan-data/import-excel',
-  'harian/jurnal', 'harian/jurnal-berulang', 'harian/piutang-utang', 'harian/rekonsiliasi-bank', 'harian/persediaan',
+  'harian/jurnal', 'harian/jurnal-berulang', 'harian/piutang-utang', 'harian/rekonsiliasi-bank', 'harian/persediaan', 'harian/penjualan',
   'pajak/gambaran', 'pajak/pph-dipotong', 'pajak/spt-dan-coretax', 'pajak/penggajian-pph21',
   'akhir-periode/aset-tetap', 'akhir-periode/anggaran', 'akhir-periode/tutup-buku', 'akhir-periode/laporan', 'akhir-periode/kirim-laporan-email',
   'referensi/pengaturan', 'referensi/pertanyaan-umum', 'referensi/kamus-istilah',
