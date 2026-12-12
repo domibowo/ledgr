@@ -68,6 +68,8 @@ export function BankReconciliation() {
       setCashAccounts(rows)
       if (rows.length > 0 && !accountId) setAccountId(rows[0].id)
     })
+    // Only a company change reloads the cash accounts; `accountId` is read to keep the user's current choice.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCompanyId])
 
   function loadSummary() {

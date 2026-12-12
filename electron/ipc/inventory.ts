@@ -122,6 +122,8 @@ export function cancelInventoryMovement(db: Db, movementId: string): void {
     const mv = db.prepare('SELECT * FROM inventory_movements WHERE id = ?').get(movementId) as
       { id: string; company_id: string; item_id: string; date: string; kind: string; quantity: number; total_cost: number; journal_entry_id: string | null } | undefined
     if (!mv) throw new Error('Mutasi tidak ditemukan.')
+    const owner = db.prepare('SELECT i.number FROM sales_invoice_lines l JOIN sales_invoices i ON i.id = l.invoice_id WHERE l.movement_id = ?').get(mv.id) as { number: string | null } | undefined
+    if (owner) throw new Error(`Mutasi ini dibuat oleh faktur ${owner.number ?? ''}. Batalkan penerbitan fakturnya di menu Penjualan.`)
     const last = latestMovement(db, mv.item_id)
     if (!last || last.id !== mv.id) throw new Error('Hanya mutasi terakhir barang ini yang bisa dibatalkan. Batalkan yang lebih baru dulu.')
     assertNotLocked(db, mv.company_id, mv.date, 'Pembatalan mutasi persediaan')
@@ -207,6 +209,9 @@ export function registerInventoryHandlers() {
     if (!item) throw new Error('Barang tidak ditemukan.')
     if (db().prepare('SELECT 1 FROM inventory_movements WHERE item_id = ? LIMIT 1').get(id)) {
       throw new Error('Barang ini sudah punya mutasi dan tidak bisa dihapus. Nonaktifkan saja.')
+    }
+    if (db().prepare('SELECT 1 FROM sales_invoice_lines WHERE item_id = ? LIMIT 1').get(id)) {
+      throw new Error('Barang ini dipakai di faktur penjualan dan tidak bisa dihapus. Nonaktifkan saja.')
     }
     db().prepare('DELETE FROM inventory_items WHERE id = ?').run(id)
     return { ok: true as const }

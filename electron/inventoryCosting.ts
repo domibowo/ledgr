@@ -6,9 +6,16 @@
 export type StockState = { quantity: number; value: number }
 export type MovementKind = 'IN' | 'OUT' | 'ADJUST_IN' | 'ADJUST_OUT'
 
-// `+ 0` turns a rounded -0 into 0, so a "-0.0" never reaches the database.
-export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100 + 0
-export const round4 = (n: number) => Math.round((n + Number.EPSILON) * 10000) / 10000 + 0
+// Half-up rounding that is not fooled by float noise: 36.5 * 0.11 is 4.015 in decimal but 4.01499999... as a float, and
+// multiplying by 100 first would round it down. Writing the value with a few spare decimals first settles that.
+// Symmetric for negatives; `+ 0` turns a rounded -0 into 0, so a "-0.0" never reaches the database.
+function roundHalfUp(n: number, decimals: number): number {
+  if (!Number.isFinite(n)) return n
+  const rounded = Math.round(Number(`${Math.abs(n).toFixed(decimals + 4)}e${decimals}`)) / 10 ** decimals
+  return (n < 0 ? -rounded : rounded) + 0
+}
+export const round2 = (n: number) => roundHalfUp(n, 2)
+export const round4 = (n: number) => roundHalfUp(n, 4)
 
 /** Average cost per unit of what is on hand; 0 when nothing is. */
 export function averageCost(s: StockState): number {

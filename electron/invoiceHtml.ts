@@ -40,7 +40,7 @@ export function invoiceHtml(d: InvoiceDoc): string {
   return `<!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8"><title>Faktur ${esc(d.number)}</title>
 <style>
-  @page { size: A4; margin: 0 }
+  @page { size: A4 } /* margins come from the PDF engine (or the browser's print dialog) */
   * { box-sizing: border-box }
   body { font-family: Helvetica, Arial, sans-serif; color: #1f2933; font-size: 11px; margin: 0; padding: 0 }
   .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #1f2933; padding-bottom: 12px }

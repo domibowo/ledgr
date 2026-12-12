@@ -41,4 +41,8 @@ describe('invoiceHtml', () => {
     expect(html).not.toContain('Sisa tagihan')
     expect(html).toContain('Sudah dibayar')
   })
+
+  it('leaves the page margin to the PDF engine instead of printing edge to edge', () => {
+    expect(invoiceHtml(sample())).not.toMatch(/@page[^}]*margin\s*:\s*0/)
+  })
 })

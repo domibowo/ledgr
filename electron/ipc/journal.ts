@@ -54,6 +54,23 @@ export function assertBalanced(lines: { type: string; amount: unknown }[], label
 }
 
 // True when any line of the entry is part of a receivable/payable allocation (settlement).
+// Journals that Penjualan, Persediaan and Aset Tetap post on their own are tied to a document (invoice, payment, stock
+// movement, disposal). Changing or deleting them from the Journal page would leave that document pointing at nothing.
+export function autoJournalOwner(db: Db, entryId: string): { module: string; menu: string } | null {
+  const sales = db.prepare('SELECT 1 FROM sales_invoices WHERE journal_entry_id = ? UNION ALL SELECT 1 FROM sales_payments WHERE journal_entry_id = ? LIMIT 1').get(entryId, entryId)
+  if (sales) return { module: 'Penjualan', menu: 'Penjualan' }
+  if (db.prepare('SELECT 1 FROM inventory_movements WHERE journal_entry_id = ? LIMIT 1').get(entryId)) return { module: 'Persediaan', menu: 'Persediaan' }
+  if (db.prepare('SELECT 1 FROM fixed_assets WHERE disposal_journal_id = ? LIMIT 1').get(entryId)) return { module: 'Aset Tetap', menu: 'Aset Tetap' }
+  return null
+}
+
+function assertNotAutoJournal(db: Db, entryId: unknown, entryNumber: unknown) {
+  const owner = typeof entryId === 'string' ? autoJournalOwner(db, entryId) : null
+  if (owner) {
+    throw new Error(`Entri ${entryNumber} dibuat otomatis oleh ${owner.module}, jadi tidak bisa diubah, di-unpost, atau dihapus dari Jurnal. Batalkan lewat menu ${owner.menu}.`)
+  }
+}
+
 export function entryHasAllocations(db: Db, entryId: string): boolean {
   return !!db.prepare(`
     SELECT 1 FROM settlements s
@@ -139,6 +156,7 @@ export function registerJournalHandlers() {
     const now = new Date().toISOString()
     const existing = db().prepare('SELECT * FROM journal_entries WHERE id = ?').get(entry.id) as Record<string, unknown> | undefined
 
+    if (existing) assertNotAutoJournal(db(), existing.id, existing.entry_number)
     if (existing?.is_posted) {
       throw new Error(`Entri ${existing.entry_number} sudah diposting dan tidak bisa diubah. Batalkan posting (Unpost) terlebih dahulu jika perlu koreksi.`)
     }
@@ -196,6 +214,7 @@ export function registerJournalHandlers() {
   ipcMain.handle('journal:delete', (_e, id: string) => {
     const existing = db().prepare('SELECT * FROM journal_entries WHERE id = ?').get(id) as Record<string, unknown> | undefined
     if (!existing) return { ok: true }
+    assertNotAutoJournal(db(), id, existing.entry_number)
     if (existing.is_posted) {
       throw new Error(`Entri ${existing.entry_number} sudah diposting dan tidak bisa dihapus. Batalkan posting (Unpost) terlebih dahulu jika perlu dihapus.`)
     }
@@ -238,6 +257,7 @@ export function registerJournalHandlers() {
     const existing = db().prepare('SELECT * FROM journal_entries WHERE id = ?').get(id) as Record<string, unknown> | undefined
     if (!existing) throw new Error('Entri tidak ditemukan.')
     if (!existing.is_posted) throw new Error(`Entri ${existing.entry_number} belum diposting.`)
+    assertNotAutoJournal(db(), id, existing.entry_number)
     assertNotLocked(db(), String(existing.company_id), String(existing.date), `Entri ${existing.entry_number}`)
     if (entryHasAllocations(db(), id)) {
       throw new Error(`Entri ${existing.entry_number} sudah dialokasikan ke pelunasan piutang/hutang. Hapus alokasinya di kartu pelanggan/pemasok terlebih dahulu, baru batalkan posting.`)

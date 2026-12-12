@@ -89,3 +89,21 @@ describe('applyMovement (weighted average)', () => {
     }
   })
 })
+
+describe('rounding', () => {
+  it('rounds half a cent up even when the float sits just below it', () => {
+    expect(round2(1.005)).toBe(1.01)
+    expect(round2(4.015)).toBe(4.02)
+    expect(round2(2.675)).toBe(2.68)
+    expect(round2(36.5 * 0.11)).toBe(4.02)
+  })
+  it('is symmetric for negative amounts and never returns -0', () => {
+    expect(round2(-4.015)).toBe(-4.02)
+    expect(Object.is(round2(-0.001), 0)).toBe(true)
+    expect(Object.is(round4(-0.00001), 0)).toBe(true)
+  })
+  it('keeps four decimals for quantities', () => {
+    expect(round4(1.00005)).toBe(1.0001)
+    expect(round4(2.5)).toBe(2.5)
+  })
+})

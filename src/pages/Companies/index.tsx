@@ -21,6 +21,8 @@ export function Companies() {
       if (rows.length > 0 && (!activeCompanyId || !rows.some(r => r.id === activeCompanyId))) setActive(rows[0].id)
       else if (rows.length === 0 && activeCompanyId) setActive(null)
     })
+    // Runs once on mount (see AppLayout): the store setters are stable and the active company is only read, not watched.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   async function handleSave(company: Company) {

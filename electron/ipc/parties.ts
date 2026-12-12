@@ -105,6 +105,10 @@ export function registerPartyHandlers() {
     if (used > 0) {
       throw new Error(`Pihak ini dipakai di ${used} baris jurnal dan tidak bisa dihapus. Nonaktifkan saja.`)
     }
+    const invoices = (db().prepare('SELECT COUNT(*) AS c FROM sales_invoices WHERE customer_id = ?').get(id) as { c: number }).c
+    if (invoices > 0) {
+      throw new Error(`Pihak ini dipakai di ${invoices} faktur penjualan dan tidak bisa dihapus. Nonaktifkan saja.`)
+    }
     db().prepare('DELETE FROM parties WHERE id = ?').run(id)
     return { ok: true }
   })

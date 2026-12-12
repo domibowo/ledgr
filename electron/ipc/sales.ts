@@ -106,6 +106,9 @@ export function registerSalesHandlers() {
     if (!customer || customer.is_active !== 1 || !['CUSTOMER', 'BOTH'].includes(customer.type)) throw new Error('Pilih pelanggan yang aktif di perusahaan ini.')
 
     if (!isIsoDate(input.date)) throw new Error('Tanggal faktur tidak valid.')
+    if (existing?.number && input.date.slice(0, 4) !== existing.number.split('-')[1]) {
+      throw new Error(`Faktur ini sudah bernomor ${existing.number}, jadi tanggalnya harus tetap di tahun ${existing.number.split('-')[1]}.`)
+    }
     const dueDate = input.due_date ?? addDays(input.date, customer.payment_terms_days ?? 0)
     if (!isIsoDate(dueDate)) throw new Error('Tanggal jatuh tempo tidak valid.')
     if (dueDate < input.date) throw new Error('Tanggal jatuh tempo tidak boleh sebelum tanggal faktur.')
@@ -121,7 +124,7 @@ export function registerSalesHandlers() {
         throw new Error('Barang tidak ditemukan di perusahaan ini.')
       }
     }
-    computeInvoice(lines.map(l => ({ quantity: Number(l.quantity), unit_price: Number(l.unit_price), taxable: l.taxable !== false })), taxRate) // validates amounts and the rate
+    computeInvoice(lines.map(l => ({ quantity: Number(l.quantity), unit_price: round2(Number(l.unit_price)), taxable: l.taxable !== false })), taxRate) // validates amounts and the rate
 
     const id = existing?.id ?? randomUUID()
     const notes = input.notes ? String(input.notes).trim() || null : null
@@ -135,16 +138,17 @@ export function registerSalesHandlers() {
           .run(id, companyId, customer.id, input.date, dueDate, taxRate, notes)
       }
       const ins = db().prepare('INSERT INTO sales_invoice_lines (id, invoice_id, sort_order, description, item_id, quantity, unit_price, revenue_account_id, taxable) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      lines.forEach((l, i) => ins.run(randomUUID(), id, i, String(l.description).trim(), l.item_id ?? null, round4(Number(l.quantity)), Number(l.unit_price), l.revenue_account_id, l.taxable === false ? 0 : 1))
+      lines.forEach((l, i) => ins.run(randomUUID(), id, i, String(l.description).trim(), l.item_id ?? null, round4(Number(l.quantity)), round2(Number(l.unit_price)), l.revenue_account_id, l.taxable === false ? 0 : 1))
     })
     tx()
     return { ok: true as const, id }
   })
 
   ipcMain.handle('sales:delete', (_e, id: string) => {
-    const inv = db().prepare('SELECT id, status FROM sales_invoices WHERE id = ?').get(id) as { id: string; status: string } | undefined
+    const inv = db().prepare('SELECT id, status, number FROM sales_invoices WHERE id = ?').get(id) as { id: string; status: string; number: string | null } | undefined
     if (!inv) throw new Error('Faktur tidak ditemukan.')
     if (inv.status !== 'DRAFT') throw new Error('Faktur yang sudah terbit tidak bisa dihapus. Batalkan penerbitannya dulu.')
+    if (inv.number) throw new Error(`Faktur ini pernah terbit sebagai ${inv.number}, jadi tidak bisa dihapus: nomor faktur tidak boleh dipakai ulang untuk faktur lain.`)
     db().prepare('DELETE FROM sales_invoices WHERE id = ?').run(id)
     return { ok: true as const }
   })
@@ -158,8 +162,13 @@ export function registerSalesHandlers() {
     const companyId = inv.company_id
     assertNotLocked(db(), companyId, inv.date, 'Penerbitan faktur')
 
+    const customer = db().prepare('SELECT type, is_active FROM parties WHERE id = ? AND company_id = ?').get(inv.customer_id, companyId) as { type: string; is_active: number } | undefined
+    if (!customer || customer.is_active !== 1 || !['CUSTOMER', 'BOTH'].includes(customer.type)) throw new Error('Pilih pelanggan yang aktif di perusahaan ini.')
     const lines = invoiceLines(db(), id)
     if (lines.length === 0) throw new Error('Faktur harus punya minimal satu baris.')
+    for (const l of lines) {
+      if (!accountUsable(db(), companyId, l.revenue_account_id, ['INCOME'])) throw new Error('Akun pendapatan harus akun pendapatan yang aktif dan bukan akun header.')
+    }
     const calc = computeInvoice(lines.map(l => ({ quantity: l.quantity, unit_price: l.unit_price, taxable: !!l.taxable })), inv.tax_rate)
     if (calc.total <= 0) throw new Error('Total faktur harus lebih dari nol.')
 
@@ -176,8 +185,14 @@ export function registerSalesHandlers() {
     const tx = db().transaction(() => {
       if (!number) {
         const year = Number(inv.date.slice(0, 4))
-        const used = db().prepare('SELECT number FROM sales_invoices WHERE company_id = ? AND number LIKE ?').all(companyId, `FP-${year}-%`) as { number: string }[]
-        number = nextInvoiceNumber(used.map(r => r.number), year)
+        // numbers already used by an invoice, and by any journal (a manual or imported entry may carry one too)
+        const used = db().prepare(`
+          SELECT number AS n FROM sales_invoices WHERE company_id = ? AND number LIKE ?
+          UNION SELECT entry_number AS n FROM journal_entries WHERE company_id = ? AND entry_number LIKE ?
+        `).all(companyId, `FP-${year}-%`, companyId, `FP-${year}-%`) as { n: string }[]
+        number = nextInvoiceNumber(used.map(r => r.n), year)
+      } else if (db().prepare('SELECT 1 FROM journal_entries WHERE company_id = ? AND entry_number = ?').get(companyId, number)) {
+        throw new Error(`Nomor ${number} sudah dipakai oleh jurnal lain. Ganti nomor jurnal itu dulu.`)
       }
 
       const setMovement = db().prepare('UPDATE sales_invoice_lines SET movement_id = ? WHERE id = ?')
@@ -224,7 +239,9 @@ export function registerSalesHandlers() {
     }
     const lines = invoiceLines(db(), id)
     const tx = db().transaction(() => {
-      // newest first: only an item's latest movement can be cancelled, and two lines may share an item
+      // release the movements from the invoice first: Persediaan refuses to cancel a movement an invoice still owns.
+      // Newest first, because only an item's latest movement can be cancelled and two lines may share an item.
+      db().prepare('UPDATE sales_invoice_lines SET movement_id = NULL WHERE invoice_id = ?').run(id)
       for (const l of [...lines].reverse()) {
         if (l.movement_id) cancelInventoryMovement(db(), l.movement_id)
       }
@@ -265,13 +282,17 @@ export function registerSalesHandlers() {
       throw new Error(`Pembayaran melebihi sisa tagihan (Rp ${remaining.toLocaleString('id-ID')}).`)
     }
 
-    const arAccountId = (db().prepare('SELECT account_id FROM journal_lines WHERE id = ?').get(inv.ar_line_id) as { account_id: string }).account_id
+    const arLine = db().prepare('SELECT account_id FROM journal_lines WHERE id = ?').get(inv.ar_line_id) as { account_id: string } | undefined
+    if (!arLine) throw new Error('Jurnal faktur ini sudah tidak ada. Batalkan penerbitan faktur, lalu terbitkan lagi.')
+    const arAccountId = arLine.account_id
+    const arAccount = db().prepare('SELECT sub_type FROM accounts WHERE id = ?').get(arAccountId) as { sub_type: string | null } | undefined
+    if (arAccount?.sub_type !== 'AR_CONTROL') throw new Error('Akun piutang faktur ini sudah tidak ditandai sebagai Piutang Usaha. Tandai lagi di Pelanggan & Pemasok sebelum menerima pembayaran.')
     const ppnIds = (db().prepare("SELECT id FROM accounts WHERE company_id = ? AND sub_type = 'PPN_KELUARAN'").all(companyId) as { id: string }[]).map(r => r.id)
     if (amount > 0 && (input.account_id === arAccountId || ppnIds.includes(input.account_id) || !accountUsable(db(), companyId, input.account_id, ['ASSET']))) {
       throw new Error('Pilih akun kas/bank penerima yang aktif (bukan akun header, piutang, atau PPN).')
     }
-    if (deduction > 0 && (!input.deduction_account_id || input.deduction_account_id === arAccountId || !accountUsable(db(), companyId, input.deduction_account_id))) {
-      throw new Error('Pilih akun potongan yang aktif (bukan akun header atau piutang).')
+    if (deduction > 0 && (!input.deduction_account_id || input.deduction_account_id === arAccountId || ppnIds.includes(input.deduction_account_id) || !accountUsable(db(), companyId, input.deduction_account_id))) {
+      throw new Error('Pilih akun potongan yang aktif (bukan akun header, piutang, atau PPN).')
     }
 
     const paymentId = randomUUID()
@@ -300,7 +321,7 @@ export function registerSalesHandlers() {
       db().prepare('INSERT INTO settlements (id, company_id, party_id, origin_line_id, settling_line_id, amount) VALUES (?, ?, ?, ?, ?, ?)')
         .run(randomUUID(), companyId, inv.customer_id, inv.ar_line_id, arLineId, round2(amount + deduction))
       db().prepare('INSERT INTO sales_payments (id, invoice_id, date, amount, account_id, deduction_amount, deduction_account_id, reference, journal_entry_id, ar_line_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(paymentId, id, input.date, amount, input.account_id, deduction, deduction > 0 ? input.deduction_account_id : null, reference, entryId, arLineId)
+        .run(paymentId, id, input.date, amount, amount > 0 ? input.account_id : input.deduction_account_id, deduction, deduction > 0 ? input.deduction_account_id : null, reference, entryId, arLineId)
       db().prepare(`
         INSERT INTO audit_log (id, company_id, entity_type, entity_id, entry_number, action, snapshot_before, snapshot_after)
         VALUES (?, ?, 'journal_entry', ?, ?, 'CREATE', NULL, ?)
@@ -316,6 +337,10 @@ export function registerSalesHandlers() {
     if (!pay) throw new Error('Pembayaran tidak ditemukan.')
     const inv = db().prepare('SELECT * FROM sales_invoices WHERE id = ?').get(pay.invoice_id) as InvoiceRecord
     assertNotLocked(db(), inv.company_id, pay.date, 'Pembatalan pembayaran')
+    const payLine = (db().prepare('SELECT ar_line_id FROM sales_payments WHERE id = ?').get(paymentId) as { ar_line_id: string | null }).ar_line_id
+    if (payLine && db().prepare('SELECT 1 FROM settlements WHERE settling_line_id = ? AND origin_line_id != ? LIMIT 1').get(payLine, inv.ar_line_id)) {
+      throw new Error('Pembayaran ini sudah dialokasikan ulang ke faktur lain di Pelanggan & Pemasok. Kembalikan alokasinya dulu sebelum membatalkan.')
+    }
     const tx = db().transaction(() => {
       if (pay.journal_entry_id) {
         const entry = db().prepare('SELECT entry_number FROM journal_entries WHERE id = ?').get(pay.journal_entry_id) as { entry_number: string } | undefined

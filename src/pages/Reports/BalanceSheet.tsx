@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ReportShell, sectionHeaderStyle, lineStyle, subtotalStyle, grandTotalStyle } from './ReportShell'
+import { ReportShell } from './ReportShell'
+import { sectionHeaderStyle, lineStyle, subtotalStyle, grandTotalStyle } from './reportStyles'
 import { EMPTY_BALANCE_SHEET } from './data/emptyReportData'
 import { formatIDR } from '../../utils/currency'
 import { reportDb, type BalanceSheetData } from '../../lib/db'

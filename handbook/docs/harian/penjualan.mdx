@@ -98,7 +98,15 @@ sendiri di Pelanggan & Pemasok ikut dihitung sebagai pembayaran.
 - **Batalkan penerbitan**: faktur kembali menjadi draf **dengan nomor yang sama**, jurnalnya dihapus, dan stok kembali. Ini
   ditolak bila faktur sudah dibayar atau dialokasikan (batalkan dulu pembayarannya), atau bila barangnya sudah punya mutasi
   yang lebih baru.
-- **Hapus**: hanya untuk draf.
+- **Hapus**: hanya untuk draf yang belum pernah terbit. Draf yang penerbitannya dibatalkan tetap menyimpan nomornya dan tidak bisa
+  dihapus, supaya nomor itu tidak dipakai faktur lain. Tanggalnya pun harus tetap di tahun yang sama dengan nomornya.
+
+:::note
+Jurnal yang dibuat otomatis oleh Penjualan (faktur dan pembayaran), Persediaan, dan Aset Tetap tidak bisa diubah, di-unpost,
+atau dihapus dari halaman **Jurnal**. Batalkan lewat menu asalnya. Dengan begitu faktur, stok, dan Buku Besar tidak
+bisa berjalan sendiri-sendiri. Mutasi stok yang dibuat sebuah faktur juga tidak bisa dibatalkan dari **Persediaan**; batalkan
+penerbitan fakturnya.
+:::
 
 ## 7. Cetak atau simpan PDF
 

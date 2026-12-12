@@ -21,7 +21,11 @@ describe('computeInvoice', () => {
     expect(r.lines[0].subtotal).toBe(99_999.99)
     expect(r.subtotal).toBe(99_999.99)
     expect(r.tax).toBe(11_000)
-    expect(r.total).toBe(Math.round((r.subtotal + r.tax) * 100) / 100)
+    expect(r.total).toBe(110_999.99)
+  })
+
+  it('rounds half a cent up even when the float product falls just below it', () => {
+    expect(computeInvoice([{ quantity: 1, unit_price: 36.5, taxable: true }], 0.11).tax).toBe(4.02) // 4.015
   })
 
   it('a rate of 0 and an empty invoice give zeros', () => {

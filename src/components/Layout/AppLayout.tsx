@@ -29,6 +29,8 @@ export function AppLayout() {
         setActive(null)
       }
     })
+    // Runs once on mount: it syncs the store from SQLite. Re-running when the active company changes would only refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return (
