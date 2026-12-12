@@ -560,6 +560,17 @@ function migrate(db: Database.Database) {
         ALTER TABLE payroll_lines ADD COLUMN proof_date TEXT;
       `,
     },
+    {
+      // Disposing of (selling / scrapping) a fixed asset: when, what was received, the book value at that moment, and
+      // the journal entry that booked it (so it can be cancelled again).
+      name: '022_asset_disposal',
+      sql: `
+        ALTER TABLE fixed_assets ADD COLUMN disposed_date TEXT;
+        ALTER TABLE fixed_assets ADD COLUMN disposal_proceeds REAL;
+        ALTER TABLE fixed_assets ADD COLUMN disposal_book_value REAL;
+        ALTER TABLE fixed_assets ADD COLUMN disposal_journal_id TEXT;
+      `,
+    },
   ]
 
   // An existing database that is about to change structure gets a copy first (a new database has nothing to lose).

@@ -371,7 +371,11 @@ export type FixedAssetInput = {
 export type FixedAsset = FixedAssetInput & {
   id: string; is_active: number; created_at: string
   monthlyDepreciation: number; accumulatedDepreciation: number; bookValue: number; fullyDepreciated: boolean
+  disposed: boolean; disposed_date: string | null; disposalProceeds: number | null; disposalGainLoss: number | null
+  lastDepreciation: { year: number; month: number } | null
 }
+
+export type AssetDisposalInput = { date: string; proceeds: number; proceeds_account_id?: string | null; gain_loss_account_id?: string | null }
 
 export const fixedAssetDb = {
   list:   (companyId: string) => bridge().listFixedAssets(companyId) as Promise<FixedAsset[]>,
@@ -380,6 +384,9 @@ export const fixedAssetDb = {
   toggleActive: (id: string, isActive: boolean) => bridge().toggleFixedAsset(id, isActive) as Promise<{ ok: boolean }>,
   generateDepreciation: (companyId: string, month: number, year: number) =>
     bridge().generateDepreciation(companyId, month, year) as Promise<{ ok: boolean; generated: string[]; skipped: string[] }>,
+  dispose: (id: string, input: AssetDisposalInput) =>
+    bridge().disposeFixedAsset(id, input) as Promise<{ ok: boolean; entry_id: string; entry_number: string; bookValue: number; gainLoss: number }>,
+  cancelDisposal: (id: string) => bridge().cancelAssetDisposal(id) as Promise<{ ok: boolean }>,
 }
 
 // ── Budgets ────────────────────────────────────────────────────────────────

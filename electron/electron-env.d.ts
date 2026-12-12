@@ -117,6 +117,8 @@ interface Window {
     deleteFixedAsset:     (id: string)                                           => Promise<{ ok: boolean }>
     toggleFixedAsset:     (id: string, isActive: boolean)                        => Promise<{ ok: boolean }>
     generateDepreciation: (companyId: string, month: number, year: number)       => Promise<{ ok: boolean; generated: string[]; skipped: string[] }>
+    disposeFixedAsset:    (id: string, input: unknown)                           => Promise<{ ok: boolean; entry_id: string; entry_number: string; bookValue: number; gainLoss: number }>
+    cancelAssetDisposal:  (id: string)                                           => Promise<{ ok: boolean }>
     // Budgets
     listBudgetGrid:    (companyId: string, year: number)                         => Promise<unknown[]>
     saveBudgetGrid:    (companyId: string, year: number, rows: unknown[])        => Promise<{ ok: boolean }>

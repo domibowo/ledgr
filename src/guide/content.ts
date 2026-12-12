@@ -86,7 +86,11 @@ export const GUIDE = {
   'page.fixed-assets': {
     section: 'records', route: '/fixed-assets', handbook: '/akhir-periode/aset-tetap',
     title: ['Aset Tetap', 'Fixed Assets'],
-    short: ['Daftar aset beserta penyusutan garis lurus per bulan dan nilai bukunya.', 'The asset register with monthly straight-line depreciation and book value.'],
+    short: ['Daftar aset beserta penyusutan garis lurus per bulan, nilai bukunya, dan pelepasan aset (dijual atau dihapuskan).', 'The asset register with monthly straight-line depreciation, book value, and disposal of assets (sold or written off).'],
+    long: [
+      'Untuk menjual atau menghapuskan aset, klik ikon Lepas aset di kolom Aksi. Ledgr menghitung nilai buku dan laba/rugi pelepasan lalu membuat jurnalnya. Buat penyusutan sampai bulan sebelum pelepasan lebih dulu supaya angkanya tepat. Pelepasan yang keliru bisa dibatalkan.',
+      'To sell or write off an asset, click the Dispose icon in the Actions column. Ledgr works out the book value and the gain or loss on disposal and creates the journal. Generate depreciation up to the month before the disposal first so the figures are right. A disposal made by mistake can be cancelled.',
+    ],
   },
   'page.budget': {
     section: 'reports', route: '/budget', handbook: '/akhir-periode/anggaran',

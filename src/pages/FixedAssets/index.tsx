@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { PlusCircle, Trash2, X, Zap, Power } from 'lucide-react'
+import { PlusCircle, Trash2, X, Zap, Power, PackageMinus, Undo2 } from 'lucide-react'
 import { useCompanyStore } from '../../store/company.store'
 import { fixedAssetDb, type FixedAsset, type FixedAssetInput } from '../../lib/db'
 import { accountDb } from '../../lib/db'
@@ -10,6 +10,7 @@ import { useTranslation } from '../../lib/i18n'
 import type { Account } from '../../types/account.types'
 import { InfoTip } from '../../components/InfoTip'
 import { NoCompanyNotice } from '../../components/NoCompanyNotice'
+import { DisposeModal } from './DisposeModal'
 
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des']
 
@@ -22,6 +23,7 @@ export function FixedAssets() {
   const [loading, setLoading] = useState(true)
   const [formOpen, setFormOpen] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [disposing, setDisposing] = useState<FixedAsset | null>(null)
 
   const now = new Date()
   const [depMonth, setDepMonth] = useState(now.getMonth() + 1)
@@ -51,6 +53,19 @@ export function FixedAssets() {
     setBusyId(id)
     try {
       await fixedAssetDb.delete(id)
+      load()
+    } catch (err) {
+      alert(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function handleCancelDisposal(a: FixedAsset) {
+    if (!confirm(t(`Batalkan pelepasan "${a.name}"? Jurnal pelepasannya dihapus dan aset kembali aktif.`, `Cancel the disposal of "${a.name}"? Its disposal journal is deleted and the asset is active again.`))) return
+    setBusyId(a.id)
+    try {
+      await fixedAssetDb.cancelDisposal(a.id)
       load()
     } catch (err) {
       alert(err instanceof Error ? err.message : String(err))
@@ -103,7 +118,7 @@ export function FixedAssets() {
               {MONTHS.map((m, i) => <option key={i + 1} value={i + 1}>{m}</option>)}
             </select>
             <select value={depYear} onChange={e => setDepYear(parseInt(e.target.value))} style={{ padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, background: 'var(--card-bg)', color: 'var(--text-primary)', fontSize: 13 }}>
-              {[2023, 2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
+              {Array.from({ length: now.getFullYear() + 1 - 2023 + 1 }, (_, i) => 2023 + i).map(y => <option key={y} value={y}>{y}</option>)}
             </select>
             <button
               type="button"
@@ -160,7 +175,16 @@ export function FixedAssets() {
                       <td style={{ ...tdStyle, textAlign: 'right' }}>{formatIDR(a.accumulatedDepreciation)}</td>
                       <td style={{ ...tdStyle, textAlign: 'right', fontWeight: 600 }}>{formatIDR(a.bookValue)}</td>
                       <td style={tdStyle}>
-                        {a.fullyDepreciated ? (
+                        {a.disposed ? (
+                          <>
+                            <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 700, background: 'var(--border)', color: 'var(--text-secondary)' }}>{t('Dilepas', 'Disposed')} {a.disposed_date ? formatDate(a.disposed_date) : ''}</span>
+                            <div style={{ fontSize: 11, marginTop: 3, color: (a.disposalGainLoss ?? 0) > 0 ? 'var(--income)' : (a.disposalGainLoss ?? 0) < 0 ? 'var(--expense)' : 'var(--text-hint)' }}>
+                              {(a.disposalGainLoss ?? 0) > 0 ? t('Laba', 'Gain') : (a.disposalGainLoss ?? 0) < 0 ? t('Rugi', 'Loss') : t('Tanpa laba/rugi', 'No gain/loss')}
+                              {(a.disposalGainLoss ?? 0) !== 0 && ` ${formatIDR(Math.abs(a.disposalGainLoss ?? 0))}`}
+                              {` · ${t('hasil', 'proceeds')} ${formatIDR(a.disposalProceeds ?? 0)}`}
+                            </div>
+                          </>
+                        ) : a.fullyDepreciated ? (
                           <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 700, background: 'var(--border)', color: 'var(--text-secondary)' }}>{t('Lunas Susut', 'Fully Depreciated')}</span>
                         ) : a.is_active ? (
                           <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 700, background: 'var(--income-bg)', color: 'var(--income)' }}>{t('Aktif', 'Active')}</span>
@@ -170,9 +194,20 @@ export function FixedAssets() {
                       </td>
                       <td style={{ ...tdStyle, textAlign: 'center' }}>
                         <div style={{ display: 'inline-flex', gap: 4 }}>
-                          <button type="button" onClick={() => handleToggle(a.id, a.is_active)} disabled={busyId === a.id} title={a.is_active ? t('Nonaktifkan', 'Deactivate') : t('Aktifkan', 'Activate')} style={iconBtnStyle}>
-                            <Power size={13} />
-                          </button>
+                          {a.disposed ? (
+                            <button type="button" onClick={() => handleCancelDisposal(a)} disabled={busyId === a.id} title={t('Batalkan pelepasan', 'Cancel disposal')} style={iconBtnStyle}>
+                              <Undo2 size={13} />
+                            </button>
+                          ) : (
+                            <>
+                              <button type="button" onClick={() => setDisposing(a)} disabled={busyId === a.id} title={t('Lepas aset (jual / hapuskan)', 'Dispose of asset (sell / write off)')} style={iconBtnStyle}>
+                                <PackageMinus size={13} />
+                              </button>
+                              <button type="button" onClick={() => handleToggle(a.id, a.is_active)} disabled={busyId === a.id} title={a.is_active ? t('Nonaktifkan', 'Deactivate') : t('Aktifkan', 'Activate')} style={iconBtnStyle}>
+                                <Power size={13} />
+                              </button>
+                            </>
+                          )}
                           <button type="button" onClick={() => handleDelete(a.id)} disabled={busyId === a.id} title={t('Hapus', 'Delete')} style={iconBtnStyle}>
                             <Trash2 size={13} />
                           </button>
@@ -185,6 +220,15 @@ export function FixedAssets() {
             </table>
           </div>
         </>
+      )}
+
+      {disposing && (
+        <DisposeModal
+          asset={disposing}
+          accounts={accounts}
+          onClose={() => setDisposing(null)}
+          onDone={() => { setDisposing(null); load() }}
+        />
       )}
 
       {formOpen && activeCompanyId && (

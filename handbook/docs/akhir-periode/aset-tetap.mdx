@@ -57,7 +57,8 @@ Setelah itu Ledgr menampilkan daftar aset yang dibuatkan jurnal dan daftar **Dil
 
 - belum diperoleh pada bulan itu,
 - jurnal bulan itu sudah pernah dibuat (aman diklik dua kali),
-- atau sudah disusutkan penuh.
+- sudah disusutkan penuh,
+- atau sudah [dilepas](#4-menjual-atau-menghapuskan-aset).
 
 Aset yang **Nonaktif** tidak diproses sama sekali dan tidak muncul di daftar itu.
 Bulan terakhir otomatis disesuaikan agar total penyusutan tidak melebihi harga perolehan dikurangi nilai residu. Status
@@ -68,7 +69,41 @@ Jurnal penyusutan ditolak seluruhnya bila bulannya berada di periode yang sudah 
 [Tutup buku](./tutup-buku.mdx).
 :::
 
-## 4. Mengubah dan menghapus
+## 4. Menjual atau menghapuskan aset
+
+Aset yang dijual, dibuang, atau dihapuskan dilepas lewat tombol **Lepas aset** (ikon kotak) di kolom **Aksi**. Isi:
+
+| Kolom | Isinya |
+| --- | --- |
+| **Tanggal Pelepasan** | Tidak boleh sebelum tanggal perolehan, dan tidak boleh di periode yang sudah ditutup. |
+| **Hasil Pelepasan (Rp)** | Uang yang diterima. Isi **0** bila aset dibuang atau dihapuskan tanpa hasil. |
+| **Diterima di akun** | Akun kas, bank, atau piutang tempat hasil masuk. Hanya muncul bila hasilnya lebih dari 0. |
+| **Akun laba/rugi** | Akun pendapatan atau beban untuk selisihnya. Hanya muncul bila ada selisih. |
+
+Dialog langsung menghitung **nilai buku** (harga perolehan dikurangi akumulasi penyusutan yang tercatat) dan **laba** atau
+**rugi** pelepasan: hasil dikurangi nilai buku. Ledgr membuat satu jurnal yang langsung diposting, nomornya berawalan
+`PELEPASAN-`:
+
+- debit akun penerimaan sebesar hasil pelepasan,
+- debit akun akumulasi penyusutan sebesar seluruh akumulasinya,
+- kredit akun aset sebesar harga perolehan,
+- selisihnya ke akun laba/rugi: kredit bila laba, debit bila rugi.
+
+Bagan akun standar tidak punya akun laba/rugi pelepasan. Tambahkan dulu di [Bagan akun](../menyiapkan/bagan-akun.mdx),
+misalnya "Laba/Rugi Pelepasan Aset" bertipe Pendapatan atau Beban.
+
+:::caution[Buat penyusutan sampai bulan sebelum pelepasan dulu]
+Nilai buku dan laba/rugi dihitung dari penyusutan **yang sudah tercatat**. Bila penyusutan belum dibuat sampai bulan
+sebelum tanggal pelepasan, dialog memperingatkannya. Buat jurnal penyusutannya dulu (langkah 3) supaya angkanya tepat.
+Bila penyusutan aset itu memang tidak Anda catat di Ledgr, lanjutkan saja. Ledgr menolak pelepasan bila penyusutan sudah
+dibuat untuk bulan **setelah** tanggal pelepasan.
+:::
+
+Setelah dilepas, aset tampil dengan status **Dilepas** beserta laba atau ruginya, nilai bukunya menjadi nol, tidak disusutkan
+lagi, dan tidak bisa dihapus. Bila keliru, klik **Batalkan pelepasan**: jurnal pelepasannya dihapus dan aset kembali aktif.
+Pembatalan juga ditolak bila tanggal pelepasannya berada di periode yang sudah ditutup.
+
+## 5. Mengubah dan menghapus
 
 - **Nonaktifkan** menghentikan penyusutan berikutnya tanpa menghapus riwayat.
 - **Hapus** hanya bisa untuk aset yang belum punya riwayat penyusutan. Setelah ada, Ledgr menolak dan menyarankan

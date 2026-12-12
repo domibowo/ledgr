@@ -200,6 +200,89 @@ describe('handlers on the web adapter', () => {
     await call('journal:delete', id)
   })
 
+  it('disposing of a fixed asset books the sale and the gain, stops depreciation, and can be cancelled', async () => {
+    const accounts = await call<{ id: string; code: string; type: string; sub_type: string | null; is_header: number }[]>('accounts:list', C)
+    const ok = (a: { is_header: number }) => a.is_header === 0
+    const bank = accounts.find(a => a.sub_type === 'CASH_BANK' && ok(a))!
+    const assetAcc = accounts.find(a => a.type === 'ASSET' && a.sub_type !== 'CASH_BANK' && ok(a))!
+    const accumAcc = accounts.find(a => a.type === 'ASSET' && a.id !== assetAcc.id && a.sub_type !== 'CASH_BANK' && ok(a))!
+    const deprAcc = accounts.find(a => a.type === 'EXPENSE' && ok(a))!
+    const gainAcc = accounts.find(a => a.type === 'INCOME' && ok(a))!
+    const created = await call('fixed-assets:create', { company_id: C, name: 'Mesin Uji Lepas', asset_account_id: assetAcc.id, depreciation_account_id: deprAcc.id, accum_depr_account_id: accumAcc.id, acquisition_date: '2027-01-15', acquisition_cost: 12_000_000, salvage_value: 0, useful_life_months: 12 })
+    const id = created.id as string
+    for (let m = 1; m <= 6; m++) await call('fixed-assets:generate-depreciation', C, m, 2027)
+    const find = async () => (await call<any[]>('fixed-assets:list', C)).find(a => a.id === id)!
+    expect((await find()).bookValue).toBe(6_000_000)
+
+    // sold for 7,000,000 on 30 June: book value 6,000,000, so a gain of 1,000,000
+    const res = await call('fixed-assets:dispose', id, { date: '2027-06-30', proceeds: 7_000_000, proceeds_account_id: bank.id, gain_loss_account_id: gainAcc.id })
+    expect(res).toMatchObject({ ok: true, bookValue: 6_000_000, gainLoss: 1_000_000 })
+    const entry = await call('journal:get', res.entry_id)
+    expect(entry.is_posted).toBe(1)
+    expect(entry.date).toBe('2027-06-30')
+    const by = (acc: string, type: string) => entry.lines.filter((l: any) => l.account_id === acc && l.type === type).reduce((s: number, l: any) => s + l.amount, 0)
+    expect(by(bank.id, 'DEBIT')).toBe(7_000_000)
+    expect(by(accumAcc.id, 'DEBIT')).toBe(6_000_000)
+    expect(by(assetAcc.id, 'CREDIT')).toBe(12_000_000)
+    expect(by(gainAcc.id, 'CREDIT')).toBe(1_000_000)
+
+    const after = await find()
+    expect(after).toMatchObject({ disposed: true, disposed_date: '2027-06-30', bookValue: 0, disposalProceeds: 7_000_000, disposalGainLoss: 1_000_000 })
+
+    // no more depreciation, no deleting, no second disposal
+    const gen = await call('fixed-assets:generate-depreciation', C, 7, 2027)
+    expect(gen.generated).not.toContain('Mesin Uji Lepas')
+    expect(gen.skipped.join(' ')).toMatch(/Mesin Uji Lepas \(sudah dilepas\)/)
+    await expect(call('fixed-assets:delete', id)).rejects.toThrow(/dilepas/)
+    await expect(call('fixed-assets:dispose', id, { date: '2027-07-01', proceeds: 0 })).rejects.toThrow(/sudah dilepas/)
+
+    // cancel: the journal goes, the asset is live again and can be depreciated for July
+    await call('fixed-assets:cancel-disposal', id)
+    expect(await call('journal:get', res.entry_id)).toBeNull()
+    expect(await find()).toMatchObject({ disposed: false, bookValue: 6_000_000 })
+    expect((await call('fixed-assets:generate-depreciation', C, 7, 2027)).generated).toContain('Mesin Uji Lepas')
+    await expect(call('fixed-assets:cancel-disposal', id)).rejects.toThrow(/belum dilepas/)
+  })
+
+  it('refuses a disposal that would be wrong: bad dates, missing accounts, depreciation booked after it, a closed period', async () => {
+    const accounts = await call<{ id: string; type: string; sub_type: string | null; is_header: number }[]>('accounts:list', C)
+    const ok = (a: { is_header: number }) => a.is_header === 0
+    const bank = accounts.find(a => a.sub_type === 'CASH_BANK' && ok(a))!
+    const assetAcc = accounts.find(a => a.type === 'ASSET' && a.sub_type !== 'CASH_BANK' && ok(a))!
+    const accumAcc = accounts.find(a => a.type === 'ASSET' && a.id !== assetAcc.id && a.sub_type !== 'CASH_BANK' && ok(a))!
+    const deprAcc = accounts.find(a => a.type === 'EXPENSE' && ok(a))!
+    const gainAcc = accounts.find(a => a.type === 'INCOME' && ok(a))!
+    const { id } = await call('fixed-assets:create', { company_id: C, name: 'Laptop Uji Tolak', asset_account_id: assetAcc.id, depreciation_account_id: deprAcc.id, accum_depr_account_id: accumAcc.id, acquisition_date: '2027-03-10', acquisition_cost: 6_000_000, salvage_value: 0, useful_life_months: 12 })
+    for (const m of [3, 4, 5]) await call('fixed-assets:generate-depreciation', C, m, 2027) // 3 x 500,000
+
+    await expect(call('fixed-assets:dispose', id, { date: '2027-02-01', proceeds: 0, gain_loss_account_id: gainAcc.id })).rejects.toThrow(/sebelum tanggal perolehan/)
+    await expect(call('fixed-assets:dispose', id, { date: 'bukan-tanggal', proceeds: 0 })).rejects.toThrow(/tanggal/i)
+    await expect(call('fixed-assets:dispose', id, { date: '2027-05-31', proceeds: -5 })).rejects.toThrow(/hasil/i)
+    // proceeds but no account to receive them
+    await expect(call('fixed-assets:dispose', id, { date: '2027-05-31', proceeds: 1_000_000, gain_loss_account_id: gainAcc.id })).rejects.toThrow(/akun penerimaan/i)
+    // a difference to book (4,500,000 here) but no gain/loss account
+    await expect(call('fixed-assets:dispose', id, { date: '2027-05-31', proceeds: 1_000_000, proceeds_account_id: bank.id })).rejects.toThrow(/akun laba\/rugi/i)
+    // the gain/loss account must be an income or expense account; a header or foreign account is refused
+    await expect(call('fixed-assets:dispose', id, { date: '2027-05-31', proceeds: 1_000_000, proceeds_account_id: bank.id, gain_loss_account_id: assetAcc.id })).rejects.toThrow(/pendapatan atau beban/i)
+    await expect(call('fixed-assets:dispose', id, { date: '2027-05-31', proceeds: 1_000_000, proceeds_account_id: 'bukan-akun', gain_loss_account_id: gainAcc.id })).rejects.toThrow(/akun penerimaan/i)
+    // depreciation already booked for May: a disposal in April would leave it after the disposal
+    await expect(call('fixed-assets:dispose', id, { date: '2027-04-15', proceeds: 0, gain_loss_account_id: gainAcc.id })).rejects.toThrow(/setelah tanggal pelepasan/)
+
+    // a closed period refuses it
+    const p = await call('periods:create', { company_id: C, name: 'Jun 2027 uji', start_date: '2027-06-01', end_date: '2027-06-30' })
+    await call('periods:close', p.id)
+    await expect(call('fixed-assets:dispose', id, { date: '2027-06-10', proceeds: 0, gain_loss_account_id: gainAcc.id })).rejects.toThrow(/sudah ditutup/)
+    await call('periods:reopen', p.id)
+    await call('periods:delete', p.id)
+
+    // nothing was written by the refusals; a valid one still works (loss: scrapped for nothing, book value 4,500,000)
+    expect((await call<any[]>('fixed-assets:list', C)).find(a => a.id === id)!.disposed).toBe(false)
+    const res = await call('fixed-assets:dispose', id, { date: '2027-05-31', proceeds: 0, gain_loss_account_id: gainAcc.id })
+    expect(res.gainLoss).toBe(-4_500_000)
+    expect((await call('journal:get', res.entry_id)).lines.find((l: any) => l.account_id === gainAcc.id)).toMatchObject({ type: 'DEBIT', amount: 4_500_000 })
+    await call('fixed-assets:cancel-disposal', id)
+  })
+
   it('exports Excel as a download (a real xlsx archive)', async () => {
     downloads.length = 0
     const res = await call('reports:export', C, 'PROFIT_LOSS', 'November 2026', 11, 2026, 'xlsx')

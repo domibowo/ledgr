@@ -127,6 +127,8 @@ export function createDbBridge(ipcRenderer: IpcLike) {
     toggleFixedAsset:   (id: string, isActive: boolean)          => ipcRenderer.invoke('fixed-assets:toggle-active', id, isActive),
     generateDepreciation: (companyId: string, month: number, year: number) =>
                             ipcRenderer.invoke('fixed-assets:generate-depreciation', companyId, month, year),
+    disposeFixedAsset:  (id: string, input: unknown)             => ipcRenderer.invoke('fixed-assets:dispose', id, input),
+    cancelAssetDisposal: (id: string)                            => ipcRenderer.invoke('fixed-assets:cancel-disposal', id),
 
     // Budgets
     listBudgetGrid: (companyId: string, year: number)            => ipcRenderer.invoke('budgets:list-grid', companyId, year),
