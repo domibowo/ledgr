@@ -16,6 +16,7 @@ import { registerPayrollHandlers } from '../electron/ipc/payroll'
 import { registerSptMasaHandlers } from '../electron/ipc/sptMasa'
 import { registerUnifikasiHandlers } from '../electron/ipc/unifikasi'
 import { registerFixedAssetHandlers } from '../electron/ipc/fixedAssets'
+import { registerInventoryHandlers } from '../electron/ipc/inventory'
 import { registerBudgetHandlers } from '../electron/ipc/budgets'
 import { registerBankReconciliationHandlers } from '../electron/ipc/bankReconciliation'
 import { registerReportHandlers } from '../electron/ipc/reports'
@@ -37,6 +38,7 @@ export function registerWebHandlers() {
   registerSptMasaHandlers()
   registerUnifikasiHandlers()
   registerFixedAssetHandlers()
+  registerInventoryHandlers()
   registerBudgetHandlers()
   registerBankReconciliationHandlers()
   registerReportHandlers()

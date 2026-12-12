@@ -1,0 +1,107 @@
+---
+title: Persediaan
+sidebar_position: 5
+---
+
+:::info[Di Excel → di Ledgr]
+Sheet "stok barang" dengan kolom kode, nama, jumlah, dan harga beli → menu **Persediaan**. Ledgr menghitung stok dan harga
+pokok dari catatan barang masuk dan keluar, dan tiap catatan membuat jurnalnya sendiri. Jadi stok dan Buku Besar tidak
+bisa berjalan sendiri-sendiri.
+:::
+
+Bab ini untuk **barang dagang**: barang yang dibeli lalu dijual kembali. Ledgr belum menangani barang produksi (bahan
+baku, barang dalam proses, barang jadi).
+
+## 1. Siapkan akunnya
+
+Setiap barang memakai dua akun:
+
+- **Akun persediaan**: akun **Aset** tempat nilai stok dicatat, misalnya *1-1200 Persediaan Barang*.
+- **Akun HPP**: akun **Beban** tempat harga pokok barang yang terjual dicatat, misalnya *5-1000 Harga Pokok Penjualan*.
+
+Bagan akun standar sudah memuat keduanya. Kalau perusahaan Anda memakai bagan lain atau data contoh, tambahkan dulu di
+**Buku Besar**. Tanpa akun beban, kotak pilihan akun HPP kosong dan halaman memberi tahu Anda.
+
+## 2. Tambah barang
+
+Buka **Persediaan**, tekan **Tambah Barang**, lalu isi **Kode**, **Nama Barang**, **Satuan** (rim, pcs, kg), **Akun
+Persediaan**, dan **Akun HPP**. Kode harus unik di perusahaan.
+
+Setelah barang punya mutasi, kedua akunnya tidak bisa diganti lagi, dan barangnya tidak bisa dihapus. Nonaktifkan saja
+barang yang tidak dipakai.
+
+## 3. Barang masuk (pembelian dan saldo awal)
+
+Tekan ikon **Barang masuk** di baris barang. Isi **Tanggal**, **Jumlah**, **Biaya per satuan**, dan **akun lawan**:
+
+| Keadaannya | Akun lawan |
+| --- | --- |
+| Beli tunai | Kas atau Bank |
+| Beli kredit | **Utang Usaha**, lalu pilih pemasoknya |
+| Saldo awal | Akun modal (lihat [Saldo awal](../menyiapkan/saldo-awal.mdx)) |
+
+Ledgr membuat jurnal: **Debit** akun persediaan, **Kredit** akun lawan. Pemasok hanya bisa dipilih bila akun lawannya
+Utang Usaha yang sudah ditandai (lihat [Piutang dan utang](./piutang-utang.mdx)).
+
+## 4. Barang keluar (penjualan)
+
+Tekan ikon **Barang keluar**, lalu isi **Tanggal** dan **Jumlah**. Ledgr menghitung harga pokoknya dan membuat jurnal:
+**Debit** akun HPP, **Kredit** akun persediaan.
+
+:::note
+Barang keluar hanya mencatat **stok dan HPP**. Pendapatan penjualannya tetap Anda catat sebagai jurnal seperti biasa di
+[Jurnal](./jurnal.mdx).
+:::
+
+Penjualan melebihi stok ditolak dengan pesan "Stok tidak cukup". Dialog sudah menunjukkan penyebabnya sebelum Anda
+menyimpan.
+
+## 5. Harga pokok: rata-rata tertimbang
+
+Ledgr memakai **rata-rata tertimbang** (moving average). Setiap pembelian mengubah biaya rata-rata per satuan.
+Contoh: beli 10 rim seharga Rp 1.000, lalu 10 rim seharga Rp 1.200.
+
+| Langkah | Stok | Nilai | Biaya rata-rata |
+| --- | --- | --- | --- |
+| Beli 10 @ Rp 1.000 | 10 | Rp 10.000 | Rp 1.000 |
+| Beli 10 @ Rp 1.200 | 20 | Rp 22.000 | Rp 1.100 |
+| Jual 5 | 15 | Rp 16.500 | Rp 1.100 |
+
+HPP penjualan itu Rp 5.500 (5 × Rp 1.100). Saat seluruh stok terjual, seluruh sisa nilai ikut keluar, jadi stok nol
+selalu bernilai nol. Metode FIFO belum tersedia.
+
+## 6. Penyesuaian stok (stok opname)
+
+Kalau hitungan fisik berbeda dari catatan, tekan ikon **Sesuaikan stok** dan pilih:
+
+- **Stok lebih (ditemukan)**: stok bertambah, dinilai dengan biaya rata-rata saat ini.
+- **Stok kurang (hilang/rusak)**: stok berkurang pada biaya rata-rata.
+
+Pilih satu **akun selisih persediaan** (biasanya akun beban) sebagai lawannya. Barang yang stoknya nol dan ditemukan lagi
+butuh **Biaya per satuan**.
+
+## 7. Laporan Stok dan pencocokan dengan Buku Besar
+
+Tab **Laporan Stok** menampilkan stok, biaya rata-rata, dan nilai tiap barang pada tanggal yang Anda pilih, lalu
+membandingkan totalnya dengan saldo akun persediaan di Buku Besar. Kolom **Selisih** seharusnya **Rp 0**.
+
+:::caution[Selisih bukan nol?]
+Penyebab yang biasa: ada **jurnal manual** (termasuk yang masih draf) di akun persediaan itu, atau **saldo awal** yang
+dicatat sebagai jurnal biasa, bukan sebagai barang masuk. Ledgr menampilkan selisihnya, tidak menyembunyikannya. Pindahkan
+saldo awal menjadi barang masuk, atau perbaiki jurnal manualnya.
+:::
+
+## 8. Aturan dan koreksi
+
+- **Tanggal** mutasi tidak boleh lebih awal daripada mutasi terakhir barang itu. Ini menjaga harga pokok yang sudah
+  dijurnalkan tidak berubah di belakang layar.
+- Mutasi di **periode yang sudah ditutup** ditolak. Lihat [Tutup buku](../akhir-periode/tutup-buku.mdx).
+- Salah mencatat? Buka **Riwayat** barang itu dan tekan **Batalkan** pada mutasi **terakhir**. Jurnalnya ikut dihapus dan
+  tercatat di log audit. Mutasi yang lebih lama bisa dibatalkan setelah yang lebih baru dibatalkan.
+- Barang yang **nonaktif** tidak bisa menerima mutasi baru.
+
+## Yang belum ada
+
+FIFO, barang produksi (resep dan barang dalam proses), harga jual dan faktur penjualan, beberapa gudang, nomor batch atau
+serial, dan penurunan nilai ke nilai realisasi bersih. Persediaan di catatan atas laporan keuangan tetap mengikuti
+kebijakan yang Anda tulis sendiri.

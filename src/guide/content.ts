@@ -92,6 +92,15 @@ export const GUIDE = {
       'To sell or write off an asset, click the Dispose icon in the Actions column. Ledgr works out the book value and the gain or loss on disposal and creates the journal. Generate depreciation up to the month before the disposal first so the figures are right. A disposal made by mistake can be cancelled.',
     ],
   },
+  'page.inventory': {
+    section: 'records', route: '/inventory', handbook: '/harian/persediaan',
+    title: ['Persediaan', 'Inventory'],
+    short: ['Daftar barang dagang dengan stok, harga pokok rata-rata, dan nilainya. Pembelian, penjualan, dan penyesuaian stok membuat jurnalnya sendiri.', 'Trading goods with their stock, average cost and value. Purchases, sales and stock adjustments create their own journals.'],
+    long: [
+      'Setiap barang punya akun persediaan dan akun HPP. Saat Anda mencatat barang masuk, keluar, atau penyesuaian, Ledgr menghitung biayanya dengan rata-rata tertimbang dan langsung memposting jurnalnya. Penjualan hanya membukukan stok dan HPP; pendapatan tetap Anda catat sebagai jurnal seperti biasa.\n\nTab Laporan Stok menunjukkan stok dan nilai per barang pada tanggal tertentu, lalu membandingkannya dengan saldo akun persediaan di Buku Besar. Selisih berarti ada jurnal manual di akun itu.',
+      'Each item has an inventory account and a cost-of-goods-sold account. When you record stock in, out or an adjustment, Ledgr works out the cost at weighted average and posts the journal straight away. A sale only books stock and cost of goods sold; you still record the revenue as a normal journal.\n\nThe Stock Report tab shows stock and value per item at a date and compares it with the inventory accounts in the ledger. A difference means a manual journal touched one of those accounts.',
+    ],
+  },
   'page.budget': {
     section: 'reports', route: '/budget', handbook: '/akhir-periode/anggaran',
     title: ['Anggaran', 'Budget'],

@@ -389,6 +389,54 @@ export const fixedAssetDb = {
   cancelDisposal: (id: string) => bridge().cancelAssetDisposal(id) as Promise<{ ok: boolean }>,
 }
 
+// ── Inventory (persediaan) ───────────────────────────────────────────────────────────
+
+export type InventoryKind = 'IN' | 'OUT' | 'ADJUST_IN' | 'ADJUST_OUT'
+
+export type InventoryItem = {
+  id: string; company_id: string; code: string; name: string; unit: string
+  inventory_account_id: string; cogs_account_id: string; is_active: number
+  quantity: number; avgCost: number; value: number
+  lastMovementDate: string | null; hasMovements: boolean
+}
+
+export type InventoryItemInput = {
+  id?: string; company_id: string; code: string; name: string; unit: string
+  inventory_account_id: string; cogs_account_id: string; is_active?: boolean
+}
+
+export type InventoryMoveInput = {
+  item_id: string; kind: InventoryKind; date: string; quantity: number; unit_cost?: number
+  counter_account_id?: string | null; party_id?: string | null; reference?: string | null; description?: string | null
+}
+
+export type InventoryMovement = {
+  id: string; date: string; kind: InventoryKind; quantity: number; unit_cost: number; total_cost: number
+  qty_after: number; value_after: number; counter_account_id: string | null; party_id: string | null
+  reference: string | null; description: string | null; journal_entry_id: string | null
+  entry_number: string | null; isLatest: boolean
+}
+
+export type InventoryReport = {
+  asOf: string
+  rows: { item_id: string; code: string; name: string; unit: string; quantity: number; avgCost: number; value: number; inventory_account_id: string }[]
+  totalValue: number
+  accounts: { account_id: string; code: string; name: string; itemsValue: number; ledgerBalance: number; difference: number }[]
+  ledgerTotal: number
+  difference: number
+}
+
+export const inventoryDb = {
+  items:      (companyId: string) => bridge().listInventoryItems(companyId) as Promise<InventoryItem[]>,
+  saveItem:   (input: InventoryItemInput) => bridge().saveInventoryItem(input) as Promise<{ ok: boolean; id: string }>,
+  deleteItem: (id: string) => bridge().deleteInventoryItem(id) as Promise<{ ok: boolean }>,
+  move:       (input: InventoryMoveInput) =>
+    bridge().moveInventory(input) as Promise<{ ok: boolean; id: string; entry_id: string; entry_number: string; totalCost: number; unitCost: number; quantity_after: number; value_after: number }>,
+  history:    (itemId: string) => bridge().inventoryHistory(itemId) as Promise<InventoryMovement[]>,
+  cancelLast: (movementId: string) => bridge().cancelInventoryMove(movementId) as Promise<{ ok: boolean }>,
+  report:     (companyId: string, asOf: string) => bridge().inventoryReport(companyId, asOf) as Promise<InventoryReport>,
+}
+
 // ── Budgets ────────────────────────────────────────────────────────────────
 
 export type BudgetGridRow = { account_id: string; code: string; name: string; type: 'INCOME' | 'EXPENSE'; months: number[] }

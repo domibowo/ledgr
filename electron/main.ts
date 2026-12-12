@@ -19,6 +19,7 @@ import { registerPayrollHandlers } from './ipc/payroll'
 import { registerSptMasaHandlers } from './ipc/sptMasa'
 import { registerUnifikasiHandlers } from './ipc/unifikasi'
 import { registerFixedAssetHandlers } from './ipc/fixedAssets'
+import { registerInventoryHandlers } from './ipc/inventory'
 import { registerBudgetHandlers } from './ipc/budgets'
 import { registerBankReconciliationHandlers } from './ipc/bankReconciliation'
 import { registerReportHandlers } from './ipc/reports'
@@ -158,6 +159,7 @@ function startApp() {
   registerSptMasaHandlers()
   registerUnifikasiHandlers()
   registerFixedAssetHandlers()
+  registerInventoryHandlers()
   registerBudgetHandlers()
   registerBankReconciliationHandlers()
   registerReportHandlers()

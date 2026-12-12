@@ -283,6 +283,249 @@ describe('handlers on the web adapter', () => {
     await call('fixed-assets:cancel-disposal', id)
   })
 
+  // ---- inventory (persediaan) -------------------------------------------------------------
+  type Acc = { id: string; code: string; type: string; sub_type: string | null; is_header: number }
+  const invAccounts = async (company: string, skip: string[] = []) => {
+    const accounts = await call<Acc[]>('accounts:list', company)
+    const ok = (a: Acc) => a.is_header === 0 && !skip.includes(a.id)
+    return {
+      accounts,
+      bank: accounts.find(a => a.sub_type === 'CASH_BANK' && ok(a))!,
+      ap: accounts.find(a => a.sub_type === 'AP_CONTROL' && ok(a))!,
+      inventory: accounts.filter(a => a.type === 'ASSET' && !a.sub_type && ok(a)),
+      cogs: accounts.filter(a => a.type === 'EXPENSE' && ok(a)),
+      income: accounts.find(a => a.type === 'INCOME' && ok(a))!,
+      equity: accounts.find(a => a.type === 'EQUITY' && ok(a))!,
+    }
+  }
+  const newItem = async (company: string, over: Record<string, unknown> = {}) => {
+    const a = await invAccounts(company)
+    const code = `BRG-${Math.random().toString(36).slice(2, 8)}`
+    const res = await call('inventory:item-save', { company_id: company, code, name: 'Kertas A4', unit: 'rim', inventory_account_id: a.inventory[0].id, cogs_account_id: a.cogs[0].id, ...over })
+    return { id: res.id as string, code, a }
+  }
+
+  it('inventory items: create, list, update, and refuse bad accounts and a duplicate code', async () => {
+    const a = await invAccounts(C)
+    const base = { company_id: C, code: 'BRG-001', name: 'Kertas A4', unit: 'rim', inventory_account_id: a.inventory[0].id, cogs_account_id: a.cogs[0].id }
+    const saved = await call('inventory:item-save', base)
+    expect(saved.ok).toBe(true)
+    const row = (await call<any[]>('inventory:items', C)).find(i => i.id === saved.id)
+    expect(row).toMatchObject({ code: 'BRG-001', name: 'Kertas A4', unit: 'rim', quantity: 0, value: 0, avgCost: 0, lastMovementDate: null, hasMovements: false })
+
+    await call('inventory:item-save', { ...base, id: saved.id, name: 'Kertas A4 80gr' })
+    expect((await call<any[]>('inventory:items', C)).find(i => i.id === saved.id).name).toBe('Kertas A4 80gr')
+
+    await expect(call('inventory:item-save', base)).rejects.toThrow(/kode barang sudah dipakai/i)
+    await expect(call('inventory:item-save', { ...base, code: 'BRG-X', name: '  ' })).rejects.toThrow(/wajib/i)
+    await expect(call('inventory:item-save', { ...base, code: 'BRG-X', unit: '' })).rejects.toThrow(/wajib/i)
+    await expect(call('inventory:item-save', { ...base, code: '' })).rejects.toThrow(/wajib/i)
+    await expect(call('inventory:item-save', { ...base, code: 'BRG-X', cogs_account_id: a.income.id })).rejects.toThrow(/hpp/i)
+    await expect(call('inventory:item-save', { ...base, code: 'BRG-X', inventory_account_id: a.cogs[0].id })).rejects.toThrow(/persediaan/i)
+    await expect(call('inventory:item-save', { ...base, code: 'BRG-X', inventory_account_id: 'tidak-ada' })).rejects.toThrow(/akun/i)
+    const header = a.accounts.find(x => x.is_header === 1 && x.type === 'ASSET')
+    if (header) await expect(call('inventory:item-save', { ...base, code: 'BRG-X', inventory_account_id: header.id })).rejects.toThrow(/persediaan/i)
+  })
+
+  it('inventory items are per company: accounts from another company are refused, and an item can be deleted while it has no movements', async () => {
+    const other = 'company-inv-b'
+    await call('companies:upsert', { id: other, name: 'PT Lain', legal_name: null, npwp: null, address: null, phone: null, email: null, currency: 'IDR', fiscal_year_start: 1, tax_rate: 0.11, is_active: 1 })
+    const mk = async (id: string, type: string, code: string) => { await call('accounts:upsert', { id, company_id: other, code, name: `Akun ${code}`, type, is_header: 0, normal_balance: type === 'ASSET' || type === 'EXPENSE' ? 'DEBIT' : 'CREDIT', is_active: 1 }); return id }
+    const foreignInv = await mk('inv-b-asset', 'ASSET', '1-9001')
+    const foreignCogs = await mk('inv-b-exp', 'EXPENSE', '5-9001')
+
+    const mine = await invAccounts(C)
+    await expect(call('inventory:item-save', { company_id: C, code: 'BRG-B1', name: 'X', unit: 'pcs', inventory_account_id: foreignInv, cogs_account_id: mine.cogs[0].id })).rejects.toThrow(/akun/i)
+    await expect(call('inventory:item-save', { company_id: C, code: 'BRG-B1', name: 'X', unit: 'pcs', inventory_account_id: mine.inventory[0].id, cogs_account_id: foreignCogs })).rejects.toThrow(/akun/i)
+    expect(await call('inventory:items', other)).toEqual([])
+    const ok = await call('inventory:item-save', { company_id: other, code: 'BRG-B1', name: 'X', unit: 'pcs', inventory_account_id: foreignInv, cogs_account_id: foreignCogs })
+    expect((await call<any[]>('inventory:items', other)).length).toBe(1)
+    await call('inventory:item-delete', ok.id)
+    expect(await call('inventory:items', other)).toEqual([])
+    await call('companies:delete', other) // later tests expect only the demo company
+  })
+
+  const jbal = async (entryId: string) => {
+    const e = await call('journal:get', entryId)
+    const sum = (t: string) => Math.round(e.lines.filter((l: any) => l.type === t).reduce((x: number, l: any) => x + l.amount, 0) * 100) / 100
+    return { e, debit: sum('DEBIT'), credit: sum('CREDIT') }
+  }
+  const lineSum = (e: any, acc: string, type: string) => e.lines.filter((l: any) => l.account_id === acc && l.type === type).reduce((x: number, l: any) => x + l.amount, 0)
+
+  it('inventory: purchases and a sale are costed at weighted average and post balanced journals', async () => {
+    const { id, a } = await newItem(C)
+    const item0 = (await call<any[]>('inventory:items', C)).find(i => i.id === id)
+    const vendor = (await call('parties:upsert', { company_id: C, type: 'VENDOR', name: 'CV Kertas Jaya' })).party
+    const p1 = await call('inventory:move', { item_id: id, kind: 'IN', date: '2027-02-01', quantity: 10, unit_cost: 1000, counter_account_id: a.bank.id })
+    const p2 = await call('inventory:move', { item_id: id, kind: 'IN', date: '2027-02-05', quantity: 10, unit_cost: 1200, counter_account_id: a.ap.id, party_id: vendor.id, reference: 'INV-77' })
+    const sale = await call('inventory:move', { item_id: id, kind: 'OUT', date: '2027-02-10', quantity: 5 })
+    expect(sale).toMatchObject({ ok: true, totalCost: 5500, unitCost: 1100, quantity_after: 15, value_after: 16_500 })
+    expect(await call<any[]>('inventory:items', C).then(r => r.find(i => i.id === id))).toMatchObject({ quantity: 15, avgCost: 1100, value: 16_500, lastMovementDate: '2027-02-10', hasMovements: true })
+
+    const s = await jbal(sale.entry_id)
+    expect(s.e).toMatchObject({ is_posted: 1, entry_type: 'ADJUSTMENT', date: '2027-02-10' })
+    expect(s.e.entry_number).toMatch(/^PERS-20270210-/)
+    expect(lineSum(s.e, item0.cogs_account_id, 'DEBIT')).toBe(5500)
+    expect(lineSum(s.e, item0.inventory_account_id, 'CREDIT')).toBe(5500)
+
+    const cash = await jbal(p1.entry_id)
+    expect(lineSum(cash.e, item0.inventory_account_id, 'DEBIT')).toBe(10_000)
+    expect(lineSum(cash.e, a.bank.id, 'CREDIT')).toBe(10_000)
+    const credit = await jbal(p2.entry_id)
+    expect(credit.e.lines.find((l: any) => l.account_id === a.ap.id && l.type === 'CREDIT')).toMatchObject({ amount: 12_000, party_id: vendor.id })
+    expect(credit.e.reference).toBe('INV-77')
+    for (const j of [s, cash, credit]) expect(j.debit).toBe(j.credit)
+  })
+
+  it('inventory: adjustments value found stock at the average cost and lost stock against the chosen account', async () => {
+    const { id, a } = await newItem(C)
+    const inv = (await call<any[]>('inventory:items', C)).find(i => i.id === id).inventory_account_id
+    const selisih = a.cogs[1]
+    await call('inventory:move', { item_id: id, kind: 'IN', date: '2027-02-01', quantity: 20, unit_cost: 1100, counter_account_id: a.bank.id })
+    const lost = await call('inventory:move', { item_id: id, kind: 'ADJUST_OUT', date: '2027-02-02', quantity: 1, counter_account_id: selisih.id })
+    expect(lost.totalCost).toBe(1100)
+    const l = await jbal(lost.entry_id)
+    expect(lineSum(l.e, selisih.id, 'DEBIT')).toBe(1100)
+    expect(lineSum(l.e, inv, 'CREDIT')).toBe(1100)
+    const found = await call('inventory:move', { item_id: id, kind: 'ADJUST_IN', date: '2027-02-03', quantity: 2, counter_account_id: selisih.id })
+    expect(found).toMatchObject({ totalCost: 2200, quantity_after: 21, value_after: 23_100 })
+    const f = await jbal(found.entry_id)
+    expect(lineSum(f.e, inv, 'DEBIT')).toBe(2200)
+    expect(lineSum(f.e, selisih.id, 'CREDIT')).toBe(2200)
+    await expect(call('inventory:move', { item_id: id, kind: 'ADJUST_IN', date: '2027-02-04', quantity: 1 })).rejects.toThrow(/akun lawan/i)
+  })
+
+  it('inventory refuses a wrong movement and writes nothing', async () => {
+    const { id, a } = await newItem(C)
+    const inv = (await call<any[]>('inventory:items', C)).find(i => i.id === id).inventory_account_id
+    await call('inventory:move', { item_id: id, kind: 'IN', date: '2027-02-10', quantity: 10, unit_cost: 1000, counter_account_id: a.bank.id })
+    const other = 'company-inv-c'
+    await call('companies:upsert', { id: other, name: 'PT Asing', legal_name: null, npwp: null, address: null, phone: null, email: null, currency: 'IDR', fiscal_year_start: 1, tax_rate: 0.11, is_active: 1 })
+    await call('accounts:upsert', { id: 'inv-c-bank', company_id: other, code: '1-9101', name: 'Kas Lain', type: 'ASSET', is_header: 0, normal_balance: 'DEBIT', is_active: 1 })
+
+    const snapshot = async () => ({ history: (await call<any[]>('inventory:history', id)).length, journals: (await call<any[]>('journal:list', C)).length })
+    const before = await snapshot()
+    const ok = { item_id: id, kind: 'IN', date: '2027-02-11', quantity: 1, unit_cost: 1000, counter_account_id: a.bank.id }
+    const bad = (patch: Record<string, unknown>, re: RegExp) => expect(call('inventory:move', { ...ok, ...patch })).rejects.toThrow(re)
+    await bad({ date: '2027-02-09' }, /sebelum mutasi terakhir/i)
+    await bad({ kind: 'OUT', quantity: 11, counter_account_id: undefined }, /stok tidak cukup/i)
+    await bad({ quantity: 0 }, /jumlah/i)
+    await bad({ unit_cost: undefined }, /biaya/i)
+    await bad({ counter_account_id: undefined }, /akun lawan/i)
+    await bad({ counter_account_id: inv }, /akun lawan/i)
+    await bad({ counter_account_id: 'inv-c-bank' }, /akun/i)
+    await bad({ date: 'bukan-tanggal' }, /tanggal/i)
+    await bad({ date: undefined }, /tanggal/i)
+    await bad({ item_id: 'tidak-ada' }, /barang/i)
+    await call('inventory:item-save', { ...(await call<any[]>('inventory:items', C)).find(i => i.id === id), is_active: false })
+    await bad({}, /nonaktif/i)
+    expect(await snapshot()).toEqual(before)
+    await call('companies:delete', other) // later tests expect only the demo company
+  })
+
+  it('inventory respects closed periods', async () => {
+    const { id, a } = await newItem(C)
+    const mar = await call('periods:create', { company_id: C, name: 'Mar 2027 uji', start_date: '2027-03-01', end_date: '2027-03-31' })
+    await call('periods:close', mar.id)
+    await expect(call('inventory:move', { item_id: id, kind: 'IN', date: '2027-03-05', quantity: 1, unit_cost: 10, counter_account_id: a.bank.id })).rejects.toThrow(/sudah ditutup/i)
+    await call('periods:reopen', mar.id); await call('periods:delete', mar.id)
+
+    const moved = await call('inventory:move', { item_id: id, kind: 'IN', date: '2027-04-02', quantity: 2, unit_cost: 10, counter_account_id: a.bank.id })
+    const apr = await call('periods:create', { company_id: C, name: 'Apr 2027 uji', start_date: '2027-04-01', end_date: '2027-04-30' })
+    await call('periods:close', apr.id)
+    const hist = await call<any[]>('inventory:history', id)
+    await expect(call('inventory:cancel-last', hist[hist.length - 1].id)).rejects.toThrow(/sudah ditutup/i)
+    expect(await call('journal:get', moved.entry_id)).not.toBeNull()
+    await call('periods:reopen', apr.id); await call('periods:delete', apr.id)
+  })
+
+  it('inventory: only the latest movement can be cancelled, and an item with movements cannot be deleted or re-accounted', async () => {
+    const { id, a } = await newItem(C)
+    const row = async () => (await call<any[]>('inventory:items', C)).find(i => i.id === id)
+    const m1 = await call('inventory:move', { item_id: id, kind: 'IN', date: '2027-05-02', quantity: 10, unit_cost: 1000, counter_account_id: a.bank.id })
+    await call('inventory:move', { item_id: id, kind: 'IN', date: '2027-05-03', quantity: 10, unit_cost: 1200, counter_account_id: a.bank.id })
+    const sale = await call('inventory:move', { item_id: id, kind: 'OUT', date: '2027-05-04', quantity: 5 })
+    let hist = await call<any[]>('inventory:history', id)
+    expect(hist.map(h => h.isLatest)).toEqual([false, false, true])
+    expect(hist[2]).toMatchObject({ kind: 'OUT', qty_after: 15, value_after: 16_500, journal_entry_id: sale.entry_id })
+    expect(hist[2].entry_number).toMatch(/^PERS-20270504-/)
+
+    await expect(call('inventory:cancel-last', hist[0].id)).rejects.toThrow(/hanya mutasi terakhir/i)
+    await expect(call('inventory:item-delete', id)).rejects.toThrow(/sudah punya mutasi/i)
+    const full = await row()
+    await expect(call('inventory:item-save', { ...full, inventory_account_id: a.inventory[1].id })).rejects.toThrow(/tidak bisa diubah/i)
+
+    await call('inventory:cancel-last', hist[2].id)
+    expect(await call('journal:get', sale.entry_id)).toBeNull()
+    expect(await row()).toMatchObject({ quantity: 20, value: 22_000, lastMovementDate: '2027-05-03' })
+    hist = await call<any[]>('inventory:history', id)
+    expect(hist.length).toBe(2)
+    for (const h of [...hist].reverse()) await call('inventory:cancel-last', h.id)
+    expect(await call('journal:get', m1.entry_id)).toBeNull()
+    expect(await row()).toMatchObject({ quantity: 0, value: 0, hasMovements: false })
+    await call('inventory:item-delete', id)
+    expect((await call<any[]>('inventory:items', C)).find(i => i.id === id)).toBeUndefined()
+  })
+
+  it('inventory report: values at a date and reconciles with the ledger, showing a difference when a manual journal touched the inventory account', async () => {
+    const acc = 'inv-rep-asset'
+    await call('accounts:upsert', { id: acc, company_id: C, code: '1-9201', name: 'Persediaan Uji Laporan', type: 'ASSET', is_header: 0, normal_balance: 'DEBIT', is_active: 1 })
+    const one = await newItem(C, { inventory_account_id: acc, name: 'Kertas' })
+    const two = await newItem(C, { inventory_account_id: acc, name: 'Pulpen' })
+    const bank = one.a.bank.id
+    await call('inventory:move', { item_id: one.id, kind: 'IN', date: '2027-02-01', quantity: 10, unit_cost: 1000, counter_account_id: bank })
+    await call('inventory:move', { item_id: one.id, kind: 'IN', date: '2027-02-05', quantity: 10, unit_cost: 1200, counter_account_id: bank })
+    await call('inventory:move', { item_id: one.id, kind: 'OUT', date: '2027-02-10', quantity: 5 })
+    await call('inventory:move', { item_id: two.id, kind: 'IN', date: '2027-03-01', quantity: 4, unit_cost: 500, counter_account_id: bank })
+
+    const at = async (d: string) => {
+      const r = await call('inventory:report', C, d)
+      return { r, row: (id: string) => r.rows.find((x: any) => x.item_id === id), acct: r.accounts.find((x: any) => x.account_id === acc) }
+    }
+    let rep = await at('2027-02-07')
+    expect(rep.row(one.id)).toMatchObject({ quantity: 20, avgCost: 1100, value: 22_000, unit: 'rim', inventory_account_id: acc })
+    expect(rep.row(two.id)).toMatchObject({ quantity: 0, value: 0, avgCost: 0 }) // nothing yet at that date
+    expect(rep.acct).toMatchObject({ itemsValue: 22_000, ledgerBalance: 22_000, difference: 0 })
+    expect(rep.r.totalValue).toBe(Math.round(rep.r.rows.reduce((x: number, y: any) => x + y.value, 0) * 100) / 100)
+
+    rep = await at('2027-02-10')
+    expect(rep.row(one.id)).toMatchObject({ quantity: 15, value: 16_500 })
+    expect(rep.acct).toMatchObject({ itemsValue: 16_500, ledgerBalance: 16_500, difference: 0 })
+    rep = await at('2027-03-31')
+    expect(rep.acct).toMatchObject({ itemsValue: 18_500, ledgerBalance: 18_500, difference: 0 })
+
+    // a manual DRAFT journal that debits the inventory account: the report shows it as a difference
+    const before = (await at('2027-03-31')).r
+    const id = 'je-inv-manual'
+    const entry = { id, company_id: C, period_id: null, entry_number: 'JE-INV-MANUAL', date: '2027-03-15', description: 'Koreksi persediaan manual', reference: null, entry_type: 'MANUAL', is_posted: 0 }
+    const line = (lid: string, account_id: string, type: string, n: number) => ({ id: lid, entry_id: id, account_id, type, amount: 1000, description: null, sort_order: n, party_id: null, due_date: null, wh: null })
+    await call('journal:upsert', entry, [line('li-1', acc, 'DEBIT', 1), line('li-2', bank, 'CREDIT', 2)])
+    rep = await at('2027-03-31')
+    expect(rep.acct).toMatchObject({ itemsValue: 18_500, ledgerBalance: 19_500, difference: 1000 })
+    expect(Math.round((rep.r.difference - before.difference) * 100) / 100).toBe(1000)
+    expect((await at('2027-03-10')).acct.difference).toBe(0) // dated after the report date: not counted
+    await call('journal:delete', id)
+  })
+
+  it('inventory stores the quantity the cost was worked out on (4 decimals) and a company with stock can still be deleted', async () => {
+    const { id, a } = await newItem(C)
+    await call('inventory:move', { item_id: id, kind: 'IN', date: '2027-06-01', quantity: 1.00004, unit_cost: 100, counter_account_id: a.bank.id })
+    const [m] = await call<any[]>('inventory:history', id)
+    expect(m).toMatchObject({ quantity: 1, qty_after: 1, total_cost: 100 })
+    await expect(call('inventory:move', { item_id: id, kind: 'IN', date: '2027-06-02', quantity: 0.00001, unit_cost: 100, counter_account_id: a.bank.id })).rejects.toThrow(/jumlah/i)
+
+    const other = 'company-inv-d'
+    await call('companies:upsert', { id: other, name: 'PT Hapus', legal_name: null, npwp: null, address: null, phone: null, email: null, currency: 'IDR', fiscal_year_start: 1, tax_rate: 0.11, is_active: 1 })
+    for (const [aid, code, type] of [['inv-d-a', '1-9301', 'ASSET'], ['inv-d-e', '5-9301', 'EXPENSE'], ['inv-d-k', '1-9302', 'ASSET']]) {
+      await call('accounts:upsert', { id: aid, company_id: other, code, name: `Akun ${code}`, type, is_header: 0, normal_balance: type === 'ASSET' || type === 'EXPENSE' ? 'DEBIT' : 'CREDIT', is_active: 1 })
+    }
+    const item = await call('inventory:item-save', { company_id: other, code: 'D-1', name: 'Barang Hapus', unit: 'pcs', inventory_account_id: 'inv-d-a', cogs_account_id: 'inv-d-e' })
+    await call('inventory:move', { item_id: item.id, kind: 'IN', date: '2027-06-01', quantity: 2, unit_cost: 50, counter_account_id: 'inv-d-k' })
+    await call('companies:delete', other)
+    expect(await call('inventory:items', other)).toEqual([])
+    expect(await call('inventory:history', item.id)).toEqual([])
+  })
+
   it('exports Excel as a download (a real xlsx archive)', async () => {
     downloads.length = 0
     const res = await call('reports:export', C, 'PROFIT_LOSS', 'November 2026', 11, 2026, 'xlsx')

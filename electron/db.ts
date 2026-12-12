@@ -571,6 +571,45 @@ function migrate(db: Database.Database) {
         ALTER TABLE fixed_assets ADD COLUMN disposal_journal_id TEXT;
       `,
     },
+    {
+      // Basic inventory for trading goods. An item names its inventory (asset) and cost-of-goods-sold (expense)
+      // accounts. Every stock movement (purchase, sale, adjustment) books its own journal entry and stores the
+      // quantity and value left after it, so an item's current stock is simply its latest movement.
+      name: '023_inventory',
+      sql: `
+        CREATE TABLE IF NOT EXISTS inventory_items (
+          id                   TEXT PRIMARY KEY,
+          company_id           TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          code                 TEXT NOT NULL,
+          name                 TEXT NOT NULL,
+          unit                 TEXT NOT NULL,
+          inventory_account_id TEXT NOT NULL REFERENCES accounts(id),
+          cogs_account_id      TEXT NOT NULL REFERENCES accounts(id),
+          is_active            INTEGER NOT NULL DEFAULT 1,
+          created_at           TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(company_id, code)
+        );
+        CREATE TABLE IF NOT EXISTS inventory_movements (
+          id                 TEXT PRIMARY KEY,
+          company_id         TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+          item_id            TEXT NOT NULL REFERENCES inventory_items(id),
+          date               TEXT NOT NULL,
+          kind               TEXT NOT NULL CHECK(kind IN ('IN','OUT','ADJUST_IN','ADJUST_OUT')),
+          quantity           REAL NOT NULL CHECK(quantity > 0),
+          unit_cost          REAL NOT NULL,
+          total_cost         REAL NOT NULL,
+          qty_after          REAL NOT NULL,
+          value_after        REAL NOT NULL,
+          counter_account_id TEXT REFERENCES accounts(id),
+          party_id           TEXT,
+          reference          TEXT,
+          description        TEXT,
+          journal_entry_id   TEXT,
+          created_at         TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_inv_mov_item ON inventory_movements(item_id, date);
+      `,
+    },
   ]
 
   // An existing database that is about to change structure gets a copy first (a new database has nothing to lose).

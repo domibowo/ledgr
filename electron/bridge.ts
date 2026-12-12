@@ -130,6 +130,15 @@ export function createDbBridge(ipcRenderer: IpcLike) {
     disposeFixedAsset:  (id: string, input: unknown)             => ipcRenderer.invoke('fixed-assets:dispose', id, input),
     cancelAssetDisposal: (id: string)                            => ipcRenderer.invoke('fixed-assets:cancel-disposal', id),
 
+    // Inventory (persediaan)
+    listInventoryItems:  (companyId: string)                     => ipcRenderer.invoke('inventory:items', companyId),
+    saveInventoryItem:   (input: unknown)                        => ipcRenderer.invoke('inventory:item-save', input),
+    deleteInventoryItem: (id: string)                            => ipcRenderer.invoke('inventory:item-delete', id),
+    moveInventory:       (input: unknown)                        => ipcRenderer.invoke('inventory:move', input),
+    inventoryHistory:    (itemId: string)                        => ipcRenderer.invoke('inventory:history', itemId),
+    cancelInventoryMove: (movementId: string)                    => ipcRenderer.invoke('inventory:cancel-last', movementId),
+    inventoryReport:     (companyId: string, asOf: string)       => ipcRenderer.invoke('inventory:report', companyId, asOf),
+
     // Budgets
     listBudgetGrid: (companyId: string, year: number)            => ipcRenderer.invoke('budgets:list-grid', companyId, year),
     saveBudgetGrid: (companyId: string, year: number, rows: unknown[]) => ipcRenderer.invoke('budgets:save-grid', companyId, year, rows),

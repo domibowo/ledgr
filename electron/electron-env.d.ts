@@ -119,6 +119,13 @@ interface Window {
     generateDepreciation: (companyId: string, month: number, year: number)       => Promise<{ ok: boolean; generated: string[]; skipped: string[] }>
     disposeFixedAsset:    (id: string, input: unknown)                           => Promise<{ ok: boolean; entry_id: string; entry_number: string; bookValue: number; gainLoss: number }>
     cancelAssetDisposal:  (id: string)                                           => Promise<{ ok: boolean }>
+    listInventoryItems:   (companyId: string)                                    => Promise<unknown[]>
+    saveInventoryItem:    (input: unknown)                                       => Promise<{ ok: boolean; id: string }>
+    deleteInventoryItem:  (id: string)                                           => Promise<{ ok: boolean }>
+    moveInventory:        (input: unknown)                                       => Promise<unknown>
+    inventoryHistory:     (itemId: string)                                       => Promise<unknown[]>
+    cancelInventoryMove:  (movementId: string)                                   => Promise<{ ok: boolean }>
+    inventoryReport:      (companyId: string, asOf: string)                      => Promise<unknown>
     // Budgets
     listBudgetGrid:    (companyId: string, year: number)                         => Promise<unknown[]>
     saveBudgetGrid:    (companyId: string, year: number, rows: unknown[])        => Promise<{ ok: boolean }>
